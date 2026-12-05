@@ -67,6 +67,7 @@ const counted = new Map<string, readonly number[]>([
 	['black beans', []],
 	['chickpeas', []],
 	['kidney beans', []],
+	['butter beans', []],
 	['coconut milk', []],
 	['canned tuna', []],
 ])
@@ -93,12 +94,14 @@ const byLength = [...foods].sort((a, b) => b.key.length - a.key.length)
 // canned tomatoes. A food named only to say how little of it there is
 // ("low-salt", "reduced-sodium", "sugar-free") is not the food, and stock is
 // broth: "½ low-salt vegetable stock cube" is vegetable broth, never salt.
+// Bread crumbs are breadcrumbs, never bread.
 export function foodOf(line: string): Food | undefined {
 	const text = ` ${categoryKey(
 		line
 			.replace(/\b(?:low|lower|reduced|less|no)[-\s]+\p{L}+/giu, ' ')
 			.replace(/\b\p{L}+-free\b/giu, ' ')
 			.replace(/\b(?:stock|bouillon)\b/gi, 'broth')
+			.replace(/\bbread\s+crumbs\b/gi, 'breadcrumbs')
 			.replace(/\bcans?\b/gi, 'canned'),
 	)} `
 

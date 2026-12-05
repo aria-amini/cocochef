@@ -81,6 +81,27 @@ describe('buying amount', () => {
 		})
 	})
 
+	// Named after another food, each is its own: butter beans were a pack of
+	// butter.
+	test('buys a food named after another as itself', () => {
+		expect(buyingAmount('1 Can Butter Beans')).toEqual({
+			name: 'Butter Beans',
+			amount: '1 can',
+		})
+		expect(buyingAmount('2 tbsp almond butter')).toEqual({
+			name: 'almond butter',
+			amount: '1 jar',
+		})
+		expect(buyingAmount('1 cup bread crumbs')).toEqual({
+			name: 'breadcrumbs',
+			amount: '1 bag',
+		})
+		expect(buyingAmount('2 tbsp peanut oil')).toEqual({
+			name: 'peanut oil',
+			amount: '1 bottle',
+		})
+	})
+
 	test('reads past a measure that ends in a comma', () => {
 		expect(
 			buyingAmount('1½ tablespoons, plus 1 cup (5 ounces/142 grams) cornmeal'),

@@ -54,6 +54,8 @@ const unitsByFood = new Map<string, readonly string[]>([
 	['flour', ['bag']],
 	['sugar', ['bag']],
 	['tofu', ['pack']],
+	['peanut butter', ['jar']],
+	['almond butter', ['jar']],
 ])
 
 // The units a line's food is sold in.
