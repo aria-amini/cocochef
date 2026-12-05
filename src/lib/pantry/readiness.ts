@@ -61,14 +61,15 @@ export function readinessOf(
 		const food = foodKey(line)
 
 		if (counted.has(food)) continue
-		counted.add(food)
 
 		const have = findInPantry(line, kept)
 
 		if (findInPantry(line, onList)) onIt++
 		else if (have && have.level !== 'out' && !have.stale) home++
+		// Skipped here, another line may still ask for it.
 		else if (skipped.includes(line)) continue
 
+		counted.add(food)
 		total++
 	}
 

@@ -449,9 +449,13 @@ export function ReadinessPill({
 		const food = foodKey(row.line)
 
 		if (counted.has(food)) return false
-		counted.add(food)
 
-		return taps.listed(row) || taps.home(row) || !skips.has(row.line)
+		// Skipped here, another row may still ask for it.
+		const needs = taps.listed(row) || taps.home(row) || !skips.has(row.line)
+
+		if (needs) counted.add(food)
+
+		return needs
 	})
 
 	const ready: ReadyCount | undefined =

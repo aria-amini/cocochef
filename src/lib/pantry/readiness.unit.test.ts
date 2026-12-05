@@ -65,6 +65,17 @@ describe('readinessOf', () => {
 		})
 	})
 
+	test('still counts a food that another part asks for after one skipped it', () => {
+		expect(
+			readinessOf(
+				['1 onion, diced', '2 onions, sliced'],
+				[],
+				[],
+				['1 onion, diced'],
+			),
+		).toEqual({ home: 0, listed: 0, total: 1 })
+	})
+
 	test('leaves out what the cook is doing without', () => {
 		const lines = ['1 lemon', '2 cloves garlic', '1 bunch parsley']
 
