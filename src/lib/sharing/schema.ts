@@ -57,10 +57,10 @@ export const publicRecipeInput = z.object({
 	slug: z.string().max(120),
 })
 
-// A shared grocery list's address. The handle only makes it readable; the
-// token, 128 random bits, is what opens it.
+// A shared grocery list's address. The handle only makes it readable, so any
+// generated one passes; the token, 128 random bits, is what opens it.
 export const sharedGroceriesInput = z.object({
-	handle: z.string().max(40),
+	handle: z.string().max(80),
 	token: z.string().regex(/^[\w-]{22}$/),
 })
 
