@@ -55,6 +55,16 @@ describe('readinessOf', () => {
 		})
 	})
 
+	test('counts a food once, however much of it each part asks', () => {
+		const lines = ['1 onion, diced', '## Topping', '2 onions, sliced']
+
+		expect(readinessOf(lines, [kept('onions', 'plenty')], [])).toEqual({
+			home: 1,
+			listed: 0,
+			total: 1,
+		})
+	})
+
 	test('leaves out what the cook is doing without', () => {
 		const lines = ['1 lemon', '2 cloves garlic', '1 bunch parsley']
 

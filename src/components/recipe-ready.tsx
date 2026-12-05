@@ -61,7 +61,7 @@ import {
 	leaveGrocery,
 	renameGrocery,
 } from '@/lib/groceries/server'
-import type { Readiness as ReadyCount } from '@/lib/pantry/readiness'
+import { foodKey, type Readiness as ReadyCount } from '@/lib/pantry/readiness'
 import {
 	deletePantryItem,
 	haveFood,
@@ -440,12 +440,19 @@ export function ReadinessPill({
 
 	const shown = shop.known && plan.isSuccess && shop.rows.length > 0
 
-	// Under the heading, the bar counts as the shelf's tiles do: a food
-	// skipped for this recipe isn't needed, unless it's home or listed after
-	// all. With nothing in the pantry, it would say nothing.
-	const needed = shop.rows.filter(
-		(row) => taps.listed(row) || taps.home(row) || !skips.has(row.line),
-	)
+	// Under the heading, the bar counts as the shelf's tiles do: each food
+	// once, and a food skipped for this recipe isn't needed, unless it's home
+	// or listed after all. With nothing in the pantry, it would say nothing.
+	const counted = new Set<string>()
+
+	const needed = shop.rows.filter((row) => {
+		const food = foodKey(row.line)
+
+		if (counted.has(food)) return false
+		counted.add(food)
+
+		return taps.listed(row) || taps.home(row) || !skips.has(row.line)
+	})
 
 	const ready: ReadyCount | undefined =
 		shown && shop.stocked && needed.length

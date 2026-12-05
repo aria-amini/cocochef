@@ -5,7 +5,7 @@ import {
 	ingredientSubject,
 } from '@/lib/recipes/ingredient-line'
 
-import { findInPantry } from './foods'
+import { findInPantry, foodOf } from './foods'
 import { type KeptFood, lineStatus } from './status'
 
 export type Readiness = { home: number; listed: number; total: number }
@@ -27,6 +27,12 @@ export function foodsOf(lines: readonly string[]) {
 	})
 }
 
+// The food a line is for, to count it once: "1 onion" and "2 onions" are
+// both onions.
+export function foodKey(line: string) {
+	return foodOf(line)?.key ?? sameItem(shoppingLine(line))
+}
+
 // How ready a recipe is to cook, counted as its own page counts it: of the
 // foods it needs, how many are home, and how many more are on the list for
 // it (in the cart counts: bought, not put away yet). A food the cook skipped
@@ -43,6 +49,7 @@ export function readinessOf(
 		name: ingredientSubject(groceryLine(item.text)),
 	}))
 
+	const counted = new Set<string>()
 	let home = 0
 	let onIt = 0
 	let total = 0
@@ -50,6 +57,11 @@ export function readinessOf(
 	for (const line of foodsOf(lines)) {
 		// Water and the like are never bought, so never missing.
 		if (!lineStatus(line, kept, [])) continue
+
+		const food = foodKey(line)
+
+		if (counted.has(food)) continue
+		counted.add(food)
 
 		const have = findInPantry(line, kept)
 
