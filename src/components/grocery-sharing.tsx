@@ -65,7 +65,9 @@ function SharingLink() {
 			// A read already under way would land the old state over this one.
 			await client.cancelQueries({ queryKey: shareKey })
 			client.setQueryData(shareKey, value)
-			stop.reset()
+
+			// Only a failed stop: one still running keeps its state.
+			if (stop.isError) stop.reset()
 		},
 	})
 
@@ -74,7 +76,9 @@ function SharingLink() {
 		onSuccess: async () => {
 			await client.cancelQueries({ queryKey: shareKey })
 			client.setQueryData(shareKey, null)
-			start.reset()
+
+			if (start.isError) start.reset()
+
 			setCopied(false)
 			setCopyError(false)
 		},
