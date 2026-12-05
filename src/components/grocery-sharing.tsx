@@ -61,14 +61,22 @@ function SharingLink() {
 
 	const start = useMutation({
 		mutationFn: () => shareGroceries(),
-		onSuccess: (value) => client.setQueryData(shareKey, value),
+		onSuccess: async (value) => {
+			// A read already under way would land the old state over this one.
+			await client.cancelQueries({ queryKey: shareKey })
+			client.setQueryData(shareKey, value)
+			stop.reset()
+		},
 	})
 
 	const stop = useMutation({
 		mutationFn: () => stopSharingGroceries(),
-		onSuccess: () => {
+		onSuccess: async () => {
+			await client.cancelQueries({ queryKey: shareKey })
 			client.setQueryData(shareKey, null)
+			start.reset()
 			setCopied(false)
+			setCopyError(false)
 		},
 	})
 
