@@ -385,6 +385,8 @@ export function ReadinessPill({
 		select: (now) => now.location.pathname,
 	})
 
+	const settled = useRouterState({ select: (now) => now.status === 'idle' })
+
 	const skips = useMemo(
 		() => (plan.data ? new Set(plan.data.skipped) : noSkips),
 		[plan.data],
@@ -500,15 +502,17 @@ export function ReadinessPill({
 
 	// Opens the sheet a visitor asked for before signing in, once the kitchen
 	// is known: on the email path once the dialog's sign-in lands, on the
-	// Google path when the page loads again.
+	// Google path when the page loads again. Not while the page is still
+	// loading: signed in, a public recipe reloads as the cook's own page, and
+	// a sheet opened on the page being replaced would go with it.
 	const finishShop = useEffectEvent(openSheet)
 
 	useEffect(() => {
-		if (shown && takeAfterSignIn({ action: 'shop', recipeId }))
+		if (settled && shown && takeAfterSignIn({ action: 'shop', recipeId }))
 			// It syncs with session storage and the session, both outside React.
 			// oxlint-disable-next-line react/set-state-in-effect
 			finishShop()
-	}, [shown, recipeId])
+	}, [settled, shown, recipeId])
 
 	if (!shown && !asking) return null
 
