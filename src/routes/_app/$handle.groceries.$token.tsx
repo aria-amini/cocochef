@@ -9,6 +9,13 @@ import { sharedGroceriesInput } from '@/lib/sharing/schema'
 
 // A grocery list shared by link. The token opens it; the handle only reads
 // well, so a list whose cook has since changed theirs moves to the new one.
+// Never cached, indexed, or passed on: the address is the key to the list.
+const privacy = {
+	'Cache-Control': 'private, no-store',
+	'Referrer-Policy': 'no-referrer',
+	'X-Robots-Tag': 'noindex, nofollow',
+}
+
 export const Route = createFileRoute('/_app/$handle/groceries/$token')({
 	staticData: { header: 'none' },
 	loader: async ({ params }) => {
@@ -25,17 +32,14 @@ export const Route = createFileRoute('/_app/$handle/groceries/$token')({
 				to: '/$handle/groceries/$token',
 				params: { handle: list.handle, token: params.token },
 				replace: true,
+				headers: privacy,
 			})
 
 		return list
 	},
 	staleTime: 0,
 	gcTime: 0,
-	headers: () => ({
-		'Cache-Control': 'private, no-store',
-		'Referrer-Policy': 'no-referrer',
-		'X-Robots-Tag': 'noindex, nofollow',
-	}),
+	headers: () => privacy,
 	head: ({ loaderData }) => ({
 		meta: [
 			{
