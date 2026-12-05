@@ -108,24 +108,24 @@ export function foodOf(line: string): Food | undefined {
 	return byLength.find(({ key }) => text.includes(` ${key} `))
 }
 
-// Each pantry's foods, worked out once: a shelf of recipes asks the same
-// pantry about every line, and naming each item's food is the slow part.
-// Grown since (a list built up while matching), it's worked out again.
-const pantryFoods = new WeakMap<
-	readonly { name: string }[],
-	(Food | undefined)[]
+// Each pantry item's food, worked out once for its name: a shelf of recipes
+// asks the same pantry about every line, and naming each item's food is the
+// slow part.
+const itemFoods = new WeakMap<
+	{ name: string },
+	{ name: string; food: Food | undefined }
 >()
 
-function foodsIn(pantry: readonly { name: string }[]) {
-	const known = pantryFoods.get(pantry)
+function foodOfItem(item: { name: string }) {
+	const known = itemFoods.get(item)
 
-	if (known?.length === pantry.length) return known
+	if (known?.name === item.name) return known.food
 
-	const foods = pantry.map((item) => foodOf(item.name))
+	const food = foodOf(item.name)
 
-	pantryFoods.set(pantry, foods)
+	itemFoods.set(item, { name: item.name, food })
 
-	return foods
+	return food
 }
 
 // The pantry item a recipe or grocery line asks for. A food the catalog
@@ -138,10 +138,9 @@ export function findInPantry<Item extends { name: string }>(
 ) {
 	const food = foodOf(line)
 	const words = ` ${categoryKey(line)} `
-	const foods = foodsIn(pantry)
 
-	return pantry.find((item, at) => {
-		const kept = foods[at]
+	return pantry.find((item) => {
+		const kept = foodOfItem(item)
 
 		if (kept) return kept.key === food?.key
 
