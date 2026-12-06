@@ -108,6 +108,26 @@ export function foodOf(line: string): Food | undefined {
 	return byLength.find(({ key }) => text.includes(` ${key} `))
 }
 
+// Each pantry item's food, worked out once for its name: a shelf of recipes
+// asks the same pantry about every line, and naming each item's food is the
+// slow part.
+const itemFoods = new WeakMap<
+	{ name: string },
+	{ name: string; food: Food | undefined }
+>()
+
+function foodOfItem(item: { name: string }) {
+	const known = itemFoods.get(item)
+
+	if (known?.name === item.name) return known.food
+
+	const food = foodOf(item.name)
+
+	itemFoods.set(item, { name: item.name, food })
+
+	return food
+}
+
 // The pantry item a recipe or grocery line asks for. A food the catalog
 // knows matches the same food, so "2 cloves garlic" finds garlic and coconut
 // milk never finds milk. Anything else matches by its name's words: "2 lb
@@ -120,7 +140,7 @@ export function findInPantry<Item extends { name: string }>(
 	const words = ` ${categoryKey(line)} `
 
 	return pantry.find((item) => {
-		const kept = foodOf(item.name)
+		const kept = foodOfItem(item)
 
 		if (kept) return kept.key === food?.key
 
