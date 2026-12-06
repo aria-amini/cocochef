@@ -37,6 +37,10 @@ vi.mock('@/lib/home/server', () => ({
 }))
 
 vi.mock('@/lib/groceries/server', () => ({
+	getMyGroceryShare: async () => null,
+	shareGroceries: vi.fn(),
+	stopSharingGroceries: vi.fn(),
+	readGroceriesAt: async () => null,
 	listGroceries: async () => [],
 	countWaitingGroceries: async () => 0,
 	addGroceries: vi.fn(),

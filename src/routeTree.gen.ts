@@ -38,6 +38,7 @@ import { Route as AppRecipesNewRouteImport } from './routes/_app/recipes.new'
 import { Route as AppSTokenRouteImport } from './routes/_app/s.$token'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth.$'
 import { Route as ApiPhotosSplatRouteImport } from './routes/api/photos.$'
+import { Route as AppHandleGroceriesTokenRouteImport } from './routes/_app/$handle.groceries.$token'
 import { Route as AppSitesSiteSlugRouteImport } from './routes/_app/sites.$site.$slug'
 
 const AppRoute = AppRouteImport.update({
@@ -184,6 +185,11 @@ const ApiPhotosSplatRoute = ApiPhotosSplatRouteImport.update({
   path: '/api/photos/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppHandleGroceriesTokenRoute = AppHandleGroceriesTokenRouteImport.update({
+  id: '/$handle/groceries/$token',
+  path: '/$handle/groceries/$token',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSitesSiteSlugRoute = AppSitesSiteSlugRouteImport.update({
   id: '/sites/$site/$slug',
   path: '/sites/$site/$slug',
@@ -219,6 +225,7 @@ export interface FileRoutesByFullPath {
   '/kitchen/': typeof AppKitchenIndexRoute
   '/pantry/': typeof AppPantryIndexRoute
   '/recipes/': typeof AppRecipesIndexRoute
+  '/$handle/groceries/$token': typeof AppHandleGroceriesTokenRoute
   '/sites/$site/$slug': typeof AppSitesSiteSlugRoute
 }
 export interface FileRoutesByTo {
@@ -250,6 +257,7 @@ export interface FileRoutesByTo {
   '/kitchen': typeof AppKitchenIndexRoute
   '/pantry': typeof AppPantryIndexRoute
   '/recipes': typeof AppRecipesIndexRoute
+  '/$handle/groceries/$token': typeof AppHandleGroceriesTokenRoute
   '/sites/$site/$slug': typeof AppSitesSiteSlugRoute
 }
 export interface FileRoutesById {
@@ -283,6 +291,7 @@ export interface FileRoutesById {
   '/_app/kitchen/': typeof AppKitchenIndexRoute
   '/_app/pantry/': typeof AppPantryIndexRoute
   '/_app/recipes/': typeof AppRecipesIndexRoute
+  '/_app/$handle/groceries/$token': typeof AppHandleGroceriesTokenRoute
   '/_app/sites/$site/$slug': typeof AppSitesSiteSlugRoute
 }
 export interface FileRouteTypes {
@@ -316,6 +325,7 @@ export interface FileRouteTypes {
     | '/kitchen/'
     | '/pantry/'
     | '/recipes/'
+    | '/$handle/groceries/$token'
     | '/sites/$site/$slug'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -347,6 +357,7 @@ export interface FileRouteTypes {
     | '/kitchen'
     | '/pantry'
     | '/recipes'
+    | '/$handle/groceries/$token'
     | '/sites/$site/$slug'
   id:
     | '__root__'
@@ -379,6 +390,7 @@ export interface FileRouteTypes {
     | '/_app/kitchen/'
     | '/_app/pantry/'
     | '/_app/recipes/'
+    | '/_app/$handle/groceries/$token'
     | '/_app/sites/$site/$slug'
   fileRoutesById: FileRoutesById
 }
@@ -598,6 +610,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPhotosSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/$handle/groceries/$token': {
+      id: '/_app/$handle/groceries/$token'
+      path: '/$handle/groceries/$token'
+      fullPath: '/$handle/groceries/$token'
+      preLoaderRoute: typeof AppHandleGroceriesTokenRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/sites/$site/$slug': {
       id: '/_app/sites/$site/$slug'
       path: '/sites/$site/$slug'
@@ -641,6 +660,7 @@ interface AppRouteChildren {
   AppKitchenIndexRoute: typeof AppKitchenIndexRoute
   AppPantryIndexRoute: typeof AppPantryIndexRoute
   AppRecipesIndexRoute: typeof AppRecipesIndexRoute
+  AppHandleGroceriesTokenRoute: typeof AppHandleGroceriesTokenRoute
   AppSitesSiteSlugRoute: typeof AppSitesSiteSlugRoute
 }
 
@@ -665,6 +685,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppKitchenIndexRoute: AppKitchenIndexRoute,
   AppPantryIndexRoute: AppPantryIndexRoute,
   AppRecipesIndexRoute: AppRecipesIndexRoute,
+  AppHandleGroceriesTokenRoute: AppHandleGroceriesTokenRoute,
   AppSitesSiteSlugRoute: AppSitesSiteSlugRoute,
 }
 

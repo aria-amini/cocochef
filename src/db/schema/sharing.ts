@@ -68,3 +68,17 @@ export const webRecipeLinks = snakeCase.table(
 		uniqueIndex('web_recipe_links_site_slug_index').on(table.site, table.slug),
 	],
 )
+
+// A read-only link to a cook's grocery list, for whoever they send it to. At
+// most one per cook: stopping sharing deletes it, and sharing again makes a new
+// token, so a link that was stopped never works again.
+export const groceryShares = snakeCase.table('grocery_shares', {
+	userId: text()
+		.primaryKey()
+		.references(() => user.id, { onDelete: 'cascade' }),
+	token: text().notNull().unique(),
+	createdAt: timestamp({ withTimezone: true }).notNull(),
+	// When someone other than the cook last opened it, so a link that got
+	// around shows up.
+	lastOpenedAt: timestamp({ withTimezone: true }),
+})
