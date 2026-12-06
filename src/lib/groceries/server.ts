@@ -1,8 +1,10 @@
 import { createServerFn } from '@tanstack/react-start'
+import { setResponseHeader } from '@tanstack/react-start/server'
 import { z } from 'zod'
 
 import { getAccountId, requireAccountId } from '@/lib/auth/session'
 import { pantryBrand, pantryLevels } from '@/lib/pantry/model'
+import { sharedGroceriesInput } from '@/lib/sharing/schema'
 
 import { groceryFields, groceryInputs } from './model'
 import {
@@ -18,6 +20,12 @@ import {
 	setGroceryBrandForUser,
 	setGroceryCheckedForUser,
 } from './repository'
+import {
+	getGroceryShareForUser,
+	readSharedGroceries,
+	shareGroceriesForUser,
+	stopSharingGroceriesForUser,
+} from './sharing'
 
 const itemId = z.object({ id: z.string().min(1) })
 
@@ -152,4 +160,34 @@ export const recipeLinesGoing = createServerFn({ method: 'GET' })
 		return accountId
 			? (await recipeLinesForUser(accountId, data.recipeId)).going.length
 			: 0
+	})
+
+// The list's link, for its cook: null while it isn't shared.
+export const getMyGroceryShare = createServerFn({ method: 'GET' }).handler(
+	async () => {
+		const accountId = await getAccountId()
+
+		return accountId ? getGroceryShareForUser(accountId) : null
+	},
+)
+
+export const shareGroceries = createServerFn({ method: 'POST' }).handler(
+	async () =>
+		shareGroceriesForUser(await requireAccountId('share a grocery list')),
+)
+
+export const stopSharingGroceries = createServerFn({ method: 'POST' }).handler(
+	async () =>
+		stopSharingGroceriesForUser(await requireAccountId('share a grocery list')),
+)
+
+// Anyone with the link can read it, so it is read fresh every time, never
+// cached, and never passed on to a page it links to.
+export const readGroceriesAt = createServerFn({ method: 'GET' })
+	.validator(sharedGroceriesInput)
+	.handler(async ({ data }) => {
+		setResponseHeader('Cache-Control', 'private, no-store')
+		setResponseHeader('Referrer-Policy', 'no-referrer')
+
+		return readSharedGroceries(data.token, await getAccountId())
 	})

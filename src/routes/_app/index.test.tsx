@@ -40,6 +40,10 @@ vi.mock('@/lib/cooking/server', () => ({
 }))
 
 vi.mock('@/lib/groceries/server', () => ({
+	getMyGroceryShare: async () => null,
+	shareGroceries: vi.fn(),
+	stopSharingGroceries: vi.fn(),
+	readGroceriesAt: async () => null,
 	setGroceryBrand: vi.fn(),
 	recipeLinesGoing: async () => 0,
 	listGroceries: async () => [],

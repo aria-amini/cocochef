@@ -57,6 +57,13 @@ export const publicRecipeInput = z.object({
 	slug: z.string().max(120),
 })
 
+// A shared grocery list's address. The handle only makes it readable, so any
+// generated one passes; the token, 128 random bits, is what opens it.
+export const sharedGroceriesInput = z.object({
+	handle: z.string().max(80),
+	token: z.string().regex(/^[\w-]{22}$/),
+})
+
 export const unlistedRecipeInput = z.object({ token: z.string().uuid() })
 
 export const webRecipeInput = z.object({

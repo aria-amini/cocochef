@@ -176,7 +176,10 @@ async function writeRecipeShare(
 
 // Accounts receive a profile when they first need a recipe address. Use the
 // readable name when available, adding a suffix only to resolve collisions.
-async function ensureSharingProfile(userId: string, database: SharingDatabase) {
+export async function ensureSharingProfile(
+	userId: string,
+	database: SharingDatabase,
+) {
 	const existing = await getSharingProfile(userId, database)
 
 	if (existing) return existing

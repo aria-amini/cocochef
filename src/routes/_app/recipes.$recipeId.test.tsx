@@ -274,6 +274,10 @@ const sheet = () => page.getByRole('dialog')
 const deleted = vi.hoisted((): string[] => [])
 
 vi.mock('@/lib/groceries/server', () => ({
+	getMyGroceryShare: async () => null,
+	shareGroceries: vi.fn(),
+	stopSharingGroceries: vi.fn(),
+	readGroceriesAt: async () => null,
 	// Each line with the recipes it is for, as the server sends it.
 	listGroceries: () =>
 		Promise.resolve(

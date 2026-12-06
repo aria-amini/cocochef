@@ -4,6 +4,7 @@ import {
 	MinusIcon,
 	PencilSimpleIcon,
 	PlusIcon,
+	ShareNetworkIcon,
 	ShoppingCartIcon,
 	TrashIcon,
 	XIcon,
@@ -31,6 +32,7 @@ import { BrandField, WithBrand } from '@/components/brand-field'
 import { FoodPicture } from '@/components/food-picture'
 import { groceryCountKey } from '@/components/grocery-badge'
 import { useGroceryComposer } from '@/components/grocery-entry'
+import { GrocerySharing } from '@/components/grocery-sharing'
 import { ItemSheet, ItemSheetDone } from '@/components/item-sheet'
 import { PantrySprite } from '@/components/pantry-sprite'
 import { RecipeMenu } from '@/components/recipe-menu'
@@ -38,6 +40,7 @@ import { TickBox } from '@/components/tick-box'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { undoToast } from '@/components/undo-toast'
+import { shelved } from '@/lib/groceries/aisles'
 import { shoppingUnitsFor, stepShopping } from '@/lib/groceries/amounts'
 import { pantryNameOf } from '@/lib/groceries/list'
 import { sameItem, type GroceryInput } from '@/lib/groceries/model'
@@ -51,7 +54,7 @@ import {
 	setGroceryBrand,
 	setGroceryChecked,
 } from '@/lib/groceries/server'
-import { pantryCategoryLabels, type PantryCategory } from '@/lib/pantry/model'
+import { pantryCategoryLabels } from '@/lib/pantry/model'
 import { ingredientItemLook } from '@/lib/pantry/sprites'
 import { ingredientCategory } from '@/lib/recipes/ingredient-groups'
 import { amountOf, withAmount } from '@/lib/recipes/ingredient-line'
@@ -147,6 +150,7 @@ export function GroceryList({
 	const [items, apply] = useOptimistic(saved, applyChange)
 
 	const [editing, setEditing] = useState(false)
+	const [sharing, setSharing] = useState(false)
 	const reduceMotion = useReducedMotion()
 	const [picked, setSorting] = useSorting()
 	// Sorting by recipe needs a recipe to sort by; until one is on the list,
@@ -378,6 +382,12 @@ export function GroceryList({
 					icon: PencilSimpleIcon,
 					onSelect: () => setEditing(true),
 				},
+				{
+					key: 'share',
+					label: 'share list',
+					icon: ShareNetworkIcon,
+					onSelect: () => setSharing(true),
+				},
 			]}
 		/>
 	)
@@ -515,6 +525,7 @@ export function GroceryList({
 			</div>
 			{children}
 			{sheet}
+			<GrocerySharing open={sharing} onOpenChange={setSharing} />
 			<AnimatePresence initial={false}>
 				{inCart.length && !editing ? (
 					<PutAwayBar
@@ -598,30 +609,6 @@ function GroceryBar({ done, total }: { done: number; total: number }) {
 			/>
 		</span>
 	)
-}
-
-// The aisles in the order of a walk through the shop: produce at the door,
-// the fridges, the dry shelves, and the freezer last.
-const aisles: PantryCategory[] = [
-	'vegetables',
-	'fruit',
-	'meat',
-	'dairy',
-	'grains',
-	'cans',
-	'sauces',
-	'spices',
-	'other',
-	'frozen',
-]
-
-// Each aisle that holds anything, with its items in the order they came.
-function shelved(items: Item[]) {
-	return aisles.flatMap((category) => {
-		const aisle = items.filter((item) => item.category === category)
-
-		return aisle.length ? [{ category, items: aisle }] : []
-	})
 }
 
 // The list sorted the way the shop walks it, by aisle, or by what each item

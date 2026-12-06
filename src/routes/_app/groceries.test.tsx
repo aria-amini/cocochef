@@ -6,6 +6,7 @@ import {
 import { beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 import { page, userEvent } from 'vitest/browser'
 
+import type { getMyGroceryShare, readGroceriesAt } from '@/lib/groceries/server'
 import { ingredientCategory } from '@/lib/recipes/ingredient-groups'
 
 type Item = {
@@ -57,7 +58,32 @@ vi.mock('@/lib/pantry/server', async (importOriginal) => ({
 	listPantry: () => Promise.resolve(kept.items),
 }))
 
+// The list's link while shared, and the list as a link to it shows it.
+type Sharing = {
+	link: Awaited<ReturnType<typeof getMyGroceryShare>>
+	shown: Awaited<ReturnType<typeof readGroceriesAt>>
+}
+
+const sharing = vi.hoisted(() => {
+	const state: Sharing = { link: null, shown: null }
+
+	return state
+})
+
+const token = 'nh-zfpoKW06Rdyg_Z_BONw'
+
 vi.mock('@/lib/groceries/server', () => ({
+	getMyGroceryShare: async () => sharing.link,
+	shareGroceries: async () => {
+		sharing.link = { path: `/cook/groceries/${token}`, lastOpenedAt: null }
+
+		return sharing.link
+	},
+	stopSharingGroceries: async () => {
+		sharing.link = null
+	},
+	readGroceriesAt: async ({ data }: { data: { token: string } }) =>
+		data.token === token ? sharing.shown : null,
 	setGroceryBrand: vi.fn(),
 	recipeLinesGoing: async () => 0,
 	// As the server has it when the read starts, however long it takes.
@@ -151,6 +177,8 @@ describe('groceries', () => {
 		list.read.held = undefined
 		list.stocked.length = 0
 		kept.items = []
+		sharing.link = null
+		sharing.shown = null
 	})
 
 	test('invites an empty list to add, not to go elsewhere', async () => {
@@ -670,5 +698,90 @@ describe('groceries', () => {
 		await expect.element(field).toHaveValue('1 milk')
 		await expect.element(field).toHaveFocus()
 		expect(list.items.map((item) => item.text)).toEqual(['1 onion'])
+	})
+
+	test('shares the list by a link, and stops sharing it', async () => {
+		list.items = [make('1 onion'), make('whole milk')]
+
+		const { screen } = await renderRoute({ path: '/groceries', session })
+
+		await screen.getByRole('button', { name: 'list options' }).click()
+		await screen.getByRole('menuitem', { name: 'share list' }).click()
+
+		const dialog = screen.getByRole('dialog', { name: 'share list' })
+		await dialog.getByRole('button', { name: 'share list' }).click()
+		await expect
+			.element(dialog.getByRole('link', { name: `/cook/groceries/${token}` }))
+			.toBeVisible()
+		await expect.element(dialog.getByText('not opened yet')).toBeVisible()
+		await expectIsolatedScreenshot(dialog, 'groceries-shared-link')
+
+		await dialog.getByRole('button', { name: 'stop sharing' }).click()
+		await expect
+			.element(dialog.getByRole('button', { name: 'share list' }))
+			.toBeVisible()
+		await expect
+			.element(dialog.getByRole('link', { name: /groceries/ }))
+			.not.toBeInTheDocument()
+	})
+
+	test('a shared link shows the list by aisle, with nothing to change', async () => {
+		sharing.shown = {
+			handle: 'cook',
+			displayName: 'Sam',
+			items: [
+				{
+					id: 'a',
+					text: '2 yellow onions',
+					brand: null,
+					category: 'vegetables',
+					inCart: false,
+				},
+				{
+					id: 'b',
+					text: 'sourdough bread',
+					brand: null,
+					category: 'grains',
+					inCart: false,
+				},
+				{
+					id: 'c',
+					text: 'whole milk',
+					brand: 'Horizon',
+					category: 'dairy',
+					inCart: true,
+				},
+			],
+		}
+
+		const { screen } = await renderRoute({ path: `/cook/groceries/${token}` })
+
+		await expect
+			.element(screen.getByRole('heading', { name: "Sam's groceries" }))
+			.toBeVisible()
+		await expect
+			.element(
+				screen
+					.getByRole('region', { name: 'in the cart' })
+					.getByText(/whole milk/),
+			)
+			.toBeVisible()
+		await expect
+			.element(screen.getByRole('checkbox').first())
+			.not.toBeInTheDocument()
+		await expectPageScreenshot(screen.container, 'groceries-shared-page')
+	})
+
+	test('a stopped or made-up link finds nothing', async () => {
+		const { screen } = await renderRoute({
+			path: '/cook/groceries/AAAAAAAAAAAAAAAAAAAAAA',
+		})
+
+		await expect
+			.element(screen.getByRole('heading', { name: "Sam's groceries" }))
+			.not.toBeInTheDocument()
+		await expect
+			.element(screen.getByRole('heading', { name: "this list isn't shared" }))
+			.toBeVisible()
 	})
 })
