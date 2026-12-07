@@ -6,10 +6,11 @@ import {
 	PlusIcon,
 	ShareNetworkIcon,
 	ShoppingCartIcon,
+	StorefrontIcon,
 	TrashIcon,
 	XIcon,
 } from '@phosphor-icons/react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useRouter } from '@tanstack/react-router'
 import {
 	AnimatePresence,
@@ -46,11 +47,13 @@ import { pantryNameOf } from '@/lib/groceries/list'
 import { sameItem, type GroceryInput } from '@/lib/groceries/model'
 import {
 	addGroceries,
+	canSendToInstacart,
 	clearCheckedGroceries,
 	deleteGrocery,
 	listGroceries,
 	renameGrocery,
 	restoreCart,
+	sendGroceriesToInstacart,
 	setGroceryBrand,
 	setGroceryChecked,
 } from '@/lib/groceries/server'
@@ -151,6 +154,8 @@ export function GroceryList({
 
 	const [editing, setEditing] = useState(false)
 	const [sharing, setSharing] = useState(false)
+	// Changes still on their way to the server, for Instacart to wait on.
+	const instacart = useInstacart(() => Promise.all(unsettled.current))
 	const reduceMotion = useReducedMotion()
 	const [picked, setSorting] = useSorting()
 	// Sorting by recipe needs a recipe to sort by; until one is on the list,
@@ -193,17 +198,26 @@ export function GroceryList({
 	// Changes reach the server one after another, so a tick sent right after
 	// an add waits for the add to land.
 	const sending = useRef<Promise<void>>(undefined)
+	// Each change until the list has read it back: whether it saved.
+	const unsettled = useRef(new Set<Promise<boolean>>())
 
 	function change(next: Change, send: () => Promise<void>) {
+		let settle = (_saved: boolean) => {}
+
+		const settled = new Promise<boolean>((resolve) => (settle = resolve))
+		unsettled.current.add(settled)
+
 		startTransition(async () => {
 			apply(next)
 
 			const sent = (sending.current ?? Promise.resolve()).then(send)
 			sending.current = sent.catch(() => undefined)
+			let saved = true
 
 			try {
 				await sent
 			} catch {
+				saved = false
 				toast.error("couldn't update the list — try again")
 			}
 
@@ -211,10 +225,12 @@ export function GroceryList({
 			// for that one and reads again, and for the fresh read itself
 			// (sync), so the tick shown stays until it lands.
 			await router.latestLoadPromise?.catch(() => undefined)
-			await Promise.all([
-				router.invalidate({ sync: true }).catch(() => undefined),
-				client.invalidateQueries({ queryKey: groceryCountKey }),
-			])
+			// The badge catches up on its own; nothing waits for it.
+			void client.invalidateQueries({ queryKey: groceryCountKey })
+			await router.invalidate({ sync: true }).catch(() => undefined)
+
+			unsettled.current.delete(settled)
+			settle(saved)
 		})
 	}
 
@@ -388,6 +404,20 @@ export function GroceryList({
 					icon: ShareNetworkIcon,
 					onSelect: () => setSharing(true),
 				},
+				// Only where Instacart is set up, and with something to buy.
+				...(instacart.ready && toFind.length
+					? [
+							{
+								key: 'instacart',
+								label: instacart.sending
+									? 'sending to instacart…'
+									: 'send to instacart',
+								icon: StorefrontIcon,
+								disabled: instacart.sending,
+								onSelect: instacart.send,
+							},
+						]
+					: []),
 			]}
 		/>
 	)
@@ -1239,4 +1269,45 @@ function GroceryDetails({
 			</div>
 		</ItemSheet>
 	)
+}
+
+// Sends what's left to buy to Instacart, which answers a shopping list page to
+// pick a store and fill a cart from. Ready only where the server has a key.
+// Changes still being saved go first, so the list sent is the one shown; if
+// one doesn't save, nothing is sent, since the list shown was never kept.
+function useInstacart(saving: () => Promise<boolean[]>) {
+	const ready = useQuery({
+		queryKey: ['instacart-ready'],
+		queryFn: () => canSendToInstacart(),
+		staleTime: Infinity,
+	})
+
+	// The tab rides along with the call, so it's pointed at Instacart or
+	// closed even if the list's page is left while the link is made.
+	const send = useMutation({
+		mutationFn: async (_tab: Window | null) => {
+			if ((await saving()).includes(false))
+				throw new Error("your list didn't save, so it wasn't sent")
+
+			return sendGroceriesToInstacart()
+		},
+		onSuccess: ({ url }, tab) => {
+			if (tab) {
+				tab.opener = null
+				tab.location.href = url
+			} else window.location.assign(url)
+		},
+		onError: (error, tab) => {
+			tab?.close()
+			toast.error(error.message)
+		},
+	})
+
+	return {
+		ready: ready.data === true,
+		sending: send.isPending,
+		// Opened while the tap still counts, or a phone blocks it as a popup;
+		// it goes to Instacart once the link is back.
+		send: () => send.mutate(window.open('', '_blank')),
+	}
 }

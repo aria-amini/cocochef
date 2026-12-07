@@ -274,6 +274,8 @@ const sheet = () => page.getByRole('dialog')
 const deleted = vi.hoisted((): string[] => [])
 
 vi.mock('@/lib/groceries/server', () => ({
+	canSendToInstacart: async () => false,
+	sendGroceriesToInstacart: vi.fn(),
 	getMyGroceryShare: async () => null,
 	shareGroceries: vi.fn(),
 	stopSharingGroceries: vi.fn(),

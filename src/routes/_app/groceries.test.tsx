@@ -72,7 +72,39 @@ const sharing = vi.hoisted(() => {
 
 const token = 'nh-zfpoKW06Rdyg_Z_BONw'
 
+// Whether the server has an Instacart key, and what Instacart answers.
+type Instacart = {
+	ready: boolean
+	answer: { url: string }
+	sent: number
+	// The list as the server had it when Instacart was asked.
+	lines: string[]
+	// An add the server holds back, to play a slow save.
+	saving: Promise<void> | undefined
+}
+
+const instacart = vi.hoisted(() => {
+	const state: Instacart = {
+		ready: false,
+		answer: {
+			url: 'https://customers.dev.instacart.tools/store/shopping_lists/1',
+		},
+		sent: 0,
+		lines: [],
+		saving: undefined,
+	}
+
+	return state
+})
+
 vi.mock('@/lib/groceries/server', () => ({
+	canSendToInstacart: async () => instacart.ready,
+	sendGroceriesToInstacart: async () => {
+		instacart.sent += 1
+		instacart.lines = list.items.map((item) => item.text)
+
+		return instacart.answer
+	},
 	getMyGroceryShare: async () => sharing.link,
 	shareGroceries: async () => {
 		sharing.link = { path: `/cook/groceries/${token}`, lastOpenedAt: null }
@@ -96,11 +128,13 @@ vi.mock('@/lib/groceries/server', () => ({
 	},
 	countWaitingGroceries: () =>
 		Promise.resolve(list.items.filter((item) => !item.checkedAt).length),
-	addGroceries: ({ data }: { data: { text: string }[] }) => {
+	addGroceries: async ({ data }: { data: { text: string }[] }) => {
+		await instacart.saving
+
 		const added = data.map((row) => make(row.text))
 		list.items = [...list.items, ...added]
 
-		return Promise.resolve(added)
+		return added
 	},
 	setGroceryChecked: ({ data }: { data: { id: string; checked: boolean } }) => {
 		list.items = list.items.map((item) =>
@@ -179,6 +213,13 @@ describe('groceries', () => {
 		kept.items = []
 		sharing.link = null
 		sharing.shown = null
+		instacart.ready = false
+		instacart.sent = 0
+		instacart.lines = []
+		instacart.saving = undefined
+		instacart.answer = {
+			url: 'https://customers.dev.instacart.tools/store/shopping_lists/1',
+		}
 	})
 
 	test('invites an empty list to add, not to go elsewhere', async () => {
@@ -723,6 +764,89 @@ describe('groceries', () => {
 		await expect
 			.element(dialog.getByRole('link', { name: /groceries/ }))
 			.not.toBeInTheDocument()
+	})
+
+	test('offers Instacart only where it is set up, and opens the list there', async () => {
+		list.items = [make('1 onion'), make('whole milk')]
+
+		const first = await renderRoute({ path: '/groceries', session })
+
+		// No key on the server: nothing to send with.
+		await first.screen.getByRole('button', { name: 'list options' }).click()
+		await expect
+			.element(first.screen.getByRole('menuitem', { name: 'share list' }))
+			.toBeVisible()
+		await expect
+			.element(
+				first.screen.getByRole('menuitem', { name: 'send to instacart' }),
+			)
+			.not.toBeInTheDocument()
+		await first.screen.unmount()
+
+		instacart.ready = true
+		// Same origin, so the test can read where the tab went.
+		instacart.answer = { url: new URL('/?instacart', location.origin).href }
+
+		const realOpen = window.open.bind(window)
+		const tabs: Window[] = []
+
+		const open = vi.spyOn(window, 'open').mockImplementation((...args) => {
+			const tab = realOpen(...args)
+
+			if (tab) tabs.push(tab)
+
+			return tab
+		})
+
+		const { screen } = await renderRoute({ path: '/groceries', session })
+
+		// An item added just before, still being saved, goes to Instacart too.
+		let saved = () => {}
+
+		instacart.saving = new Promise<void>((resolve) => (saved = resolve))
+		const field = await addField(screen)
+		await field.fill('paprika')
+		await userEvent.keyboard('{Enter}')
+		await userEvent.keyboard('{Escape}')
+
+		await screen.getByRole('button', { name: 'list options' }).click()
+		await screen.getByRole('menuitem', { name: 'send to instacart' }).click()
+
+		// The tab opens on the tap, and Instacart waits for the save.
+		expect(open).toHaveBeenCalledWith('', '_blank')
+		await new Promise((resolve) => setTimeout(resolve, 200))
+		expect(instacart.sent).toBe(0)
+		saved()
+
+		// Then the tab goes to the list once Instacart answers.
+		await expect.poll(() => tabs[0]?.location.href).toBe(instacart.answer.url)
+		expect(tabs[0]?.opener).toBeNull()
+		expect(instacart.sent).toBe(1)
+		expect(instacart.lines).toContain('paprika')
+
+		tabs[0]?.close()
+
+		// An add that doesn't save sends nothing, and closes the tab.
+		let failed = () => {}
+
+		instacart.saving = new Promise<void>(
+			(_resolve, reject) => (failed = () => reject(new Error('offline'))),
+		)
+		const again = await addField(screen)
+		await again.fill('cumin')
+		await userEvent.keyboard('{Enter}')
+		await userEvent.keyboard('{Escape}')
+		await screen.getByRole('button', { name: 'list options' }).click()
+		await screen.getByRole('menuitem', { name: 'send to instacart' }).click()
+		failed()
+
+		await expect
+			.element(screen.getByText("your list didn't save, so it wasn't sent"))
+			.toBeVisible()
+		expect(instacart.sent).toBe(1)
+		await expect.poll(() => tabs[1]?.closed).toBe(true)
+
+		open.mockRestore()
 	})
 
 	test('a shared link shows the list by aisle, with nothing to change', async () => {
