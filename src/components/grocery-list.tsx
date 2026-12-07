@@ -155,7 +155,7 @@ export function GroceryList({
 	const [editing, setEditing] = useState(false)
 	const [sharing, setSharing] = useState(false)
 	// Changes still on their way to the server, for Instacart to wait on.
-	const instacart = useInstacart(() => sending.current)
+	const instacart = useInstacart(() => Promise.all(unsettled.current))
 	const reduceMotion = useReducedMotion()
 	const [picked, setSorting] = useSorting()
 	// Sorting by recipe needs a recipe to sort by; until one is on the list,
@@ -198,17 +198,26 @@ export function GroceryList({
 	// Changes reach the server one after another, so a tick sent right after
 	// an add waits for the add to land.
 	const sending = useRef<Promise<void>>(undefined)
+	// Each change until the list has read it back: whether it saved.
+	const unsettled = useRef(new Set<Promise<boolean>>())
 
 	function change(next: Change, send: () => Promise<void>) {
+		let settle = (_saved: boolean) => {}
+
+		const settled = new Promise<boolean>((resolve) => (settle = resolve))
+		unsettled.current.add(settled)
+
 		startTransition(async () => {
 			apply(next)
 
 			const sent = (sending.current ?? Promise.resolve()).then(send)
 			sending.current = sent.catch(() => undefined)
+			let saved = true
 
 			try {
 				await sent
 			} catch {
+				saved = false
 				toast.error("couldn't update the list — try again")
 			}
 
@@ -220,6 +229,9 @@ export function GroceryList({
 				router.invalidate({ sync: true }).catch(() => undefined),
 				client.invalidateQueries({ queryKey: groceryCountKey }),
 			])
+
+			unsettled.current.delete(settled)
+			settle(saved)
 		})
 	}
 
@@ -1262,8 +1274,9 @@ function GroceryDetails({
 
 // Sends what's left to buy to Instacart, which answers a shopping list page to
 // pick a store and fill a cart from. Ready only where the server has a key.
-// Changes still being saved go first, so the list sent is the one shown.
-function useInstacart(saving: () => Promise<void> | undefined) {
+// Changes still being saved go first, so the list sent is the one shown; if
+// one doesn't save, nothing is sent, since the list shown was never kept.
+function useInstacart(saving: () => Promise<boolean[]>) {
 	const ready = useQuery({
 		queryKey: ['instacart-ready'],
 		queryFn: () => canSendToInstacart(),
@@ -1274,7 +1287,8 @@ function useInstacart(saving: () => Promise<void> | undefined) {
 	// closed even if the list's page is left while the link is made.
 	const send = useMutation({
 		mutationFn: async (_tab: Window | null) => {
-			await saving()
+			if ((await saving()).includes(false))
+				throw new Error("your list didn't save, so it wasn't sent")
 
 			return sendGroceriesToInstacart()
 		},

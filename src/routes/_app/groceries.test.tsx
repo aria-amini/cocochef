@@ -825,6 +825,27 @@ describe('groceries', () => {
 		expect(instacart.lines).toContain('paprika')
 
 		tabs[0]?.close()
+
+		// An add that doesn't save sends nothing, and closes the tab.
+		let failed = () => {}
+
+		instacart.saving = new Promise<void>(
+			(_resolve, reject) => (failed = () => reject(new Error('offline'))),
+		)
+		const again = await addField(screen)
+		await again.fill('cumin')
+		await userEvent.keyboard('{Enter}')
+		await userEvent.keyboard('{Escape}')
+		await screen.getByRole('button', { name: 'list options' }).click()
+		await screen.getByRole('menuitem', { name: 'send to instacart' }).click()
+		failed()
+
+		await expect
+			.element(screen.getByText("your list didn't save, so it wasn't sent"))
+			.toBeVisible()
+		expect(instacart.sent).toBe(1)
+		await expect.poll(() => tabs[1]?.closed).toBe(true)
+
 		open.mockRestore()
 	})
 
