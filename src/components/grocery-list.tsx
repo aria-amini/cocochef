@@ -154,7 +154,8 @@ export function GroceryList({
 
 	const [editing, setEditing] = useState(false)
 	const [sharing, setSharing] = useState(false)
-	const instacart = useInstacart()
+	// Changes still on their way to the server, for Instacart to wait on.
+	const instacart = useInstacart(() => sending.current)
 	const reduceMotion = useReducedMotion()
 	const [picked, setSorting] = useSorting()
 	// Sorting by recipe needs a recipe to sort by; until one is on the list,
@@ -1261,37 +1262,39 @@ function GroceryDetails({
 
 // Sends what's left to buy to Instacart, which answers a shopping list page to
 // pick a store and fill a cart from. Ready only where the server has a key.
-function useInstacart() {
+// Changes still being saved go first, so the list sent is the one shown.
+function useInstacart(saving: () => Promise<void> | undefined) {
 	const ready = useQuery({
 		queryKey: ['instacart-ready'],
 		queryFn: () => canSendToInstacart(),
 		staleTime: Infinity,
 	})
 
+	// The tab rides along with the call, so it's pointed at Instacart or
+	// closed even if the list's page is left while the link is made.
 	const send = useMutation({
-		mutationFn: () => sendGroceriesToInstacart(),
+		mutationFn: async (_tab: Window | null) => {
+			await saving()
+
+			return sendGroceriesToInstacart()
+		},
+		onSuccess: ({ url }, tab) => {
+			if (tab) {
+				tab.opener = null
+				tab.location.href = url
+			} else window.location.assign(url)
+		},
+		onError: (error, tab) => {
+			tab?.close()
+			toast.error(error.message)
+		},
 	})
 
 	return {
 		ready: ready.data === true,
 		sending: send.isPending,
-		send: () => {
-			// Opened while the tap still counts, or a phone blocks it as a popup;
-			// it goes to Instacart once the link is back.
-			const tab = window.open('', '_blank')
-
-			send.mutate(undefined, {
-				onSuccess: ({ url }) => {
-					if (tab) {
-						tab.opener = null
-						tab.location.href = url
-					} else window.location.assign(url)
-				},
-				onError: (error) => {
-					tab?.close()
-					toast.error(error.message)
-				},
-			})
-		},
+		// Opened while the tap still counts, or a phone blocks it as a popup;
+		// it goes to Instacart once the link is back.
+		send: () => send.mutate(window.open('', '_blank')),
 	}
 }
