@@ -6,10 +6,11 @@ import {
 	PlusIcon,
 	ShareNetworkIcon,
 	ShoppingCartIcon,
+	StorefrontIcon,
 	TrashIcon,
 	XIcon,
 } from '@phosphor-icons/react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useRouter } from '@tanstack/react-router'
 import {
 	AnimatePresence,
@@ -46,11 +47,13 @@ import { pantryNameOf } from '@/lib/groceries/list'
 import { sameItem, type GroceryInput } from '@/lib/groceries/model'
 import {
 	addGroceries,
+	canSendToInstacart,
 	clearCheckedGroceries,
 	deleteGrocery,
 	listGroceries,
 	renameGrocery,
 	restoreCart,
+	sendGroceriesToInstacart,
 	setGroceryBrand,
 	setGroceryChecked,
 } from '@/lib/groceries/server'
@@ -151,6 +154,7 @@ export function GroceryList({
 
 	const [editing, setEditing] = useState(false)
 	const [sharing, setSharing] = useState(false)
+	const instacart = useInstacart()
 	const reduceMotion = useReducedMotion()
 	const [picked, setSorting] = useSorting()
 	// Sorting by recipe needs a recipe to sort by; until one is on the list,
@@ -388,6 +392,20 @@ export function GroceryList({
 					icon: ShareNetworkIcon,
 					onSelect: () => setSharing(true),
 				},
+				// Only where Instacart is set up, and with something to buy.
+				...(instacart.ready && toFind.length
+					? [
+							{
+								key: 'instacart',
+								label: instacart.sending
+									? 'sending to instacart…'
+									: 'send to instacart',
+								icon: StorefrontIcon,
+								disabled: instacart.sending,
+								onSelect: instacart.send,
+							},
+						]
+					: []),
 			]}
 		/>
 	)
@@ -1239,4 +1257,41 @@ function GroceryDetails({
 			</div>
 		</ItemSheet>
 	)
+}
+
+// Sends what's left to buy to Instacart, which answers a shopping list page to
+// pick a store and fill a cart from. Ready only where the server has a key.
+function useInstacart() {
+	const ready = useQuery({
+		queryKey: ['instacart-ready'],
+		queryFn: () => canSendToInstacart(),
+		staleTime: Infinity,
+	})
+
+	const send = useMutation({
+		mutationFn: () => sendGroceriesToInstacart(),
+	})
+
+	return {
+		ready: ready.data === true,
+		sending: send.isPending,
+		send: () => {
+			// Opened while the tap still counts, or a phone blocks it as a popup;
+			// it goes to Instacart once the link is back.
+			const tab = window.open('', '_blank')
+
+			send.mutate(undefined, {
+				onSuccess: ({ url }) => {
+					if (tab) {
+						tab.opener = null
+						tab.location.href = url
+					} else window.location.assign(url)
+				},
+				onError: (error) => {
+					tab?.close()
+					toast.error(error.message)
+				},
+			})
+		},
+	}
 }

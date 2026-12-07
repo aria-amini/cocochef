@@ -37,6 +37,8 @@ vi.mock('@/lib/home/server', () => ({
 }))
 
 vi.mock('@/lib/groceries/server', () => ({
+	canSendToInstacart: async () => false,
+	sendGroceriesToInstacart: vi.fn(),
 	getMyGroceryShare: async () => null,
 	shareGroceries: vi.fn(),
 	stopSharingGroceries: vi.fn(),

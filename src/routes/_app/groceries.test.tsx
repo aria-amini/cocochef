@@ -72,7 +72,22 @@ const sharing = vi.hoisted(() => {
 
 const token = 'nh-zfpoKW06Rdyg_Z_BONw'
 
+// Whether the server has an Instacart key, and what Instacart answers.
+const instacart = vi.hoisted(() => ({
+	ready: false,
+	answer: {
+		url: 'https://customers.dev.instacart.tools/store/shopping_lists/1',
+	},
+	sent: 0,
+}))
+
 vi.mock('@/lib/groceries/server', () => ({
+	canSendToInstacart: async () => instacart.ready,
+	sendGroceriesToInstacart: async () => {
+		instacart.sent += 1
+
+		return instacart.answer
+	},
 	getMyGroceryShare: async () => sharing.link,
 	shareGroceries: async () => {
 		sharing.link = { path: `/cook/groceries/${token}`, lastOpenedAt: null }
@@ -179,6 +194,11 @@ describe('groceries', () => {
 		kept.items = []
 		sharing.link = null
 		sharing.shown = null
+		instacart.ready = false
+		instacart.sent = 0
+		instacart.answer = {
+			url: 'https://customers.dev.instacart.tools/store/shopping_lists/1',
+		}
 	})
 
 	test('invites an empty list to add, not to go elsewhere', async () => {
@@ -723,6 +743,53 @@ describe('groceries', () => {
 		await expect
 			.element(dialog.getByRole('link', { name: /groceries/ }))
 			.not.toBeInTheDocument()
+	})
+
+	test('offers Instacart only where it is set up, and opens the list there', async () => {
+		list.items = [make('1 onion'), make('whole milk')]
+
+		const first = await renderRoute({ path: '/groceries', session })
+
+		// No key on the server: nothing to send with.
+		await first.screen.getByRole('button', { name: 'list options' }).click()
+		await expect
+			.element(first.screen.getByRole('menuitem', { name: 'share list' }))
+			.toBeVisible()
+		await expect
+			.element(
+				first.screen.getByRole('menuitem', { name: 'send to instacart' }),
+			)
+			.not.toBeInTheDocument()
+		await first.screen.unmount()
+
+		instacart.ready = true
+		// Same origin, so the test can read where the tab went.
+		instacart.answer = { url: new URL('/?instacart', location.origin).href }
+
+		const realOpen = window.open.bind(window)
+		const tabs: Window[] = []
+
+		const open = vi.spyOn(window, 'open').mockImplementation((...args) => {
+			const tab = realOpen(...args)
+
+			if (tab) tabs.push(tab)
+
+			return tab
+		})
+
+		const { screen } = await renderRoute({ path: '/groceries', session })
+
+		await screen.getByRole('button', { name: 'list options' }).click()
+		await screen.getByRole('menuitem', { name: 'send to instacart' }).click()
+
+		// The tab opens on the tap and goes to the list once Instacart answers.
+		expect(open).toHaveBeenCalledWith('', '_blank')
+		await expect.poll(() => tabs[0]?.location.href).toBe(instacart.answer.url)
+		expect(tabs[0]?.opener).toBeNull()
+		expect(instacart.sent).toBe(1)
+
+		tabs[0]?.close()
+		open.mockRestore()
 	})
 
 	test('a shared link shows the list by aisle, with nothing to change', async () => {
