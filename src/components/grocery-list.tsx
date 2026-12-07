@@ -225,13 +225,12 @@ export function GroceryList({
 			// for that one and reads again, and for the fresh read itself
 			// (sync), so the tick shown stays until it lands.
 			await router.latestLoadPromise?.catch(() => undefined)
-			const counted = client.invalidateQueries({ queryKey: groceryCountKey })
+			// The badge catches up on its own; nothing waits for it.
+			void client.invalidateQueries({ queryKey: groceryCountKey })
 			await router.invalidate({ sync: true }).catch(() => undefined)
 
-			// Settled once the list has it back; the badge needn't hold anyone up.
 			unsettled.current.delete(settled)
 			settle(saved)
-			await counted
 		})
 	}
 
