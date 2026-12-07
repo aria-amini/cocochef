@@ -1,6 +1,10 @@
 import { z } from 'zod'
 
-import { amountOf, ingredientSubject } from '@/lib/recipes/ingredient-line'
+import {
+	abbreviateUnits,
+	amountOf,
+	ingredientSubject,
+} from '@/lib/recipes/ingredient-line'
 
 // Instacart's shopping list page: cocochef hands over what's left to buy and
 // gets back a link. Picking a store, filling the cart and paying all happen on
@@ -77,8 +81,10 @@ export function toInstacartLineItem(line: {
 	brand?: string | null | undefined
 }): InstacartLineItem {
 	const text = line.text.trim()
-	const amount = amountOf(text)
-	const name = ingredientSubject(text) || text
+	// Read with its units spelled one way: "2 tbs butter" is 2 tbsp.
+	const read = abbreviateUnits(text)
+	const amount = amountOf(read)
+	const name = ingredientSubject(read) || text
 
 	const measured =
 		amount && amount.unit === 'dozen'

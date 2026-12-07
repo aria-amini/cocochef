@@ -35,6 +35,14 @@ describe('toInstacartLineItem', () => {
 		})
 	})
 
+	test('reads a unit however the line spells it', () => {
+		expect(toInstacartLineItem({ text: '2 tbs butter' })).toEqual({
+			name: 'butter',
+			display_text: '2 tbs butter',
+			line_item_measurements: [{ quantity: 2, unit: 'tablespoon' }],
+		})
+	})
+
 	test('counts eggs by the egg and a container Instacart has no unit for by the piece', () => {
 		expect(toInstacartLineItem({ text: '1 dozen eggs' })).toMatchObject({
 			name: 'eggs',
