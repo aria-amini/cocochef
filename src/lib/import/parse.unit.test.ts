@@ -3,7 +3,7 @@ import type { z } from 'zod'
 
 type RecipeJson = z.infer<ReturnType<typeof z.json>>
 
-import { durationMinutes, parseRecipe } from './parse'
+import { durationMinutes, parseRecipe, textDurationMinutes } from './parse'
 
 const JSON_LD_PAGE = `
 <html><head>
@@ -380,6 +380,182 @@ describe('source ingredient sections', () => {
 	})
 })
 
+describe('recipes written only on the page', () => {
+	// As Webflow recipe sites write them: JSON-LD with the name and times but
+	// no lines, and the recipe in rich text under its own headings.
+	const WEBFLOW_PAGE = `
+<script type="application/ld+json">
+${JSON.stringify({
+	'@type': 'Recipe',
+	name: 'Chicken over Rice',
+	prepTime: '30 min',
+	cookTime: '45 min',
+	totalTime: '1 hr, 15 min',
+	recipeYield: '6',
+})}
+</script>
+<h1 class="heading">Get notified about new recipes</h1>
+<div class="ingredients-card"><h2 class="heading m">Ingredients</h2>
+<article class="w-richtext">
+<p><strong>Chicken: </strong></p>
+<ul role="list"><li>2 lbs (908g) chicken thighs   </li><li>1 tsp (3g) ground coriander</li></ul>
+<p><strong>White Sauce:</strong></p>
+<ul role="list"><li>¾ cup (180g) mayonnaise</li></ul>
+</article></div>
+<h2 class="heading s">Get recipes straight to your inbox!</h2>
+<form><ul><li>Not an ingredient</li></ul></form>
+<div class="directions-wrapper"><h2 class="heading m">Directions</h2>
+<div class="w-richtext">
+<p><strong>Chicken:</strong></p>
+<ol role="list"><li>Marinate the chicken.</li><li>Sear it <strong>*see Notes*</strong>.</li></ol>
+<p><strong>White Sauce:</strong></p>
+<ol role="list"><li>Whisk the sauce.</li></ol>
+<p><strong>Notes:</strong></p>
+<ul role="list"><li>No rice cooker? Use a pot.</li><li>Keeps 3 days.</li></ul>
+</div></div>
+<h1 class="heading m">Comments &amp; Ratings</h1>
+<ul><li>Great recipe!</li></ul>
+`
+
+	test('reads the sections under the page’s own headings', () => {
+		const recipe = parseRecipe(WEBFLOW_PAGE)
+
+		expect(recipe?.ingredients.map(({ raw }) => raw)).toEqual([
+			'## Chicken',
+			'2 lbs (908g) chicken thighs',
+			'1 tsp (3g) ground coriander',
+			'## White Sauce',
+			'¾ cup (180g) mayonnaise',
+		])
+
+		expect(recipe?.steps).toEqual([
+			'Chicken',
+			'- Marinate the chicken.',
+			'- Sear it *see Notes*.',
+			'White Sauce',
+			'- Whisk the sauce.',
+		])
+
+		expect(recipe?.sourceNotes).toBe(
+			'No rice cooker? Use a pot.\n\nKeeps 3 days.',
+		)
+		expect(recipe?.totalMinutes).toBe(75)
+		expect(recipe?.prepMinutes).toBe(30)
+		expect(recipe?.servings).toBe(6)
+	})
+
+	test('keeps a method of one section flat', () => {
+		const recipe = parseRecipe(`
+<script type="application/ld+json">{"@type":"Recipe","name":"Toast"}</script>
+<h2>Ingredients</h2><ul><li>1 slice bread</li></ul>
+<h2>Instructions</h2><p><strong>Toast:</strong></p><ol><li>Toast it.</li><li>Eat it.</li></ol>`)
+
+		expect(recipe?.steps).toEqual(['Toast it.', 'Eat it.'])
+	})
+
+	const bare = (body: string) =>
+		parseRecipe(
+			`<script type="application/ld+json">{"@type":"Recipe","name":"Toast"}</script>${body}`,
+		)
+
+	test('reads lists whose items the page leaves open, once each', () => {
+		const recipe = bare(
+			'<h2>Ingredients</h2><ul><li>1 egg<li>2 cups flour</ul><h2>Directions</h2><ol><li>Make dough<ul><li>Mix flour</li></ul></li><li>Bake.</ol><p>bye</p>',
+		)
+
+		expect(recipe?.ingredients.map(({ raw }) => raw)).toEqual([
+			'1 egg',
+			'2 cups flour',
+		])
+		expect(recipe?.steps).toEqual(['Make dough', 'Mix flour', 'Bake.'])
+	})
+
+	test('stops at the end of the recipe, not the page', () => {
+		const recipe = bare(
+			'<div><h2>Directions</h2><ol><li>Cook.</li></ol><p><strong>Notes:</strong></p><ul><li>Keeps a day.</li></ul></div><div class="comments"><ul><li>Great recipe!</li></ul></div><footer><ul><li>About us</li></ul></footer>',
+		)
+
+		expect(recipe?.steps).toEqual(['Cook.'])
+		expect(recipe?.sourceNotes).toBe('Keeps a day.')
+	})
+
+	test('ends the ingredients at a smaller directions heading', () => {
+		const recipe = bare(
+			'<h2>Ingredients</h2><ul><li>1 egg</li></ul><h3>Directions</h3><ol><li>Cook.</li></ol>',
+		)
+
+		expect(recipe?.ingredients).toEqual([{ raw: '1 egg' }])
+		expect(recipe?.steps).toEqual(['Cook.'])
+	})
+
+	test('keeps notes under the ingredients out of them', () => {
+		const recipe = bare(
+			'<h2>Ingredients</h2><ul><li>1 egg</li></ul><p><strong>Notes:</strong></p><ul><li>Use fresh eggs</li></ul><h2>Directions</h2><ol><li>Cook.</li></ol>',
+		)
+
+		expect(recipe?.ingredients).toEqual([{ raw: '1 egg' }])
+		expect(recipe?.sourceNotes).toBe('Use fresh eggs')
+	})
+
+	test('takes only a wholly bold line as a label', () => {
+		const recipe = bare(
+			'<h2>Ingredients</h2><ul><li>1 egg</li></ul><h2>Directions</h2><p><strong>Heat</strong> the pan, then <strong>sear</strong></p><ol><li>Sear.</li></ol><p><strong>Serve</strong></p><ol><li>Plate.</li></ol>',
+		)
+
+		expect(recipe?.steps).toEqual(['Sear.', 'Plate.'])
+	})
+
+	test('reads no recipe from a page that does not say it has one', () => {
+		expect(
+			parseRecipe(
+				'<meta property="og:title" content="Top 10 kitchen gadgets"><h2>Steps</h2><ol><li>Buy a knife</li></ol>',
+			),
+		).toBeNull()
+	})
+
+	test('reads a long page with open paragraphs quickly', () => {
+		const started = performance.now()
+
+		bare(
+			`<h2>Directions</h2>${'<p>Some words here, more words. '.repeat(8000)}`,
+		)
+
+		expect(performance.now() - started).toBeLessThan(1000)
+	})
+
+	test('gives up quickly on a page that never stops nesting', () => {
+		const started = performance.now()
+
+		expect(
+			bare(`<h2>Ingredients</h2>${'<ul><li>a'.repeat(100_000)}`),
+		).toBeNull()
+		expect(performance.now() - started).toBeLessThan(1000)
+	})
+
+	test('leaves the lines the JSON-LD gives alone', () => {
+		const recipe = parseRecipe(`
+<script type="application/ld+json">{"@type":"Recipe","name":"Toast","recipeIngredient":["1 slice bread"],"recipeInstructions":["Toast it."]}</script>
+<h2>Ingredients</h2><ul><li>Something else</li></ul>`)
+
+		expect(recipe?.ingredients).toEqual([{ raw: '1 slice bread' }])
+	})
+})
+
+describe('textDurationMinutes', () => {
+	test('reads the times pages write out', () => {
+		expect(textDurationMinutes('45 min')).toBe(45)
+		expect(textDurationMinutes('1 hr, 15 min')).toBe(75)
+		expect(textDurationMinutes('2 hours')).toBe(120)
+		expect(textDurationMinutes('1h 30m')).toBe(90)
+	})
+
+	test('knows nothing from anything else', () => {
+		expect(textDurationMinutes('overnight')).toBeUndefined()
+		expect(textDurationMinutes('0 min')).toBeUndefined()
+		expect(textDurationMinutes('')).toBeUndefined()
+	})
+})
+
 describe('durationMinutes', () => {
 	test('reads the ISO 8601 durations recipe pages use', () => {
 		expect(durationMinutes('PT45M')).toBe(45)
@@ -417,6 +593,15 @@ describe('recipe times', () => {
 		expect(timed({ totalTime: 'PT90S' })?.totalMinutes).toBe(2)
 		expect(timed({ totalTime: 'PT1M30S' })?.totalMinutes).toBe(2)
 		expect(timed({ totalTime: 'PT20M10S' })?.totalMinutes).toBe(20)
+	})
+
+	test('trusts no sum when the page gives a total it does not read', () => {
+		expect(
+			timed({ totalTime: '1 1/2 hours', prepTime: '10 mins' })?.totalMinutes,
+		).toBeUndefined()
+		expect(timed({ totalTime: 'PT0M', prepTime: 'PT10M' })?.totalMinutes).toBe(
+			10,
+		)
 	})
 
 	test('adds prep and cook time when there is no total', () => {
