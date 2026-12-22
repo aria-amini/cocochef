@@ -523,6 +523,31 @@ ${JSON.stringify({
 		expect(performance.now() - started).toBeLessThan(1000)
 	})
 
+	test('passes over a menu that shares a recipe heading', () => {
+		const recipe = bare(
+			'<nav><h2>Ingredients</h2><ul><li>Chicken recipes</li></ul></nav><h2>Ingredients</h2><ul><li>1 egg</li></ul>',
+		)
+
+		expect(recipe?.ingredients).toEqual([{ raw: '1 egg' }])
+	})
+
+	test('reads notes under a heading as large as the directions', () => {
+		const recipe = bare(
+			'<h2>Ingredients</h2><ul><li>1 egg</li></ul><h2>Directions</h2><ol><li>Cook.</li></ol><h2>Notes</h2><ul><li>Keeps a day.</li></ul><h2>More recipes</h2><ul><li>Soup</li></ul>',
+		)
+
+		expect(recipe?.steps).toEqual(['Cook.'])
+		expect(recipe?.sourceNotes).toBe('Keeps a day.')
+	})
+
+	test('reads a page of many short lists quickly', () => {
+		const started = performance.now()
+
+		bare(`<h2>Ingredients</h2>${'<ul><li>x</li></ul>'.repeat(40_000)}`)
+
+		expect(performance.now() - started).toBeLessThan(1000)
+	})
+
 	test('gives up quickly on a page that never stops nesting', () => {
 		const started = performance.now()
 
@@ -598,6 +623,9 @@ describe('recipe times', () => {
 	test('trusts no sum when the page gives a total it does not read', () => {
 		expect(
 			timed({ totalTime: '1 1/2 hours', prepTime: '10 mins' })?.totalMinutes,
+		).toBeUndefined()
+		expect(
+			timed({ totalTime: 'P1W', prepTime: '10 min' })?.totalMinutes,
 		).toBeUndefined()
 		expect(timed({ totalTime: 'PT0M', prepTime: 'PT10M' })?.totalMinutes).toBe(
 			10,

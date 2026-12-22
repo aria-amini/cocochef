@@ -58,7 +58,16 @@ function pageHeadings(html: string) {
 	return DomUtils.getElementsByTagName(
 		(name) => headingName.test(name),
 		page.dom,
-	)
+	).filter((heading) => !inMenu(heading))
+}
+
+// In a menu or a footer, which may share a recipe's headings. Not in a form:
+// some sites wrap the whole page in one.
+function inMenu(element: Element) {
+	for (let node = element.parent; node; node = node.parent)
+		if (isTag(node) && node.name !== 'form' && isOutside(node.name)) return true
+
+	return false
 }
 
 // What an element says, leaving out the elements `skip` names.
@@ -124,7 +133,7 @@ function* blocksFrom(first: ChildNode | null): Generator<Element> {
 type PageSection = { label: string; lines: string[] }
 
 // The lists after a heading, inside the element that holds it, up to the next
-// recipe heading or one as large.
+// recipe heading or one as large that does not name its notes.
 function sectionsAfter(heading: Element) {
 	let section: PageSection = { label: '', lines: [] }
 	const sections = [section]
@@ -133,7 +142,8 @@ function sectionsAfter(heading: Element) {
 		if (isOutside(block.name)) break
 
 		if (isList(block.name)) {
-			section.lines = section.lines.concat(listItems(block))
+			for (const line of listItems(block)) section.lines.push(line)
+
 			continue
 		}
 
@@ -141,7 +151,8 @@ function sectionsAfter(heading: Element) {
 			const title = withoutColon(textOf(block))
 
 			if (
-				block.name <= heading.name ||
+				block.name < heading.name ||
+				(block.name === heading.name && !notesTitle.test(title)) ||
 				ingredientsTitle.test(title) ||
 				directionsTitle.test(title)
 			)
@@ -164,7 +175,7 @@ function sectionsAfter(heading: Element) {
 // either as notes.
 export function parsePageSections(html: string) {
 	const headings = pageHeadings(html)
-	let notes: string[] = []
+	const notes: string[] = []
 
 	const sectionsUnder = (title: RegExp) => {
 		for (const heading of headings) {
@@ -175,7 +186,8 @@ export function parsePageSections(html: string) {
 
 			return sections.filter(({ label, lines }) => {
 				if (!notesTitle.test(label)) return true
-				notes = notes.concat(lines)
+
+				for (const line of lines) notes.push(line)
 
 				return false
 			})

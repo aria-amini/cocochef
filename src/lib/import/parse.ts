@@ -482,7 +482,7 @@ const unreadableTime = z
 	.transform(
 		(text) =>
 			text.trim() !== '' &&
-			!/^P/i.test(text.trim()) &&
+			!/^P[0.YMWDTHS]*$/i.test(text.trim()) &&
 			textDurationMinutes(text) === undefined,
 	)
 	.catch(false)
