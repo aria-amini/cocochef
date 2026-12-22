@@ -7,6 +7,9 @@ import {
 } from '@/lib/recipes/ingredient-line'
 import { recipeImageUrl } from '@/lib/recipes/model'
 
+import { parsePageSections } from './page-sections'
+import { tidyText } from './text'
+
 export type ImportedRecipe = {
 	title: string
 	imageUrl?: string | undefined
@@ -115,20 +118,13 @@ function decodeCodePoint(codePoint: number, entity: string) {
 }
 
 function stripTags(html: string) {
-	return (
+	return tidyText(
 		decodeEntities(
 			html
 				.replaceAll(/<script\b[\s\S]*?<\/script>/gi, ' ')
 				.replaceAll(/<style\b[\s\S]*?<\/style>/gi, ' ')
 				.replaceAll(/<[^>]+>/g, ' '),
-		)
-			.replaceAll(/\s+/g, ' ')
-			// Tags stripped from inside brackets and before punctuation leave spaces
-			// behind, and some sites wrap amounts in two sets of brackets.
-			.replaceAll(/\(\s+/g, '(')
-			.replaceAll(/\s+([),.;:!?])/g, '$1')
-			.replaceAll(/\(\(([^()]*)\)\)/g, '($1)')
-			.trim()
+		),
 	)
 }
 
@@ -462,9 +458,38 @@ export function durationMinutes(text: string | undefined) {
 	return total > 0 ? total : undefined
 }
 
+// Minutes in a time a page writes out instead ("45 min", "1 hr, 15 min",
+// "2 hours"), as some publishers put in their JSON-LD. Only whole times:
+// anything else in the text knows nothing.
+export function textDurationMinutes(text: string | undefined) {
+	const match =
+		/^(?:(\d+(?:\.\d+)?)\s*(?:h|hrs?|hours?))?[\s,]*(?:(\d+(?:\.\d+)?)\s*(?:m|mins?|minutes?))?$/i.exec(
+			text?.trim() ?? '',
+		)
+
+	if (!match || (match[1] === undefined && match[2] === undefined))
+		return undefined
+
+	const total = Math.round(Number(match[1] ?? 0) * 60 + Number(match[2] ?? 0))
+
+	return total > 0 ? total : undefined
+}
+
+// A time a page gives in words we do not read ("1 1/2 hours"); an ISO
+// zero ("PT0M") is a page saying it does not know.
+const unreadableTime = z
+	.string()
+	.transform(
+		(text) =>
+			text.trim() !== '' &&
+			!/^P[0.YMWDTHS]*$/i.test(text.trim()) &&
+			textDurationMinutes(text) === undefined,
+	)
+	.catch(false)
+
 const duration = z
 	.string()
-	.transform(durationMinutes)
+	.transform((text) => durationMinutes(text) ?? textDurationMinutes(text))
 	.optional()
 	.catch(undefined)
 
@@ -617,7 +642,10 @@ function parseJsonLd(html: string): ImportedRecipe | null {
 			steps: fields.recipeInstructions,
 			totalMinutes:
 				fields.totalTime ??
-				(fields.prepTime || fields.cookTime
+				// A total the page gives but we cannot read is no reason to
+				// believe prep and cook are all of it.
+				(!unreadableTime.parse(node['totalTime']) &&
+				(fields.prepTime || fields.cookTime)
 					? (fields.prepTime ?? 0) + (fields.cookTime ?? 0)
 					: undefined),
 			prepMinutes: fields.prepTime,
@@ -689,6 +717,26 @@ function parseMicrodata(html: string): ImportedRecipe | null {
 	}
 }
 
+// ===== Page sections =====
+
+// Only a page that says it holds a recipe, in JSON-LD or microdata, is read
+// for one in its text: any page may have a "Steps" heading.
+function fillFromPage(html: string, recipe: ImportedRecipe | null) {
+	if (!recipe || (recipe.ingredients.length && recipe.steps.length))
+		return recipe
+
+	const page = parsePageSections(html)
+
+	return {
+		...recipe,
+		ingredients: recipe.ingredients.length
+			? recipe.ingredients
+			: page.ingredients.map((raw) => ({ raw })),
+		steps: recipe.steps.length ? recipe.steps : page.steps,
+		sourceNotes: page.notes,
+	}
+}
+
 // ===== OpenGraph =====
 
 function fillFromOpenGraph(html: string, recipe: ImportedRecipe | null) {
@@ -727,7 +775,7 @@ export function parseRecipe(
 ): ImportedRecipe | null {
 	const recipe = fillFromOpenGraph(
 		html,
-		parseJsonLd(html) ?? parseMicrodata(html),
+		fillFromPage(html, parseJsonLd(html) ?? parseMicrodata(html)),
 	)
 
 	if (!recipe) return null
@@ -736,7 +784,7 @@ export function parseRecipe(
 
 	return {
 		...recipe,
-		sourceNotes: recipeCardNotes(html),
+		sourceNotes: recipeCardNotes(html) ?? recipe.sourceNotes,
 		ingredients: withHtmlIngredientGroups(
 			html,
 			recipe.ingredients.map(({ raw }) => raw),
