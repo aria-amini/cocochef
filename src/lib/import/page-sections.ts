@@ -159,6 +159,8 @@ function sectionsAfter(heading: Element) {
 				break
 		}
 
+		// Notes come last: a label among them ("Storage") starts no new section.
+		if (notesTitle.test(section.label)) continue
 		const label = labelOf(block)
 
 		if (label) {

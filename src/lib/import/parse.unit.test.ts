@@ -533,18 +533,21 @@ ${JSON.stringify({
 
 	test('reads notes under a heading as large as the directions', () => {
 		const recipe = bare(
-			'<h2>Ingredients</h2><ul><li>1 egg</li></ul><h2>Directions</h2><ol><li>Cook.</li></ol><h2>Notes</h2><ul><li>Keeps a day.</li></ul><h2>More recipes</h2><ul><li>Soup</li></ul>',
+			'<h2>Ingredients</h2><ul><li>1 egg</li></ul><h2>Directions</h2><ol><li>Cook.</li></ol><h2>Notes</h2><ul><li>Keeps a day.</li></ul><h3>Storage</h3><ul><li>Freeze it.</li></ul><h2>More recipes</h2><ul><li>Soup</li></ul>',
 		)
 
 		expect(recipe?.steps).toEqual(['Cook.'])
-		expect(recipe?.sourceNotes).toBe('Keeps a day.')
+		expect(recipe?.sourceNotes).toBe('Keeps a day.\n\nFreeze it.')
 	})
 
 	test('reads a page of many short lists quickly', () => {
 		const started = performance.now()
 
-		bare(`<h2>Ingredients</h2>${'<ul><li>x</li></ul>'.repeat(40_000)}`)
+		const recipe = bare(
+			`<h2>Ingredients</h2>${'<ul><li>x</li></ul>'.repeat(40_000)}`,
+		)
 
+		expect(recipe?.ingredients).toHaveLength(40_000)
 		expect(performance.now() - started).toBeLessThan(1000)
 	})
 
