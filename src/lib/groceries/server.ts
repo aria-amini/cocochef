@@ -2,10 +2,12 @@ import { createServerFn } from '@tanstack/react-start'
 import { setResponseHeader } from '@tanstack/react-start/server'
 import { z } from 'zod'
 
+import { serverEnv as env } from '@/env.server'
 import { getAccountId, requireAccountId } from '@/lib/auth/session'
 import { pantryBrand, pantryLevels } from '@/lib/pantry/model'
 import { sharedGroceriesInput } from '@/lib/sharing/schema'
 
+import { createInstacartShoppingList, InstacartError } from './instacart'
 import { groceryFields, groceryInputs } from './model'
 import {
 	addGroceriesForUser,
@@ -191,3 +193,47 @@ export const readGroceriesAt = createServerFn({ method: 'GET' })
 
 		return readSharedGroceries(data.token, await getAccountId())
 	})
+
+// Instacart's key, or nothing while there isn't one: then the list offers no
+// way to send it there.
+function instacartConfig() {
+	const apiKey = env.INSTACART_API_KEY
+
+	return apiKey ? { apiKey, baseUrl: env.INSTACART_API_URL } : undefined
+}
+
+// Whether the list can go to Instacart. A visitor has no list to send.
+export const canSendToInstacart = createServerFn({ method: 'GET' }).handler(
+	async () => !!(await getAccountId()) && !!instacartConfig(),
+)
+
+// What's left to buy, as an Instacart shopping list page to pick a store and
+// fill a cart from. Lines already in the cart are bought, so they stay home.
+export const sendGroceriesToInstacart = createServerFn({
+	method: 'POST',
+}).handler(async () => {
+	const accountId = await requireAccountId('send a grocery list')
+	const config = instacartConfig()
+
+	if (!config) throw new Error("instacart isn't set up here")
+
+	const lines = (await listGroceriesForUser(accountId)).filter(
+		(item) => !item.checkedAt,
+	)
+
+	if (!lines.length) throw new Error('nothing left to buy')
+
+	try {
+		return {
+			url: await createInstacartShoppingList(config, {
+				title: 'cocochef groceries',
+				lines,
+			}),
+		}
+	} catch (error) {
+		// Instacart's own words stay in the log; the cook gets a plain one.
+		throw error instanceof InstacartError
+			? new Error(error.message)
+			: new Error("instacart couldn't make the list. try again.")
+	}
+})

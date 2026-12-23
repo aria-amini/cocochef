@@ -45,6 +45,8 @@ vi.mock('@/lib/pantry/server', async (importOriginal) => ({
 const groceryWaiting = vi.hoisted(() => ({ count: 0 }))
 
 vi.mock('@/lib/groceries/server', () => ({
+	canSendToInstacart: async () => false,
+	sendGroceriesToInstacart: vi.fn(),
 	getMyGroceryShare: async () => null,
 	shareGroceries: vi.fn(),
 	stopSharingGroceries: vi.fn(),
