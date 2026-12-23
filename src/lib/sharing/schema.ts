@@ -15,6 +15,7 @@ const reservedHandles = new Set([
 	'ingredients',
 	'groceries',
 	'pantry',
+	'privacy',
 	'kitchen',
 	'coming-soon',
 	'admin',
