@@ -55,10 +55,11 @@ function Privacy() {
 			<Section title="deleting your data">
 				<p>
 					settings has a button that deletes your account and everything in it
-					at once, and then your photos, except one that another cook&apos;s
-					copy of your recipe still shows. a photo a browser already saved can
-					stay in that browser&apos;s cache. to ask anything about this page,
-					open an issue at{' '}
+					at once, and then your photos. if you published a recipe, anyone who
+					saved or copied it keeps their own copy, with its photo; make it
+					private first to leave no copy with those who only saved it. a photo a
+					browser already saved can stay in that browser&apos;s cache. to ask
+					anything about this page, open an issue at{' '}
 					<a href={issues} className="underline underline-offset-2">
 						github.com/aria-amini/cocochef
 					</a>

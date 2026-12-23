@@ -95,3 +95,11 @@ export const verification = snakeCase.table(
 	},
 	(table) => [index('verification_identifier_index').on(table.identifier)],
 )
+
+// Deleted accounts whose uploaded photos may still be in storage. Written with
+// the delete itself and kept until the last photo is gone, so a cleanup that
+// fails or never runs is tried again. No reference to the user, who is gone.
+export const photoCleanups = snakeCase.table('photo_cleanups', {
+	userId: text().primaryKey(),
+	deletedAt: timestamp({ withTimezone: true }).notNull(),
+})

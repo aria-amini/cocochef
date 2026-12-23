@@ -12,12 +12,17 @@ import {
 	inArray,
 	isNull,
 	isNotNull,
+	ne,
 	or,
 	sql,
 } from 'drizzle-orm'
 
 import { type Database, getDb } from '@/db/connection'
 import {
+	cookingProgress,
+	cookPlans,
+	groceryItemRecipes,
+	groceryItems,
 	recipeIngredients,
 	recipeSteps,
 	recipes,
@@ -36,26 +41,30 @@ type RecipeDatabase =
 	| Database
 	| Parameters<Parameters<Database['transaction']>[0]>[0]
 
+// A finished recipe its writer has made public.
+const published = (database: RecipeDatabase) =>
+	and(
+		isNotNull(recipes.finalizedAt),
+		exists(
+			database
+				.select({ id: recipeShares.id })
+				.from(recipeShares)
+				.where(
+					and(
+						eq(recipeShares.recipeId, recipes.id),
+						eq(recipeShares.userId, recipes.userId),
+						eq(recipeShares.visibility, 'public'),
+					),
+				),
+		),
+	)
+
 // Shared recipes are everyone's; a written or copied recipe only its writer's.
 export function visibleTo(userId: string, database: RecipeDatabase) {
 	return or(
 		isNull(recipes.userId),
 		eq(recipes.userId, userId),
-		and(
-			isNotNull(recipes.finalizedAt),
-			exists(
-				database
-					.select({ id: recipeShares.id })
-					.from(recipeShares)
-					.where(
-						and(
-							eq(recipeShares.recipeId, recipes.id),
-							eq(recipeShares.userId, recipes.userId),
-							eq(recipeShares.visibility, 'public'),
-						),
-					),
-			),
-		),
+		published(database),
 	)
 }
 
@@ -1110,14 +1119,118 @@ export async function removeSavedRecipeForUser(
 	})
 }
 
-// Takes a recipe off the shelf. A recipe the user wrote goes with it; a shared
-// one stays for everyone else.
+// A published recipe about to be deleted stays with everyone who saved it:
+// each gets a copy of their own, and their notes, cooking and groceries follow
+// it there. One its writer had already made private was gone from their shelves,
+// so it leaves no copies. Takes one recipe, or all the writer has.
+export async function leaveCopiesWithSavers(
+	tx: RecipeDatabase,
+	writerId: string,
+	recipeId?: string,
+) {
+	const going = and(
+		eq(recipes.userId, writerId),
+		recipeId === undefined ? undefined : eq(recipes.id, recipeId),
+	)
+
+	// Locked first, so no one saves it between the copies and the delete.
+	await tx.select({ id: recipes.id }).from(recipes).where(going).for('update')
+
+	const saved = await tx
+		.select({ userId: shelfRecipes.userId, recipeId: shelfRecipes.recipeId })
+		.from(shelfRecipes)
+		.innerJoin(recipes, eq(recipes.id, shelfRecipes.recipeId))
+		.where(and(going, ne(shelfRecipes.userId, writerId), published(tx)))
+
+	if (!saved.length) return
+
+	// Which saver gets which copy, as a table, so any number of them take the
+	// same few statements.
+	const copies = sql`unnest(
+		${sql.param(saved.map(() => crypto.randomUUID()))}::text[],
+		${sql.param(saved.map((row) => row.userId))}::text[],
+		${sql.param(saved.map((row) => row.recipeId))}::text[]
+	) as copies(id, user_id, recipe_id)`
+
+	const copyId = sql<string>`copies.id`
+	const saverId = sql<string>`copies.user_id`
+	const originalId = sql<string>`copies.recipe_id`
+	const newId = sql<string>`gen_random_uuid()::text`
+
+	await tx.insert(recipes).select(
+		tx
+			.select({
+				...getColumns(recipes),
+				id: copyId.as('id'),
+				userId: saverId.as('user_id'),
+			})
+			.from(recipes)
+			.innerJoin(copies, eq(recipes.id, originalId)),
+	)
+	await tx.insert(recipeIngredients).select(
+		tx
+			.select({
+				...getColumns(recipeIngredients),
+				id: newId.as('id'),
+				recipeId: copyId.as('recipe_id'),
+			})
+			.from(recipeIngredients)
+			.innerJoin(copies, eq(recipeIngredients.recipeId, originalId)),
+	)
+	await tx.insert(recipeSteps).select(
+		tx
+			.select({
+				...getColumns(recipeSteps),
+				id: newId.as('id'),
+				recipeId: copyId.as('recipe_id'),
+			})
+			.from(recipeSteps)
+			.innerJoin(copies, eq(recipeSteps.recipeId, originalId)),
+	)
+
+	for (const table of [
+		shelfRecipes,
+		cookingProgress,
+		cookPlans,
+		groceryItems,
+	] as const)
+		await tx
+			.update(table)
+			.set({ recipeId: copyId })
+			.from(copies)
+			.where(and(eq(table.userId, saverId), eq(table.recipeId, originalId)))
+
+	await tx
+		.update(groceryItemRecipes)
+		.set({ recipeId: copyId })
+		.from(copies)
+		.where(
+			and(
+				eq(groceryItemRecipes.recipeId, originalId),
+				exists(
+					tx
+						.select({ id: groceryItems.id })
+						.from(groceryItems)
+						.where(
+							and(
+								eq(groceryItems.id, groceryItemRecipes.itemId),
+								eq(groceryItems.userId, saverId),
+							),
+						),
+				),
+			),
+		)
+}
+
+// Takes a recipe off the shelf. A recipe the user wrote goes with it, though
+// whoever saved it keeps a copy; a shared one stays for everyone else.
 export async function deleteRecipeForUser(
 	userId: string,
 	id: string,
 	database: Database = getDb(),
 ) {
 	return database.transaction(async (tx) => {
+		await leaveCopiesWithSavers(tx, userId, id)
 		await tx
 			.delete(recipeShares)
 			.where(

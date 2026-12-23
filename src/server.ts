@@ -7,11 +7,22 @@ if (import.meta.env.DEV) {
 	await import('../instrument.server.mjs')
 }
 
-import { wrapFetchWithSentry } from '@sentry/tanstackstart-react'
+import * as Sentry from '@sentry/tanstackstart-react'
 import handler, { createServerEntry } from '@tanstack/react-start/server-entry'
 
+// Deleting an account cleans up its photos at once; this catches what that
+// missed, such as while storage was down.
+if (import.meta.env.PROD)
+	setInterval(
+		() =>
+			void import('@/lib/auth/delete-account')
+				.then(({ cleanUpPhotos }) => cleanUpPhotos())
+				.catch(Sentry.captureException),
+		60 * 60 * 1000,
+	).unref()
+
 export default createServerEntry(
-	wrapFetchWithSentry({
+	Sentry.wrapFetchWithSentry({
 		fetch(request: Request) {
 			return handler.fetch(request)
 		},

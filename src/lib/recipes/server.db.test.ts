@@ -4,8 +4,10 @@ import {
 	test,
 	type Database,
 } from '@tests/support/fixtures/db'
+import { eq } from 'drizzle-orm'
 
-import { user } from '@/db/schema'
+import { cookPlans, groceryItemRecipes, groceryItems, user } from '@/db/schema'
+import { planCookForUser } from '@/lib/cooking/plans'
 import {
 	getOwnedRecipeAtAddress,
 	getRecipeShare,
@@ -299,6 +301,139 @@ describe('recipe shelf', () => {
 			id: recipe.id,
 		})
 		await expect(getRecipeForUser(userId, recipe.id, db)).resolves.toBeNull()
+	})
+
+	test('leaves a deleted recipe with whoever saved it while it was public', async ({
+		db,
+	}) => {
+		const writer = await seedUser(db)
+		const savers = [await seedUser(db), await seedUser(db)]
+		const visitor = await seedUser(db)
+
+		const recipe = await createRecipeForUser(
+			writer,
+			{
+				title: 'lentil soup',
+				imageUrl: `recipes/${writer}-soup`,
+				ingredients: ['lentils', 'salt'],
+				ingredientCategories: { salt: 'spices' },
+				steps: ['simmer', 'serve'],
+				notes: 'only for me',
+			},
+			db,
+		)
+
+		if (!recipe) throw new Error('recipe was not created')
+		await saveSharingProfile(
+			writer,
+			{ handle: 'leaving-cook', displayName: 'Leaving Cook' },
+			db,
+		)
+		await setRecipeShare(
+			writer,
+			{ recipeId: recipe.id, visibility: 'public' },
+			db,
+		)
+
+		for (const saver of savers) {
+			await saveRecipeForUser(saver, recipe.id, db)
+			await updateRecipeForUser(
+				saver,
+				recipeUpdateInput.parse({
+					id: recipe.id,
+					title: 'lentil soup',
+					notes: `notes of ${saver}`,
+					ingredients: ['lentils', 'salt'],
+					ingredientCategories: { salt: 'spices' },
+					steps: ['simmer', 'serve'],
+				}),
+				db,
+			)
+			await planCookForUser(
+				saver,
+				{ recipeId: recipe.id, skipped: ['salt'] },
+				db,
+			)
+			await db.insert(groceryItems).values({
+				id: `lentils-${saver}`,
+				userId: saver,
+				text: 'lentils',
+				category: 'spices',
+				recipeId: recipe.id,
+				createdAt: new Date(),
+			})
+			await db
+				.insert(groceryItemRecipes)
+				.values({ itemId: `lentils-${saver}`, recipeId: recipe.id, made: true })
+		}
+
+		await deleteRecipeForUser(writer, recipe.id, db)
+
+		for (const saver of savers) {
+			const { recipes: shelf } = await listShelfForUser(saver, db)
+
+			expect(shelf).toHaveLength(1)
+
+			const copyId = shelf[0]!.id
+
+			expect(copyId).not.toBe(recipe.id)
+			await expect(getRecipeForUser(saver, copyId, db)).resolves.toMatchObject({
+				title: 'lentil soup',
+				imageUrl: `recipes/${writer}-soup`,
+				notes: `notes of ${saver}`,
+				ingredients: ['lentils', 'salt'],
+				ingredientCategories: { salt: 'spices' },
+				steps: ['simmer', 'serve'],
+				owned: true,
+			})
+			// Theirs alone, as any recipe of their own.
+			await expect(getRecipeForUser(visitor, copyId, db)).resolves.toBeNull()
+
+			await expect(
+				db.select().from(cookPlans).where(eq(cookPlans.userId, saver)),
+			).resolves.toMatchObject([{ recipeId: copyId, skipped: ['salt'] }])
+			await expect(
+				db.select().from(groceryItems).where(eq(groceryItems.userId, saver)),
+			).resolves.toMatchObject([{ recipeId: copyId }])
+			await expect(
+				db
+					.select()
+					.from(groceryItemRecipes)
+					.where(eq(groceryItemRecipes.itemId, `lentils-${saver}`)),
+			).resolves.toMatchObject([{ recipeId: copyId, made: true }])
+		}
+	})
+
+	test('leaves no copy of a recipe its writer had made private', async ({
+		db,
+	}) => {
+		const writer = await seedUser(db)
+		const saver = await seedUser(db)
+		const recipe = await createRecipeForUser(writer, { title: 'dal' }, db)
+
+		if (!recipe) throw new Error('recipe was not created')
+		await saveSharingProfile(
+			writer,
+			{ handle: 'private-cook', displayName: 'Private Cook' },
+			db,
+		)
+		await setRecipeShare(
+			writer,
+			{ recipeId: recipe.id, visibility: 'public' },
+			db,
+		)
+		await saveRecipeForUser(saver, recipe.id, db)
+		await setRecipeShare(
+			writer,
+			{ recipeId: recipe.id, visibility: 'private' },
+			db,
+		)
+
+		await deleteRecipeForUser(writer, recipe.id, db)
+
+		await expect(listShelfForUser(saver, db)).resolves.toMatchObject({
+			recipes: [],
+		})
 	})
 
 	test('finalizes new recipes unless they are drafts, and finalizes on update', async ({

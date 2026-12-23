@@ -67,8 +67,8 @@ export function DeleteAccount() {
 						<DialogTitle>delete your account?</DialogTitle>
 						<DialogDescription>
 							this deletes your account, your recipes, pantry, grocery list,
-							notes and photos for good, and stops every link you shared. there
-							is no undo.
+							notes and photos for good, and stops every link you shared. anyone
+							who saved a recipe you published keeps a copy. there is no undo.
 						</DialogDescription>
 					</DialogHeader>
 					<DialogFooter>
