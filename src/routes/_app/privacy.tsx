@@ -19,7 +19,12 @@ function Privacy() {
 				<p>
 					your name, email and profile picture, from Google or from the form you
 					signed up with. the recipes, pantry, grocery list, notes and photos
-					you add. nothing else.
+					you add.
+				</p>
+				<p>
+					to keep you signed in, it also keeps a hash of your password if you
+					set one, the sign-in tokens Google returns, and the IP address and
+					browser of each session.
 				</p>
 			</Section>
 
