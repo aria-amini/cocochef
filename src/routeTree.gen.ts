@@ -13,6 +13,7 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppGroceriesRouteImport } from './routes/_app/groceries'
 import { Route as AppHomeRouteImport } from './routes/_app/home'
+import { Route as AppPrivacyRouteImport } from './routes/_app/privacy'
 import { Route as AppProfileRouteImport } from './routes/_app/profile'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
@@ -58,6 +59,11 @@ const AppGroceriesRoute = AppGroceriesRouteImport.update({
 const AppHomeRoute = AppHomeRouteImport.update({
   id: '/home',
   path: '/home',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPrivacyRoute = AppPrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
   getParentRoute: () => AppRoute,
 } as any)
 const AppProfileRoute = AppProfileRouteImport.update({
@@ -200,6 +206,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/groceries': typeof AppGroceriesRoute
   '/home': typeof AppHomeRoute
+  '/privacy': typeof AppPrivacyRoute
   '/profile': typeof AppProfileRouteWithChildren
   '/settings': typeof AppSettingsRoute
   '/api/health': typeof ApiHealthRoute
@@ -231,6 +238,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/groceries': typeof AppGroceriesRoute
   '/home': typeof AppHomeRoute
+  '/privacy': typeof AppPrivacyRoute
   '/profile': typeof AppProfileRouteWithChildren
   '/settings': typeof AppSettingsRoute
   '/api/health': typeof ApiHealthRoute
@@ -265,6 +273,7 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/_app/groceries': typeof AppGroceriesRoute
   '/_app/home': typeof AppHomeRoute
+  '/_app/privacy': typeof AppPrivacyRoute
   '/_app/profile': typeof AppProfileRouteWithChildren
   '/_app/settings': typeof AppSettingsRoute
   '/api/health': typeof ApiHealthRoute
@@ -300,6 +309,7 @@ export interface FileRouteTypes {
     | '/'
     | '/groceries'
     | '/home'
+    | '/privacy'
     | '/profile'
     | '/settings'
     | '/api/health'
@@ -331,6 +341,7 @@ export interface FileRouteTypes {
   to:
     | '/groceries'
     | '/home'
+    | '/privacy'
     | '/profile'
     | '/settings'
     | '/api/health'
@@ -364,6 +375,7 @@ export interface FileRouteTypes {
     | '/_app'
     | '/_app/groceries'
     | '/_app/home'
+    | '/_app/privacy'
     | '/_app/profile'
     | '/_app/settings'
     | '/api/health'
@@ -433,6 +445,13 @@ declare module '@tanstack/react-router' {
       path: '/home'
       fullPath: '/home'
       preLoaderRoute: typeof AppHomeRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/privacy': {
+      id: '/_app/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof AppPrivacyRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/profile': {
@@ -642,6 +661,7 @@ const AppProfileRouteWithChildren = AppProfileRoute._addFileChildren(
 interface AppRouteChildren {
   AppGroceriesRoute: typeof AppGroceriesRoute
   AppHomeRoute: typeof AppHomeRoute
+  AppPrivacyRoute: typeof AppPrivacyRoute
   AppProfileRoute: typeof AppProfileRouteWithChildren
   AppSettingsRoute: typeof AppSettingsRoute
   AppIndexRoute: typeof AppIndexRoute
@@ -667,6 +687,7 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppGroceriesRoute: AppGroceriesRoute,
   AppHomeRoute: AppHomeRoute,
+  AppPrivacyRoute: AppPrivacyRoute,
   AppProfileRoute: AppProfileRouteWithChildren,
   AppSettingsRoute: AppSettingsRoute,
   AppIndexRoute: AppIndexRoute,
