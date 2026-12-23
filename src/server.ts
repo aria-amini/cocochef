@@ -10,12 +10,10 @@ if (import.meta.env.DEV) {
 import { wrapFetchWithSentry } from '@sentry/tanstackstart-react'
 import handler, { createServerEntry } from '@tanstack/react-start/server-entry'
 
-import { legacyHostRedirect } from '@/lib/utils/legacy-host'
-
 export default createServerEntry(
 	wrapFetchWithSentry({
 		fetch(request: Request) {
-			return legacyHostRedirect(request) ?? handler.fetch(request)
+			return handler.fetch(request)
 		},
 	}),
 )
