@@ -95,10 +95,11 @@ function createAuth() {
 			},
 		},
 		session: {
-			// A cook stays signed in like on any app they use daily: a session
-			// lasts 90 days, and each day it is used pushes that back again.
-			// Better Auth's 7 days signed out anyone who skipped a week.
-			expiresIn: 90 * 24 * 60 * 60,
+			// A cook stays signed in as on Reddit or YouTube: a session lasts a
+			// year, and each day it is used pushes that back again. Better
+			// Auth's 7 days signed out anyone who skipped a week. Deleting the
+			// account still asks for a sign-in from the last day.
+			expiresIn: 365 * 24 * 60 * 60,
 			updateAge: 24 * 60 * 60,
 			// Every server function reads the session. The cache answers from a
 			// signed cookie instead of two database reads. Signing out clears it;
