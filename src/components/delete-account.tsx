@@ -31,8 +31,10 @@ export function DeleteAccount() {
 			const { error } = await authClient.deleteUser()
 
 			if (error?.code === 'SESSION_EXPIRED') {
+				const signedOut = await authClient.signOut()
+
+				if (signedOut.error) throw new Error(signedOut.error.message)
 				toast.error('sign in again, then delete your account')
-				await authClient.signOut()
 				window.location.assign('/auth/login')
 
 				return

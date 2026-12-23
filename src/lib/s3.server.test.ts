@@ -236,7 +236,7 @@ describe('development bucket', () => {
 describe("deleting an account's photos", () => {
 	afterEach(() => vi.restoreAllMocks())
 
-	test('deletes every page of its avatars and recipe photos, by its prefix', async () => {
+	test('deletes every page of its avatars and recipe photos, but for the kept ones', async () => {
 		const pages = new Map([
 			['avatars/owner-', [{ keys: ['avatars/owner-1'], next: undefined }]],
 			[
@@ -273,7 +273,7 @@ describe("deleting an account's photos", () => {
 			}
 		})
 
-		await deleteUserFiles('owner')
+		await deleteUserFiles('owner', new Set(['recipes/owner-b']))
 
 		expect(listed).toEqual([
 			'avatars/owner-',
@@ -283,7 +283,6 @@ describe("deleting an account's photos", () => {
 		expect(deleted).toEqual([
 			'avatars/owner-1',
 			'recipes/owner-a',
-			'recipes/owner-b',
 			'recipes/owner-c',
 		])
 	})

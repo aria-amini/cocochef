@@ -186,29 +186,32 @@ export const createRecipePhotoUpload = createServerOnlyFn(async () => {
 })
 
 // Every photo an account uploaded: its avatars and its recipe photos, whose
-// keys start with its id (see createAvatarUploadUrl and recipePhotoKey).
+// keys start with its id (see createAvatarUploadUrl and recipePhotoKey),
+// but for the ones in `keep`.
 // One request per photo: S3-compatible stores differ on the checksums the
 // bulk delete sends, and an account has a handful.
-export const deleteUserFiles = createServerOnlyFn(async (userId: string) => {
-	const { bucket, client } = getStorage()
+export const deleteUserFiles = createServerOnlyFn(
+	async (userId: string, keep: ReadonlySet<string | null> = new Set()) => {
+		const { bucket, client } = getStorage()
 
-	for (const prefix of [`avatars/${userId}-`, `recipes/${userId}-`]) {
-		let token: string | undefined
+		for (const prefix of [`avatars/${userId}-`, `recipes/${userId}-`]) {
+			let token: string | undefined
 
-		do {
-			const page = await client.send(
-				new ListObjectsV2Command({
-					Bucket: bucket,
-					Prefix: prefix,
-					ContinuationToken: token,
-				}),
-			)
+			do {
+				const page = await client.send(
+					new ListObjectsV2Command({
+						Bucket: bucket,
+						Prefix: prefix,
+						ContinuationToken: token,
+					}),
+				)
 
-			for (const { Key } of page.Contents ?? [])
-				if (Key)
-					await client.send(new DeleteObjectCommand({ Bucket: bucket, Key }))
+				for (const { Key } of page.Contents ?? [])
+					if (Key && !keep.has(Key))
+						await client.send(new DeleteObjectCommand({ Bucket: bucket, Key }))
 
-			token = page.NextContinuationToken
-		} while (token)
-	}
-})
+				token = page.NextContinuationToken
+			} while (token)
+		}
+	},
+)

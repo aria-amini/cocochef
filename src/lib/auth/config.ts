@@ -3,9 +3,10 @@ import * as Sentry from '@sentry/tanstackstart-react'
 import { betterAuth } from 'better-auth'
 import { oAuthProxy } from 'better-auth/plugins'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
+import { like } from 'drizzle-orm'
 
 import { getDb } from '@/db/connection'
-import { account, session, user, verification } from '@/db/schema'
+import { account, recipes, session, user, verification } from '@/db/schema'
 import { serverEnv as env } from '@/env.server'
 
 import { proxyCredentials, proxyUrls } from './proxy-config'
@@ -81,16 +82,25 @@ function createAuth() {
 		}),
 		emailAndPassword: { enabled: true, autoSignIn: true },
 		// Settings deletes the account: the database cascades from the user row,
-		// and the photos go after it. A session older than a day must sign in
-		// again first. A photo that fails to delete is left for Sentry, since
-		// the account is already gone.
+		// and the photos go after it, except one another cook's copy of a recipe
+		// still shows. A session older than a day must sign in again first. A
+		// photo that fails to delete is left for Sentry, since the account is
+		// already gone.
 		user: {
 			deleteUser: {
 				enabled: true,
 				afterDelete: async (deleted) => {
 					const { deleteUserFiles } = await import('@/lib/s3')
 
-					await deleteUserFiles(deleted.id).catch(Sentry.captureException)
+					const copied = await getDb()
+						.select({ image: recipes.imageUrl })
+						.from(recipes)
+						.where(like(recipes.imageUrl, `recipes/${deleted.id}-%`))
+
+					await deleteUserFiles(
+						deleted.id,
+						new Set(copied.map(({ image }) => image)),
+					).catch(Sentry.captureException)
 				},
 			},
 		},
