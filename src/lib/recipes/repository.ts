@@ -1063,7 +1063,8 @@ export async function updateRecipeForUser(
 		}
 
 		await saveRecipeForUser(userId, recipe.id, tx)
-		await tx
+
+		const [noted] = await tx
 			.update(shelfRecipes)
 			.set({ notes })
 			.where(
@@ -1072,9 +1073,28 @@ export async function updateRecipeForUser(
 					eq(shelfRecipes.recipeId, recipe.id),
 				),
 			)
+			.returning({ id: shelfRecipes.id })
+
+		// Its writer deleted it just now, so the shelf row went to a copy.
+		if (!noted) throw new Error('Recipe not found')
 
 		return recipe
 	})
+}
+
+// A recipe its writer deleted lives on as the cook's own copy, their shelf and
+// plan with it. A page still open on the old one changes nothing there, so it
+// is told so rather than that it worked.
+export async function assertRecipeRemains(
+	id: string,
+	database: RecipeDatabase = getDb(),
+) {
+	const [recipe] = await database
+		.select({ id: recipes.id })
+		.from(recipes)
+		.where(eq(recipes.id, id))
+
+	if (!recipe) throw new Error('Recipe not found')
 }
 
 // Unsave only a shared recipe; this operation must never delete an owned recipe.
@@ -1134,15 +1154,17 @@ export async function leaveCopiesWithSavers(
 		recipeId === undefined ? undefined : eq(recipes.id, recipeId),
 	)
 
-	// Locked first, so no one saves it, starts it or takes it off their shelf
-	// between the copies and the delete.
+	// Locked first, so no one saves it, starts it, or puts it away between the
+	// copies and the delete.
 	await tx.select({ id: recipes.id }).from(recipes).where(going).for('update')
-	await tx
-		.select({ id: shelfRecipes.id })
-		.from(shelfRecipes)
-		.innerJoin(recipes, eq(recipes.id, shelfRecipes.recipeId))
-		.where(going)
-		.for('update', { of: shelfRecipes })
+
+	for (const table of [shelfRecipes, cookPlans, cookingProgress] as const)
+		await tx
+			.select({ recipeId: table.recipeId })
+			.from(table)
+			.innerJoin(recipes, eq(recipes.id, table.recipeId))
+			.where(going)
+			.for('update', { of: table })
 
 	const keptIn = (
 		table: typeof shelfRecipes | typeof cookPlans | typeof cookingProgress,

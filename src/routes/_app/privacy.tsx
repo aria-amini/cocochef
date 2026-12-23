@@ -36,7 +36,8 @@ function Privacy() {
 					app and see only what they need: Railway hosts it, Sentry receives
 					error reports and timings, and OpenRouter reads a recipe&apos;s text
 					when cocochef suggests tags or edits for it. when you import a recipe
-					by link, cocochef fetches that page for you.
+					by link, cocochef fetches that page for you, and the recipe on it
+					joins the ones everyone can search, without your name.
 				</p>
 				<p>
 					cocochef has no ads, no trackers and no analytics, and never sells or
@@ -55,12 +56,13 @@ function Privacy() {
 			<Section title="deleting your data">
 				<p>
 					settings has a button that deletes your account and everything in it
-					at once, and then your photos. anyone who saved one of your public
+					at once, and then your photos. a recipe you imported by link stays for
+					everyone to search, as it came. anyone who saved one of your public
 					recipes, copied it or has it in progress keeps their own copy, with
 					its photo; make it private first to leave a copy only with those who
-					already made one. a photo a browser already saved can stay in that
-					browser&apos;s cache. to ask anything about this page, open an issue
-					at{' '}
+					already made one. a photo a browser, or a network that delivers the
+					site, already saved can stay in its cache. to ask anything about this
+					page, open an issue at{' '}
 					<a href={issues} className="underline underline-offset-2">
 						github.com/aria-amini/cocochef
 					</a>

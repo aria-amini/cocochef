@@ -3,6 +3,8 @@ import { eq, sql } from 'drizzle-orm'
 import { afterEach, describe, expect, vi } from 'vite-plus/test'
 
 import {
+	cookingProgress,
+	cookPlans,
 	photoCleanups,
 	recipes,
 	recipeShares,
@@ -131,6 +133,15 @@ describe('deleting an account', () => {
 		await expect(waiting(db, cook)).resolves.toEqual([])
 	})
 
+	test('a second delete, as from another tab, finds nothing to do', async ({
+		db,
+	}) => {
+		const cook = await seedUser(db)
+
+		await Promise.all([deleteAccount(cook, db), deleteAccount(cook, db)])
+		await expect(waiting(db, cook)).resolves.toHaveLength(1)
+	})
+
 	test('looks once more when the last late upload could land mid-look', async ({
 		db,
 	}) => {
@@ -138,8 +149,8 @@ describe('deleting an account', () => {
 		await deleteAccount(cook, db)
 
 		vi.useFakeTimers({ now: Date.now() + 59 * 60 * 1000, toFake: ['Date'] })
-		deleteUserFiles.mockImplementation(async () => {
-			vi.setSystemTime(Date.now() + 2 * 60 * 1000)
+		deleteUserFiles.mockImplementation(async (id) => {
+			if (id === cook) vi.setSystemTime(Date.now() + 2 * 60 * 1000)
 		})
 
 		await cleanUpPhotos(db)
@@ -153,7 +164,9 @@ describe('deleting an account', () => {
 	async function deleteDuring(
 		db: Database,
 		writer: string,
-		write: (tx: Pick<Database, 'insert' | 'delete'>) => Promise<void>,
+		write: (
+			tx: Pick<Database, 'insert' | 'update' | 'delete'>,
+		) => Promise<void>,
 	) {
 		let deleting: Promise<void> | undefined
 
@@ -235,5 +248,48 @@ describe('deleting an account', () => {
 		await expect(
 			db.select().from(recipes).where(eq(recipes.userId, saver)),
 		).resolves.toEqual([])
+	})
+
+	test('follows a cook who resumes or drops it as it goes', async ({ db }) => {
+		const writer = await seedUser(db)
+		const resumer = await seedUser(db)
+		const dropper = await seedUser(db)
+		const pho = await createRecipeForUser(writer, { title: 'pho' }, db)
+		await saveSharingProfile(
+			writer,
+			{ handle: 'pho-gone', displayName: 'Pho Gone' },
+			db,
+		)
+		await setRecipeShare(
+			writer,
+			{ recipeId: pho!.id, visibility: 'public' },
+			db,
+		)
+		await db.insert(cookingProgress).values({
+			userId: resumer,
+			recipeId: pho!.id,
+			active: false,
+			checked: [],
+			content: '[]',
+			updatedAt: new Date(),
+		})
+		await db
+			.insert(cookPlans)
+			.values({ userId: dropper, recipeId: pho!.id, skipped: [] })
+
+		await deleteDuring(db, writer, async (tx) => {
+			await tx
+				.update(cookingProgress)
+				.set({ active: true })
+				.where(eq(cookingProgress.userId, resumer))
+			await tx.delete(cookPlans).where(eq(cookPlans.userId, dropper))
+		})
+
+		await expect(listShelfForUser(resumer, db)).resolves.toMatchObject({
+			recipes: [{ title: 'pho' }],
+		})
+		await expect(listShelfForUser(dropper, db)).resolves.toMatchObject({
+			recipes: [],
+		})
 	})
 })

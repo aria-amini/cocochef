@@ -19,11 +19,14 @@ export async function deleteAccount(
 ) {
 	await database.transaction(async (tx) => {
 		// Locked first, so no recipe is added once the copies are made.
-		await tx
+		const [going] = await tx
 			.select({ id: user.id })
 			.from(user)
 			.where(eq(user.id, userId))
 			.for('update')
+
+		// Another tab got here first.
+		if (!going) return
 		await leaveCopiesWithSavers(tx, userId)
 		await tx.insert(photoCleanups).values({ userId, deletedAt: new Date() })
 		await tx.delete(user).where(eq(user.id, userId))

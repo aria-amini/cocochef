@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 
 import { getAccountId, requireAccountId } from '@/lib/auth/session'
+import { assertRecipeRemains } from '@/lib/recipes/repository'
 import { resolveStoredImage } from '@/lib/s3'
 
 import {
@@ -78,9 +79,16 @@ export const planCook = createServerFn({ method: 'POST' })
 
 export const dropPlan = createServerFn({ method: 'POST' })
 	.validator(cookingId)
-	.handler(async ({ data }) =>
-		dropPlanForUser(await requireAccountId('plan a meal'), data.recipeId),
-	)
+	.handler(async ({ data }) => {
+		const plan = await dropPlanForUser(
+			await requireAccountId('plan a meal'),
+			data.recipeId,
+		)
+
+		if (!plan) await assertRecipeRemains(data.recipeId)
+
+		return plan
+	})
 
 export const finishCook = createServerFn({ method: 'POST' })
 	.validator(finishCookInput)

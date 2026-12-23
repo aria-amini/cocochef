@@ -21,6 +21,7 @@ import {
 	recipeUpdateInput,
 } from './model'
 import {
+	assertRecipeRemains,
 	createRecipeForUser,
 	deleteRecipeForUser,
 	getRecipeForUser,
@@ -176,7 +177,13 @@ export const removeSavedRecipe = createServerFn({ method: 'POST' })
 	.handler(async ({ data }) => {
 		const userId = await requireAccountId('save recipes')
 
-		return letGo(userId, data, () => removeSavedRecipeForUser(userId, data.id))
+		const removed = await letGo(userId, data, () =>
+			removeSavedRecipeForUser(userId, data.id),
+		)
+
+		if (!removed) await assertRecipeRemains(data.id)
+
+		return removed
 	})
 
 export const updateRecipe = createServerFn({ method: 'POST' })

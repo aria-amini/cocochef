@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray } from 'drizzle-orm'
 import { type Database, getDb, type Queryable } from '@/db/connection'
 import { cookPlans, pantryItems, recipes } from '@/db/schema'
 import {
+	assertRecipeRemains,
 	getRecipeForUser,
 	ingredientLinesFor,
 	visibleTo,
@@ -159,6 +160,8 @@ export async function finishCookForUser(
 				skipped: cookPlans.skipped,
 				plannedAt: cookPlans.plannedAt,
 			})
+
+		if (!plan) await assertRecipeRemains(data.recipeId, tx)
 
 		const mine = and(
 			eq(pantryItems.userId, userId),

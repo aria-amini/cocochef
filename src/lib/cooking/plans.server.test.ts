@@ -198,6 +198,30 @@ describe('recipes in progress', () => {
 		})
 	})
 
+	test('cooked from a page whose recipe is gone, nothing changes', async ({
+		db,
+	}) => {
+		const userId = await seedUser(db)
+		const chili = await seedRecipe(db, userId, 'chili')
+
+		const [cilantro] = await createPantryItemsForUser(
+			userId,
+			[{ name: 'cilantro', category: 'vegetables' }],
+			db,
+		)
+
+		if (!cilantro) throw new Error('pantry item was not made')
+		const input = { recipeId: chili, usedUp: [cilantro.id] }
+		await deleteRecipeForUser(userId, chili, db)
+
+		await expect(finishCookForUser(userId, input, db)).rejects.toThrow(
+			'Recipe not found',
+		)
+		await expect(
+			db.select().from(pantryItems).where(eq(pantryItems.id, cilantro.id)),
+		).resolves.toMatchObject([{ level: cilantro.level }])
+	})
+
 	test('undo leaves a newer plan and food restocked since alone', async ({
 		db,
 	}) => {

@@ -92,12 +92,12 @@ function createAuth() {
 
 					await deleteAccount(id)
 				},
+				// The account is gone by now, so slow or failing storage is not
+				// the cook's to wait for or see: the hourly run tries again.
 				afterDelete: async () => {
-					const { cleanUpPhotos } = await import('./delete-account')
-
-					// The account is gone by now, so a failure here is not the
-					// cook's to see: the hourly run tries again.
-					await cleanUpPhotos().catch(Sentry.captureException)
+					void import('./delete-account')
+						.then(({ cleanUpPhotos }) => cleanUpPhotos())
+						.catch(Sentry.captureException)
 				},
 			},
 		},
