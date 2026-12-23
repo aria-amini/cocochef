@@ -6,7 +6,13 @@ import {
 } from '@tests/support/fixtures/db'
 import { eq } from 'drizzle-orm'
 
-import { cookPlans, groceryItemRecipes, groceryItems, user } from '@/db/schema'
+import {
+	cookingProgress,
+	cookPlans,
+	groceryItemRecipes,
+	groceryItems,
+	user,
+} from '@/db/schema'
 import { planCookForUser } from '@/lib/cooking/plans'
 import {
 	getOwnedRecipeAtAddress,
@@ -402,6 +408,59 @@ describe('recipe shelf', () => {
 					.where(eq(groceryItemRecipes.itemId, `lentils-${saver}`)),
 			).resolves.toMatchObject([{ recipeId: copyId, made: true }])
 		}
+	})
+
+	test('leaves a copy on the shelf of a cook who has it in progress but never saved it', async ({
+		db,
+	}) => {
+		const writer = await seedUser(db)
+		const planner = await seedUser(db)
+		const cook = await seedUser(db)
+		const reader = await seedUser(db)
+		const recipe = await createRecipeForUser(writer, { title: 'pho' }, db)
+
+		if (!recipe) throw new Error('recipe was not created')
+		await saveSharingProfile(
+			writer,
+			{ handle: 'pho-cook', displayName: 'Pho Cook' },
+			db,
+		)
+		await setRecipeShare(
+			writer,
+			{ recipeId: recipe.id, visibility: 'public' },
+			db,
+		)
+		await planCookForUser(planner, { recipeId: recipe.id, skipped: [] }, db)
+
+		const progress = {
+			recipeId: recipe.id,
+			checked: ['step:0'],
+			content: '[]',
+			updatedAt: new Date(),
+		}
+
+		await db.insert(cookingProgress).values([
+			{ ...progress, userId: cook, active: true },
+			// Done with it, so there is nothing to keep.
+			{ ...progress, userId: reader, active: false },
+		])
+
+		await deleteRecipeForUser(writer, recipe.id, db)
+
+		const shelfOf = async (userId: string) =>
+			(await listShelfForUser(userId, db)).recipes.map(({ id }) => id)
+
+		const [plannerCopy, ...plannerRest] = await shelfOf(planner)
+		const [cookCopy, ...cookRest] = await shelfOf(cook)
+
+		expect([plannerRest, cookRest]).toEqual([[], []])
+		await expect(
+			db.select().from(cookPlans).where(eq(cookPlans.userId, planner)),
+		).resolves.toMatchObject([{ recipeId: plannerCopy }])
+		await expect(
+			db.select().from(cookingProgress).where(eq(cookingProgress.userId, cook)),
+		).resolves.toMatchObject([{ recipeId: cookCopy, checked: ['step:0'] }])
+		await expect(shelfOf(reader)).resolves.toEqual([])
 	})
 
 	test('leaves no copy of a recipe its writer had made private', async ({

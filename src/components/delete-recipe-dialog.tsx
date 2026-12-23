@@ -64,7 +64,7 @@ export function DeleteRecipeDialog({
 					<DialogDescription>
 						{shared
 							? 'it comes off your shelf, along with your notes. the recipe stays up for everyone else, and you can save it again.'
-							: 'this deletes the recipe and your notes for good. if you published it, anyone who saved it keeps a copy. there is no undo.'}
+							: 'this deletes the recipe and your notes for good. if it is public, anyone who saved it or has it in progress keeps a copy. there is no undo.'}
 					</DialogDescription>
 				</DialogHeader>
 				{listed ? (

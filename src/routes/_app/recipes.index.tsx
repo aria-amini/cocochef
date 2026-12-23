@@ -464,8 +464,8 @@ function SelectionDock({
 							{removing
 								? 'they come off your shelf, along with your notes. they stay up for everyone else, and you can save them again.'
 								: saved
-									? `the ${count(written, 'recipe', 'recipes')} you wrote ${written === 1 ? 'is' : 'are'} deleted for good, with your notes. the ${saved} you saved just come${saved === 1 ? 's' : ''} off your shelf. anyone who saved one you published keeps a copy. there is no undo.`
-									: 'this deletes them and your notes for good. anyone who saved one you published keeps a copy. there is no undo.'}
+									? `the ${count(written, 'recipe', 'recipes')} you wrote ${written === 1 ? 'is' : 'are'} deleted for good, with your notes. the ${saved} you saved just come${saved === 1 ? 's' : ''} off your shelf. anyone who saved a public one or has it in progress keeps a copy. there is no undo.`
+									: 'this deletes them and your notes for good. anyone who saved a public one or has it in progress keeps a copy. there is no undo.'}
 						</DialogDescription>
 					</DialogHeader>
 					<DialogFooter>

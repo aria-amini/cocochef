@@ -1,4 +1,5 @@
 import { drizzleAdapter } from '@better-auth/drizzle-adapter'
+import * as Sentry from '@sentry/tanstackstart-react'
 import { betterAuth } from 'better-auth'
 import { oAuthProxy } from 'better-auth/plugins'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
@@ -94,7 +95,9 @@ function createAuth() {
 				afterDelete: async () => {
 					const { cleanUpPhotos } = await import('./delete-account')
 
-					await cleanUpPhotos()
+					// The account is gone by now, so a failure here is not the
+					// cook's to see: the hourly run tries again.
+					await cleanUpPhotos().catch(Sentry.captureException)
 				},
 			},
 		},

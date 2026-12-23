@@ -18,6 +18,12 @@ export async function deleteAccount(
 	database: Database = getDb(),
 ) {
 	await database.transaction(async (tx) => {
+		// Locked first, so no recipe is added once the copies are made.
+		await tx
+			.select({ id: user.id })
+			.from(user)
+			.where(eq(user.id, userId))
+			.for('update')
 		await leaveCopiesWithSavers(tx, userId)
 		await tx.insert(photoCleanups).values({ userId, deletedAt: new Date() })
 		await tx.delete(user).where(eq(user.id, userId))
@@ -32,6 +38,9 @@ export async function cleanUpPhotos(database: Database = getDb()) {
 		.select()
 		.from(photoCleanups)) {
 		try {
+			// Judged before looking, as an upload can land while this looks.
+			const settled = Date.now() - deletedAt.getTime() > lateUploads
+
 			const shown = await database
 				.select({ image: recipes.imageUrl })
 				.from(recipes)
@@ -39,7 +48,7 @@ export async function cleanUpPhotos(database: Database = getDb()) {
 
 			await deleteUserFiles(userId, new Set(shown.map(({ image }) => image)))
 
-			if (!shown.length && Date.now() - deletedAt.getTime() > lateUploads)
+			if (!shown.length && settled)
 				await database
 					.delete(photoCleanups)
 					.where(eq(photoCleanups.userId, userId))

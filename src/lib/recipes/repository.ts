@@ -1119,10 +1119,11 @@ export async function removeSavedRecipeForUser(
 	})
 }
 
-// A published recipe about to be deleted stays with everyone who saved it:
-// each gets a copy of their own, and their notes, cooking and groceries follow
-// it there. One its writer had already made private was gone from their shelves,
-// so it leaves no copies. Takes one recipe, or all the writer has.
+// A published recipe about to be deleted stays with everyone who saved it or
+// has it in progress: each gets a copy of their own, on their shelf, and their
+// notes, cooking and groceries follow it there. One its writer had already made
+// private was gone from their shelves, so it leaves no copies. Takes one recipe,
+// or all the writer has.
 export async function leaveCopiesWithSavers(
 	tx: RecipeDatabase,
 	writerId: string,
@@ -1133,14 +1134,35 @@ export async function leaveCopiesWithSavers(
 		recipeId === undefined ? undefined : eq(recipes.id, recipeId),
 	)
 
-	// Locked first, so no one saves it between the copies and the delete.
+	// Locked first, so no one saves it, starts it or takes it off their shelf
+	// between the copies and the delete.
 	await tx.select({ id: recipes.id }).from(recipes).where(going).for('update')
-
-	const saved = await tx
-		.select({ userId: shelfRecipes.userId, recipeId: shelfRecipes.recipeId })
+	await tx
+		.select({ id: shelfRecipes.id })
 		.from(shelfRecipes)
 		.innerJoin(recipes, eq(recipes.id, shelfRecipes.recipeId))
-		.where(and(going, ne(shelfRecipes.userId, writerId), published(tx)))
+		.where(going)
+		.for('update', { of: shelfRecipes })
+
+	const keptIn = (
+		table: typeof shelfRecipes | typeof cookPlans | typeof cookingProgress,
+	) =>
+		tx
+			.select({ userId: table.userId, recipeId: table.recipeId })
+			.from(table)
+			.innerJoin(recipes, eq(recipes.id, table.recipeId))
+			.where(
+				and(
+					going,
+					ne(table.userId, writerId),
+					published(tx),
+					table === cookingProgress ? cookingProgress.active : undefined,
+				),
+			)
+
+	const saved = await keptIn(shelfRecipes)
+		.union(keptIn(cookPlans))
+		.union(keptIn(cookingProgress))
 
 	if (!saved.length) return
 
@@ -1187,6 +1209,22 @@ export async function leaveCopiesWithSavers(
 			.from(recipeSteps)
 			.innerJoin(copies, eq(recipeSteps.recipeId, originalId)),
 	)
+
+	// Someone cooking it without having saved it finds their copy on their shelf.
+	await tx
+		.insert(shelfRecipes)
+		.select(
+			tx
+				.select({
+					id: newId.as('id'),
+					userId: saverId.as('user_id'),
+					recipeId: originalId.as('recipe_id'),
+					notes: sql<null>`null`.as('notes'),
+					addedAt: sql<Date>`now()`.as('added_at'),
+				})
+				.from(copies),
+		)
+		.onConflictDoNothing()
 
 	for (const table of [
 		shelfRecipes,

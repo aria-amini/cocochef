@@ -1,8 +1,14 @@
 import { test, type Database } from '@tests/support/fixtures/db'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { afterEach, describe, expect, vi } from 'vite-plus/test'
 
-import { photoCleanups, recipes, user } from '@/db/schema'
+import {
+	photoCleanups,
+	recipes,
+	recipeShares,
+	shelfRecipes,
+	user,
+} from '@/db/schema'
 import {
 	createRecipeForUser,
 	deleteRecipeForUser,
@@ -123,5 +129,111 @@ describe('deleting an account', () => {
 		down = false
 		await cleanUpPhotos(db)
 		await expect(waiting(db, cook)).resolves.toEqual([])
+	})
+
+	test('looks once more when the last late upload could land mid-look', async ({
+		db,
+	}) => {
+		const cook = await seedUser(db)
+		await deleteAccount(cook, db)
+
+		vi.useFakeTimers({ now: Date.now() + 59 * 60 * 1000, toFake: ['Date'] })
+		deleteUserFiles.mockImplementation(async () => {
+			vi.setSystemTime(Date.now() + 2 * 60 * 1000)
+		})
+
+		await cleanUpPhotos(db)
+		await expect(waiting(db, cook)).resolves.toHaveLength(1)
+		await cleanUpPhotos(db)
+		await expect(waiting(db, cook)).resolves.toEqual([])
+	})
+
+	// What another session has written but not yet committed when the delete
+	// arrives, which has to wait for it.
+	async function deleteDuring(
+		db: Database,
+		writer: string,
+		write: (tx: Pick<Database, 'insert' | 'delete'>) => Promise<void>,
+	) {
+		let deleting: Promise<void> | undefined
+
+		await db.transaction(async (tx) => {
+			await write(tx)
+			deleting = deleteAccount(writer, db)
+			await vi.waitFor(async () => {
+				const { rows } = await db.execute(
+					sql`select 1 from pg_locks where not granted`,
+				)
+
+				expect(rows).toHaveLength(1)
+			})
+		})
+		await deleting
+	}
+
+	test('leaves a copy of a recipe published and saved as it goes', async ({
+		db,
+	}) => {
+		const writer = await seedUser(db)
+		const saver = await seedUser(db)
+		await saveSharingProfile(
+			writer,
+			{ handle: 'late-cook', displayName: 'Late Cook' },
+			db,
+		)
+
+		await deleteDuring(db, writer, async (tx) => {
+			const now = new Date()
+			await tx.insert(recipes).values({
+				id: 'late',
+				userId: writer,
+				title: 'late',
+				createdAt: now,
+				finalizedAt: now,
+			})
+			await tx.insert(recipeShares).values({
+				id: 'late',
+				userId: writer,
+				recipeId: 'late',
+				slug: 'late',
+				visibility: 'public',
+				token: 'late',
+				createdAt: now,
+			})
+			await tx
+				.insert(shelfRecipes)
+				.values({ id: 'late', userId: saver, recipeId: 'late', addedAt: now })
+		})
+
+		await expect(listShelfForUser(saver, db)).resolves.toMatchObject({
+			recipes: [{ title: 'late' }],
+		})
+	})
+
+	test('leaves no copy with a cook who takes it off their shelf as it goes', async ({
+		db,
+	}) => {
+		const writer = await seedUser(db)
+		const saver = await seedUser(db)
+		const soup = await createRecipeForUser(writer, { title: 'soup' }, db)
+		await saveSharingProfile(
+			writer,
+			{ handle: 'left-cook', displayName: 'Left Cook' },
+			db,
+		)
+		await setRecipeShare(
+			writer,
+			{ recipeId: soup!.id, visibility: 'public' },
+			db,
+		)
+		await saveRecipeForUser(saver, soup!.id, db)
+
+		await deleteDuring(db, writer, async (tx) => {
+			await tx.delete(shelfRecipes).where(eq(shelfRecipes.userId, saver))
+		})
+
+		await expect(
+			db.select().from(recipes).where(eq(recipes.userId, saver)),
+		).resolves.toEqual([])
 	})
 })
