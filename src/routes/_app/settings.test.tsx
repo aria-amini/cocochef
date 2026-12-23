@@ -133,6 +133,34 @@ describe('settings account states', () => {
 		await expect.element(field).not.toBeInTheDocument()
 	})
 
+	test('deletes the account only once it is confirmed', async () => {
+		const { deleteUser } = getAuthMocks()
+		deleteUser.mockClear()
+
+		const { screen } = await renderRoute({
+			path: '/settings',
+			session: {
+				user: { id: 'cook', name: 'Cook', email: 'cook@example.com' },
+				session: { id: 'cook-session', token: 'token' },
+			},
+		})
+
+		await screen.getByRole('button', { name: 'delete account' }).click()
+		await screen.getByRole('button', { name: 'keep it' }).click()
+		await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument()
+		expect(deleteUser).not.toHaveBeenCalled()
+
+		await screen.getByRole('button', { name: 'delete account' }).click()
+		await screen
+			.getByRole('dialog')
+			.getByRole('button', { name: 'delete account' })
+			.click()
+		await expect.poll(() => deleteUser.mock.calls.length).toBe(1)
+		await expect
+			.element(screen.getByText("couldn't delete your account — try again"))
+			.toBeVisible()
+	})
+
 	test('sends the old profile addresses to settings', async () => {
 		const { router } = await renderRoute({
 			path: '/profile/sharing',

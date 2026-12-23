@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { Avatar } from '@/components/avatar'
+import { DeleteAccount } from '@/components/delete-account'
 import { PageTitle } from '@/components/page'
 import { FieldError } from '@/components/recipe-form'
 import { RecipeTransfer } from '@/components/recipe-transfer'
@@ -209,6 +210,7 @@ function AccountProfile({
 					<SignOutIcon size={16} weight="bold" aria-hidden />
 				</button>
 			</SettingsGroup>
+			<DeleteAccount />
 		</main>
 	)
 }

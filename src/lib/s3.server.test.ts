@@ -1,5 +1,7 @@
 import {
 	BucketAlreadyOwnedByYou,
+	DeleteObjectCommand,
+	ListObjectsV2Command,
 	NoSuchKey,
 	S3Client,
 } from '@aws-sdk/client-s3'
@@ -46,6 +48,7 @@ vi.mock('@/env.server', () => ({ serverEnv: mocks.env }))
 import {
 	createAvatarUploadUrl,
 	createRecipePhotoUpload,
+	deleteUserFiles,
 	readStoredPhoto,
 	resolveStoredImage,
 } from './s3'
@@ -227,5 +230,61 @@ describe('development bucket', () => {
 		await createRecipePhotoUpload()
 
 		expect(send).not.toHaveBeenCalled()
+	})
+})
+
+describe("deleting an account's photos", () => {
+	afterEach(() => vi.restoreAllMocks())
+
+	test('deletes every page of its avatars and recipe photos, by its prefix', async () => {
+		const pages = new Map([
+			['avatars/owner-', [{ keys: ['avatars/owner-1'], next: undefined }]],
+			[
+				'recipes/owner-',
+				[
+					{ keys: ['recipes/owner-a', 'recipes/owner-b'], next: 'page-2' },
+					{ keys: ['recipes/owner-c'], next: undefined },
+				],
+			],
+		])
+
+		const deleted: string[] = []
+		const listed: string[] = []
+
+		vi.spyOn(S3Client.prototype, 'send').mockImplementation(async (command) => {
+			if (command instanceof DeleteObjectCommand) {
+				deleted.push(command.input.Key ?? '')
+
+				return {}
+			}
+
+			if (!(command instanceof ListObjectsV2Command))
+				throw new Error('unexpected command')
+
+			const { Prefix = '', ContinuationToken } = command.input
+
+			listed.push(Prefix)
+
+			const page = pages.get(Prefix)?.[ContinuationToken ? 1 : 0]
+
+			return {
+				Contents: page?.keys.map((Key) => ({ Key })),
+				NextContinuationToken: page?.next,
+			}
+		})
+
+		await deleteUserFiles('owner')
+
+		expect(listed).toEqual([
+			'avatars/owner-',
+			'recipes/owner-',
+			'recipes/owner-',
+		])
+		expect(deleted).toEqual([
+			'avatars/owner-1',
+			'recipes/owner-a',
+			'recipes/owner-b',
+			'recipes/owner-c',
+		])
 	})
 })

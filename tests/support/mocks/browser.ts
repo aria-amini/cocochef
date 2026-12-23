@@ -30,6 +30,10 @@ const authMocks = vi.hoisted(() => ({
 	})),
 	refetchSession: vi.fn(),
 	updateUser: vi.fn(async () => ({ error: null })),
+	// Fails by default, so deleting never navigates the test page away.
+	deleteUser: vi.fn(async () => ({
+		error: { code: 'STUBBED', message: 'stubbed' },
+	})),
 }))
 
 export function getAuthMocks() {
@@ -74,6 +78,7 @@ vi.mock('@/lib/auth/client', () => ({
 		resetPassword: vi.fn(),
 		signOut: vi.fn(async () => ({ error: null })),
 		updateUser: authMocks.updateUser,
+		deleteUser: authMocks.deleteUser,
 	},
 }))
 

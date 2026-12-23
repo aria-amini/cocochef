@@ -1,4 +1,5 @@
 import { drizzleAdapter } from '@better-auth/drizzle-adapter'
+import * as Sentry from '@sentry/tanstackstart-react'
 import { betterAuth } from 'better-auth'
 import { oAuthProxy } from 'better-auth/plugins'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
@@ -79,6 +80,20 @@ function createAuth() {
 			schema: { account, session, user, verification },
 		}),
 		emailAndPassword: { enabled: true, autoSignIn: true },
+		// Settings deletes the account: the database cascades from the user row,
+		// and the photos go after it. A session older than a day must sign in
+		// again first. A photo that fails to delete is left for Sentry, since
+		// the account is already gone.
+		user: {
+			deleteUser: {
+				enabled: true,
+				afterDelete: async (deleted) => {
+					const { deleteUserFiles } = await import('@/lib/s3')
+
+					await deleteUserFiles(deleted.id).catch(Sentry.captureException)
+				},
+			},
+		},
 		// Every server function reads the session. The cache answers from a
 		// signed cookie instead of two database reads. Signing out clears it;
 		// a session revoked from another device lasts up to five more minutes.

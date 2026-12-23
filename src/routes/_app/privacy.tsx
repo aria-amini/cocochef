@@ -30,12 +30,13 @@ function Privacy() {
 
 			<Section title="who else sees it">
 				<p>
-					no one, unless you share a recipe, your profile or your grocery list
-					by link. a few services help run the app and see only what they need:
-					Railway hosts it, Sentry receives error reports and timings, and
-					OpenRouter reads a recipe&apos;s text when cocochef suggests tags or
-					edits for it. when you import a recipe by link, cocochef fetches that
-					page for you.
+					no one, unless you share it. anyone can find a recipe you publish and
+					the profile it sits on; a grocery list you share is seen only by
+					people you send its link. a few services help run the app and see only
+					what they need: Railway hosts it, Sentry receives error reports and
+					timings, and OpenRouter reads a recipe&apos;s text when cocochef
+					suggests tags or edits for it. when you import a recipe by link,
+					cocochef fetches that page for you.
 				</p>
 				<p>
 					cocochef has no ads, no trackers and no analytics, and never sells or
@@ -53,8 +54,9 @@ function Privacy() {
 
 			<Section title="deleting your data">
 				<p>
-					to delete your account and everything in it, or to ask anything about
-					this page, open an issue at{' '}
+					settings has a button that deletes your account and everything in it,
+					photos included, at once. to ask anything about this page, open an
+					issue at{' '}
 					<a href={issues} className="underline underline-offset-2">
 						github.com/aria-amini/cocochef
 					</a>
