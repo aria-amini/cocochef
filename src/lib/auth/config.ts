@@ -94,10 +94,17 @@ function createAuth() {
 				},
 			},
 		},
-		// Every server function reads the session. The cache answers from a
-		// signed cookie instead of two database reads. Signing out clears it;
-		// a session revoked from another device lasts up to five more minutes.
-		session: { cookieCache: { enabled: true, maxAge: 5 * 60 } },
+		session: {
+			// A cook stays signed in like on any app they use daily: a session
+			// lasts 90 days, and each day it is used pushes that back again.
+			// Better Auth's 7 days signed out anyone who skipped a week.
+			expiresIn: 90 * 24 * 60 * 60,
+			updateAge: 24 * 60 * 60,
+			// Every server function reads the session. The cache answers from a
+			// signed cookie instead of two database reads. Signing out clears it;
+			// a session revoked from another device lasts up to five more minutes.
+			cookieCache: { enabled: true, maxAge: 5 * 60 },
+		},
 		socialProviders:
 			googleClientId && googleClientSecret
 				? {
