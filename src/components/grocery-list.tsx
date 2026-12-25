@@ -207,10 +207,9 @@ export function GroceryList({
 				toast.error("couldn't update the list — try again")
 			}
 
-			// A read already on its way started before this change, so it waits
-			// for that one and reads again, and for the fresh read itself
-			// (sync), so the tick shown stays until it lands.
-			await router.latestLoadPromise?.catch(() => undefined)
+			// Drops any read already on its way, which started before this change,
+			// and waits for the fresh one (sync), so the tick shown stays until it
+			// lands.
 			await Promise.all([
 				router.invalidate({ sync: true }).catch(() => undefined),
 				client.invalidateQueries({ queryKey: groceryCountKey }),

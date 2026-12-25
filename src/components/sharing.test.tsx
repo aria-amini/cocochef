@@ -317,9 +317,9 @@ describe('sharing', () => {
 		})
 
 		const preloaded = () =>
-			router.stores.cachedMatches
-				.get()
-				.some((match) => match.routeId === '/_app/$handle/$slug')
+			[...router._cache.values()].some(
+				(match) => match.routeId === '/_app/$handle/$slug',
+			)
 
 		expect(preloaded()).toBe(true)
 

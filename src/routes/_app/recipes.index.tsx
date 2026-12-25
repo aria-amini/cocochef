@@ -424,11 +424,9 @@ function SelectionDock({
 				restore(ids)
 			}
 
-			// A read already on its way started before this change, so it waits
-			// for that one and reads again, and for the fresh read itself
-			// (sync), so the change shown stays until it lands. The change is
-			// made; a failed read leaves the page.
-			await router.latestLoadPromise?.catch(() => undefined)
+			// Drops any read already on its way, which started before this change,
+			// and waits for the fresh one (sync), so the change shown stays until
+			// it lands. The change is made; a failed read leaves the page.
 			await router.invalidate({ sync: true }).catch(() => undefined)
 		})
 	}
@@ -693,11 +691,9 @@ function UnsaveChip({ recipe }: { recipe: Recipe }) {
 				toast.error("couldn't take it off — try again")
 			}
 
-			// A read already on its way started before this change, so it waits
-			// for that one and reads again, and for the fresh read itself
-			// (sync), so the change shown stays until it lands. The change is
-			// made; a failed read leaves the page.
-			await router.latestLoadPromise?.catch(() => undefined)
+			// Drops any read already on its way, which started before this change,
+			// and waits for the fresh one (sync), so the change shown stays until
+			// it lands. The change is made; a failed read leaves the page.
 			await router.invalidate({ sync: true }).catch(() => undefined)
 		})
 	}
