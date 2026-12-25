@@ -55,10 +55,9 @@ export function SaveRecipeButton({
 	const signedIn = !!account
 
 	async function refresh() {
-		// A reload already under way, like the one sign-in starts, read the recipe
-		// before this change, and the router would hand its result to ours too.
-		await router.latestLoadPromise
-
+		// Drops a reload already under way, like the one sign-in starts, which
+		// read the recipe before this change.
+		//
 		// Sync: resolves once the page is read again, not as the read starts,
 		// so a save shown at the tap stays shown until the page agrees.
 		return Promise.all([
