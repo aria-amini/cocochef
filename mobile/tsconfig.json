@@ -1,0 +1,10 @@
+{
+	"extends": "expo/tsconfig.base",
+	"include": ["**/*.ts", "**/*.tsx", "../env.d.ts"],
+	"compilerOptions": {
+		"strict": true,
+		"noUncheckedIndexedAccess": true,
+		"allowImportingTsExtensions": true,
+		"paths": { "@/*": ["../src/*"], "~/*": ["./*"] }
+	}
+}

@@ -92,6 +92,9 @@ export default defineToolkit({
 			ignorePatterns: (preset) => [...preset, 'src/db/migrations/**'],
 		},
 		lint: {
+			// The phone app has no DOM, Tailwind or shadcn, which most of these
+			// rules are about. Its own `check` type-checks it.
+			ignorePatterns: (preset) => [...preset, 'mobile/**'],
 			rules: {
 				// The theme declares leading-poster in @theme inline, but the rule
 				// cannot resolve values declared that way, so it is allow-listed by

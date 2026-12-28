@@ -1,7 +1,7 @@
 {
 	"extends": "@aamini/config/tsconfig/react.json",
 	"include": ["**/*.ts", "**/*.tsx"],
-	"exclude": [".output"],
+	"exclude": [".output", "mobile"],
 	"compilerOptions": {
 		"paths": {
 			"@tests/*": ["./tests/*"],

@@ -35,6 +35,30 @@ Pushes run `vp check` through `.vite-hooks/pre-push`; no hook runs tests. `vp i`
 installs the hook only when it installs packages, so in a worktree that already
 had them, run `vp config`, or git skips the hook silently.
 
+## Phone app
+
+`mobile/` is an Expo app for iOS, run in Expo Go, whose App Store version sets
+the SDK it must stay on. It has its own lockfile, so deploys never install React
+Native; use `corepack pnpm` there, not `vp`. It bundles code from `src/lib`
+through `@/`, so what it imports must not need a server or the DOM.
+
+It is a second client, not a second app: `src/lib` holds the rules and the hooks
+that read and change things, and each client only draws. When a screen needs
+logic the website has in a component, move it into `src/lib` and use it from
+both. A change to a feature changes both clients in the same PR.
+
+Shared code calls the website's server functions as usual. On the phone,
+`mobile/metro.config.js` swaps those modules, and the few others only a browser
+has, for stand-ins that call `/api/v1/<module>/<function>` with the cook's
+token. A function the phone calls must be named in
+`src/lib/phone/api.server.ts`; helpers that take a user's id on trust never are.
+An installed app can be older than the server, so keep functions it calls
+working with the input they took before.
+
+Colors and radii are `src/theme.css` for both. The app calls production unless
+`mobile/.env.local` sets `EXPO_PUBLIC_API_URL`. `pitchfork start phone` serves
+it to a phone on the tailnet.
+
 ## Tests
 
 Use the smallest scope that covers the behavior. Test regressions and meaningful
