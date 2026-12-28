@@ -1,3 +1,5 @@
+# apps/mobile is a workspace of its own, so installing and deploying the website
+# never carries React Native.
 packages:
   - apps/web
   - packages/*

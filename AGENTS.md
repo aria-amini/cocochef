@@ -4,9 +4,10 @@ Full-stack TanStack Start app: React 19, Vite+, Drizzle, Postgres, Better Auth,
 Tailwind v4, shadcn, Varlock. Docker Compose runs Postgres and MinIO. Errors go
 to Sentry.
 
-- `apps/web`: the website and its server, with its database schema, scripts and
-  tests.
-- `packages/shared`: rules and types that need neither a server nor the DOM.
+- `apps/web`: the website and the server behind both apps, with its database
+  schema, scripts and tests.
+- `apps/mobile`: the iPhone app.
+- `packages/shared`: what both apps use: rules, hooks, types and theme tokens.
   Import it as `@cocochef/shared/<path>`.
 - The root holds what belongs to the machine and the repo: Docker, bootstrap,
   daemons, linting and the deploy.
@@ -46,6 +47,31 @@ the build. `dependencies` holds only what runs outside the bundle: Varlock,
 Pushes run `vp check` through `.vite-hooks/pre-push`; no hook runs tests. `vp i`
 installs the hook only when it installs packages, so in a worktree that already
 had them, run `vp config`, or git skips the hook silently.
+
+## Phone app
+
+`apps/mobile` is an Expo app for iOS, run in Expo Go, whose App Store version
+sets the SDK it must stay on. It has its own lockfile, so deploys never install
+React Native; use `corepack pnpm` there, not `vp`. It bundles `packages/shared`,
+so nothing there may need a server or the DOM.
+
+It is a second client, not a second app: `packages/shared` holds the rules and
+the hooks that read and change things, and each client only draws. When a screen
+needs logic the website has in a component, move it into `packages/shared` and
+use it from both. A change to a feature changes both clients in the same PR.
+
+Shared code calls the website's server functions through
+`@/lib/<module>/server`. That and the few other `@/` imports are all it may take
+from the website. On the phone, `apps/mobile/metro.config.js` swaps those
+modules, and the few others only a browser has, for stand-ins that call
+`/api/v1/<module>/<function>` with the cook's token. A function the phone calls
+must be named in `src/lib/phone/api.server.ts`; helpers that take a user's id on
+trust never are. An installed app can be older than the server, so keep
+functions it calls working with the input they took before.
+
+Colors and radii are `packages/shared/src/theme.css` for both. The app calls
+production unless `apps/mobile/.env.local` sets `EXPO_PUBLIC_API_URL`.
+`pitchfork start phone` serves it to a phone on the tailnet.
 
 ## Tests
 

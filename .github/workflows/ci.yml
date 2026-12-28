@@ -23,6 +23,24 @@ jobs:
       - run: vp test run --project unit --passWithNoTests
         working-directory: apps/web
 
+  phone:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: checkout
+        uses: actions/checkout@v6
+      # The app compiles packages/shared, which finds its packages here.
+      - name: setup vite+
+        uses: voidzero-dev/setup-vp@v1
+        with:
+          version: '1.1.0'
+          cache: true
+      - run: corepack pnpm install --frozen-lockfile
+        working-directory: apps/mobile
+      - run: corepack pnpm run check
+        working-directory: apps/mobile
+      - run: corepack pnpm exec expo export --platform ios
+        working-directory: apps/mobile
+
   test-db:
     runs-on: ubuntu-24.04
     steps:

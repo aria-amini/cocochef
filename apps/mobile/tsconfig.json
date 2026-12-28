@@ -1,0 +1,14 @@
+{
+	"extends": "expo/tsconfig.base",
+	"include": ["**/*.ts", "**/*.tsx", "../web/env.d.ts"],
+	"compilerOptions": {
+		"strict": true,
+		"noUncheckedIndexedAccess": true,
+		"allowImportingTsExtensions": true,
+		"paths": {
+			"@/*": ["../web/src/*"],
+			"@cocochef/shared/*": ["../../packages/shared/src/*"],
+			"~/*": ["./*"]
+		}
+	}
+}

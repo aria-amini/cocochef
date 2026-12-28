@@ -11,6 +11,15 @@ retry = 3
 port = 3000
 ready_cmd = { run = 'curl -fsS "http://127.0.0.1:$PORT/" > /dev/null', timeout = "30s" }
 
+# The phone app's Metro server, for Expo Go over the tailnet. Start it by hand:
+# `pitchfork start phone`, then open exp://<this machine's tailnet IP>:8092 on
+# the phone. Expo Go opens it only when both are signed in to the same Expo
+# account, so this reads an access token from outside the repo.
+[daemons.phone]
+run = 'cd apps/mobile && EXPO_TOKEN="$(cat "$HOME/.config/cocochef/expo-token")" REACT_NATIVE_PACKAGER_HOSTNAME="$(tailscale ip -4)" exec corepack pnpm exec expo start --go --port 8092'
+mise = true
+ready_cmd = { run = 'curl -fsS http://127.0.0.1:8092/status > /dev/null', timeout = "60s" }
+
 # The home import relay (apps/web/src/lib/import/relay.ts). It holds a fixed port and is
 # exposed with Tailscale Funnel, so start it by hand from one checkout:
 # `pitchfork start relay`. The token lives outside the repo.

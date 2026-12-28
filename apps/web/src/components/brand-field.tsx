@@ -1,6 +1,6 @@
 import { Autocomplete } from '@base-ui/react/autocomplete'
-import { useBrands } from '@cocochef/shared/pantry/use-brands'
-import { useRef, useState } from 'react'
+import { useBrandDraft } from '@cocochef/shared/pantry/use-brand-draft'
+import { useRef } from 'react'
 
 import { fieldClassName, placeholderClassName } from '@/components/ui/input'
 import { cn } from '@/lib/utils/ui'
@@ -21,11 +21,13 @@ export function BrandField({
 	onBrand: (brand: string | null) => void
 	className?: string
 }) {
-	const [draft, setDraft] = useState(brand ?? '')
 	const cancelled = useRef(false)
-	const kept = useRef(brand)
 
-	const { offered, use } = useBrands(food)
+	const { draft, setDraft, offered, ...field } = useBrandDraft(
+		food,
+		brand,
+		onBrand,
+	)
 
 	function commit(value = draft) {
 		if (cancelled.current) {
@@ -34,14 +36,7 @@ export function BrandField({
 			return
 		}
 
-		const next = value.trim() || null
-
-		if (next === kept.current) return
-
-		kept.current = next
-		onBrand(next)
-
-		if (next) use(next)
+		field.commit(value)
 	}
 
 	return (

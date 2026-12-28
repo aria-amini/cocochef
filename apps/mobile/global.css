@@ -1,0 +1,12 @@
+@import 'tailwindcss';
+@import 'uniwind';
+@import '../../packages/shared/src/theme.css';
+
+@source '../../packages/shared/src';
+
+/* The phone's own fonts: the website's are web fonts. */
+@theme {
+	--font-sans: 'System';
+	--font-heading: 'System';
+	--font-mono: 'Menlo';
+}

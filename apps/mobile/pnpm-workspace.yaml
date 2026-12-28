@@ -1,0 +1,6 @@
+# A workspace of its own, so the web app's install and deploy never carry
+# React Native.
+packages:
+  - .
+nodeLinker: hoisted
+minimumReleaseAge: 1440

@@ -501,6 +501,23 @@ describe('shared recipes', () => {
 		})
 	})
 
+	test('gives back the notes on a saved recipe taken off, to put them back', async ({
+		db,
+	}) => {
+		const userId = await seedUser(db)
+		const shared = await seedShared(db)
+		await saveRecipeForUser(userId, shared.id, db, 'less salt')
+
+		const removed = await removeSavedRecipeForUser(userId, shared.id, db)
+		expect(removed?.notes).toBe('less salt')
+
+		await saveRecipeForUser(userId, shared.id, db, removed?.notes ?? undefined)
+		expect(await getRecipeForUser(userId, shared.id, db)).toMatchObject({
+			saved: true,
+			notes: 'less salt',
+		})
+	})
+
 	test('keeps more links than the original, and copies them on edit', async ({
 		db,
 	}) => {

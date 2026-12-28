@@ -158,17 +158,35 @@ export function useFinder({
 
 	// Recipes saved or taken off from here, by link or id, before the shelf
 	// catches up.
-	const [savedHere, setSavedHere] = useState<ReadonlyMap<string, boolean>>(
-		() => new Map(),
-	)
+	const [savedHere, setSavedHere] = useState<
+		ReadonlyMap<string, { saved: boolean; until: number }>
+	>(() => new Map())
+
+	// `until` is when the change was made. A shelf read after it knows better.
+	const mark = (
+		recipe: FoundRecipe,
+		saved: boolean,
+		until = Number.POSITIVE_INFINITY,
+	) =>
+		setSavedHere((current) =>
+			new Map(current).set(savedKey(recipe), { saved, until }),
+		)
 
 	// What a saved or unsaved result is known by, and whether it is saved now:
 	// what was done here counts before the search is read again.
 	const savedKey = (recipe: FoundRecipe) =>
 		recipe.url ?? recipe.recipeId ?? recipe.title
 
-	const isSaved = (recipe: FoundRecipe) =>
-		savedHere.get(savedKey(recipe)) ?? recipe.saved
+	const isSaved = (recipe: FoundRecipe) => {
+		const here = savedHere.get(savedKey(recipe))
+
+		if (!here) return recipe.saved
+
+		if (shelf.dataUpdatedAt <= here.until) return here.saved
+		const id = recipe.recipeId ?? (recipe.url && resolved[recipe.url])
+
+		return shelfRecipes.some((kept) => kept.id === id)
+	}
 
 	// The option an action is running for, so it can say so.
 	const [busy, setBusy] = useState<string>()
@@ -617,11 +635,8 @@ export function useFinder({
 	const save = (recipe: FoundRecipe) => {
 		// Saved at the tap: a page can take a few seconds to bring in, and
 		// the row shows it saved meanwhile, unless it fails.
-		const mark = (saved: boolean) =>
-			setSavedHere((current) => new Map(current).set(savedKey(recipe), saved))
-
 		void run(`${optionKey({ kind: 'recipe', recipe })}:save`, async () => {
-			mark(true)
+			mark(recipe, true)
 
 			const known = idOf(recipe)
 
@@ -634,7 +649,7 @@ export function useFinder({
 						.id
 				else throw new Error("couldn't find that recipe")
 			} catch (error) {
-				mark(false)
+				mark(recipe, false, Date.now())
 				throw error
 			}
 
@@ -650,6 +665,7 @@ export function useFinder({
 				onShelfChange?.(),
 				client.invalidateQueries({ queryKey: ['shelf'] }),
 			])
+			mark(recipe, true, Date.now())
 			// At the bottom: on phones a toast at the top would cover the bar's
 			// way back while the search stays open.
 			toast.success('saved to your recipes', {
@@ -665,16 +681,13 @@ export function useFinder({
 
 		if (!known) return
 
-		const mark = (saved: boolean) =>
-			setSavedHere((current) => new Map(current).set(savedKey(recipe), saved))
-
 		void run(`${optionKey({ kind: 'recipe', recipe })}:save`, async () => {
-			mark(false)
+			mark(recipe, false)
 
 			try {
 				await removeSavedRecipe({ data: { id: known } })
 			} catch (error) {
-				mark(true)
+				mark(recipe, true, Date.now())
 				throw error
 			}
 
@@ -682,6 +695,7 @@ export function useFinder({
 				onShelfChange?.(),
 				client.invalidateQueries({ queryKey: ['shelf'] }),
 			])
+			mark(recipe, false, Date.now())
 		})
 	}
 
