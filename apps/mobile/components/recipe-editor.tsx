@@ -57,7 +57,7 @@ import { Button, Field, Text } from '~/components/ui'
 import { useRefresh } from '~/lib/kitchen'
 import { useLetGo } from '~/lib/let-go'
 import { color } from '~/lib/theme'
-import { toast } from '~/shims/toast'
+import { toast, Toaster } from '~/shims/toast'
 
 // Everything a recipe's leaving or changing shows up in.
 export const useRecipeRefresh = () =>
@@ -182,7 +182,12 @@ export function RecipeEditor({
 		meta: { said: true },
 	})
 
+	// What is being saved is what was there at the tap, so nothing changes
+	// until it is.
+	const leaving = save.isPending || remove.isPending
+
 	const submit = () => {
+		Keyboard.dismiss()
 		const nameless = namelessSections(list.rows)
 		const [first] = nameless
 
@@ -258,7 +263,12 @@ export function RecipeEditor({
 				options={{
 					title: recipe ? 'edit recipe' : 'new recipe',
 					headerLeft: () => (
-						<Button quiet small onPress={() => router.back()}>
+						<Button
+							quiet
+							small
+							disabled={leaving}
+							onPress={() => router.back()}
+						>
 							cancel
 						</Button>
 					),
@@ -280,6 +290,7 @@ export function RecipeEditor({
 			/>
 			<Animated.ScrollView
 				ref={scroller}
+				pointerEvents={leaving ? 'none' : 'auto'}
 				className="flex-1"
 				contentContainerClassName="gap-8 p-4"
 				contentContainerStyle={{ paddingBottom: bottom + 48 }}
@@ -400,6 +411,8 @@ export function RecipeEditor({
 				) : null}
 			</Animated.ScrollView>
 			<LineBar list={list} />
+			{/* iOS draws the editor over the app, its toasts too. */}
+			<Toaster />
 		</KeyboardAvoidingView>
 	)
 }
