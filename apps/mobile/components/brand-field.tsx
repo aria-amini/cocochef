@@ -1,4 +1,4 @@
-import { useBrands } from '@cocochef/shared/pantry/use-brands'
+import { useBrandDraft } from '@cocochef/shared/pantry/use-brand-draft'
 import { useEffect, useRef, useState } from 'react'
 import { ScrollView, View } from 'react-native'
 
@@ -18,10 +18,13 @@ export function BrandField({
 	brand: string | null
 	onBrand: (brand: string | null) => void
 }) {
-	const [draft, setDraft] = useState(brand ?? '')
 	const [typing, setTyping] = useState(false)
-	const kept = useRef(brand)
-	const { offered, use } = useBrands(food)
+
+	const { draft, setDraft, offered, commit } = useBrandDraft(
+		food,
+		brand,
+		onBrand,
+	)
 
 	const start = draft.trim().toLowerCase()
 
@@ -31,22 +34,11 @@ export function BrandField({
 		.filter((each) => !typing || each.toLowerCase().startsWith(start))
 		.slice(0, 8)
 
-	function commit(value: string) {
-		const next = value.trim() || null
-
-		if (next === kept.current) return
-
-		kept.current = next
-		onBrand(next)
-
-		if (next) use(next)
-	}
-
 	// A sheet swiped away never blurs its field.
 	const leave = useRef(() => {})
 
 	useEffect(() => {
-		leave.current = () => commit(draft)
+		leave.current = commit
 	})
 
 	useEffect(() => () => leave.current(), [])
@@ -61,7 +53,7 @@ export function BrandField({
 					setTyping(true)
 					setDraft(text)
 				}}
-				onBlur={() => commit(draft)}
+				onBlur={() => commit()}
 				returnKeyType="done"
 				maxLength={60}
 				autoCapitalize="none"
