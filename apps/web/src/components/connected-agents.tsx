@@ -58,7 +58,7 @@ export function ConnectedAgents() {
 				<div key={agent.clientId} className={settingsRowClassName}>
 					<span className="flex min-w-0 flex-1 flex-col">
 						<span className="truncate font-semibold">{agent.name}</span>
-						<span className="text-muted-foreground truncate text-sm">
+						<span className="text-muted-foreground text-sm wrap-anywhere">
 							{agent.goesTo}
 						</span>
 					</span>
