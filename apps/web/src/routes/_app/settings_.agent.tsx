@@ -52,10 +52,21 @@ function StartAgain({ start }: { start: string }) {
 	useEffect(() => {
 		const query = new URLSearchParams(start)
 
-		// The old signature, and a wish to sign in that has been granted.
-		for (const name of ['sig', 'exp', 'ba_param', 'ba_iat']) query.delete(name)
+		const asksAgain = query.get('prompt')?.split(' ').includes('consent')
 
-		if (query.get('prompt') === 'login') query.delete('prompt')
+		// The old signature, and any wish about how to sign in: left in, it would
+		// send the cook straight back here.
+		for (const name of [
+			'sig',
+			'exp',
+			'ba_param',
+			'ba_iat',
+			'max_age',
+			'prompt',
+		])
+			query.delete(name)
+
+		if (asksAgain) query.set('prompt', 'consent')
 		window.location.replace(`/api/auth/oauth2/authorize?${query}`)
 	}, [start])
 

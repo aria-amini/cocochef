@@ -12,8 +12,12 @@ import { rateLimit } from '@/lib/import/rate-limit'
 import { agentAllowed } from './consent.server'
 import { kitchenServer } from './tools.server'
 
-// Whose kitchen, and which app is asking.
-const agentClaims = z.object({ sub: z.string(), azp: z.string() })
+// Whose kitchen, which app is asking, and since when it could.
+const agentClaims = z.object({
+	sub: z.string(),
+	azp: z.string(),
+	iat: z.number(),
+})
 
 const refuse = (status: number, message: string) =>
 	Response.json(
@@ -32,14 +36,17 @@ export async function answerAgent(request: Request) {
 			// Asked for by address, since Better Auth finds its own only when it
 			// has one host; kept for minutes at a time.
 			jwksUrl: `${agentIssuer}/jwks`,
-			jwtVerifyOptions: { typ: 'at+jwt', requiredClaims: ['sub', 'azp'] },
+			jwtVerifyOptions: {
+				typ: 'at+jwt',
+				requiredClaims: ['sub', 'azp', 'iat'],
+			},
 			requiredScopes: [kitchenRead],
 			dpop: { replayStore: createDpopReplayStore(await getAuth().$context) },
 		},
 		async (allowed, claims) => {
-			const { sub: userId, azp: clientId } = agentClaims.parse(claims)
+			const { sub: userId, azp: clientId, iat } = agentClaims.parse(claims)
 
-			if (!(await agentAllowed(userId, clientId)))
+			if (!(await agentAllowed(userId, clientId, iat)))
 				return refuse(403, 'the cook disconnected this app')
 
 			try {

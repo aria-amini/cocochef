@@ -1,4 +1,4 @@
-import { and, desc, eq } from 'drizzle-orm'
+import { and, desc, eq, lte } from 'drizzle-orm'
 
 import { type Database, getDb } from '@/db/connection'
 import {
@@ -26,18 +26,24 @@ export async function listAgentsForUser(
 		.orderBy(desc(oauthConsent.createdAt))
 }
 
-// Whether the cook's yes still stands. A signed token outlives it by up to an
-// hour, so every request asks.
+// Whether the yes a token was issued under still stands. A signed token
+// outlives it by up to an hour, so every request asks, and a later yes doesn't
+// bring back a token from before it. `issuedAt` is the token's, in seconds.
 export async function agentAllowed(
 	userId: string,
 	clientId: string,
+	issuedAt: number,
 	database: Database = getDb(),
 ) {
 	const [consent] = await database
 		.select({ id: oauthConsent.id })
 		.from(oauthConsent)
 		.where(
-			and(eq(oauthConsent.userId, userId), eq(oauthConsent.clientId, clientId)),
+			and(
+				eq(oauthConsent.userId, userId),
+				eq(oauthConsent.clientId, clientId),
+				lte(oauthConsent.createdAt, new Date(issuedAt * 1000)),
+			),
 		)
 		.limit(1)
 

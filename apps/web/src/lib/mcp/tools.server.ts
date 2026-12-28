@@ -126,7 +126,7 @@ export function kitchenServer(userId: string) {
 		{
 			title: 'Find recipes',
 			description:
-				'Finds recipes by words (a dish, ingredients or a flavor), country or protein. Each says how many ingredients the cook would have to buy; without words, the fewest to buy come first. With nothing asked, it looks at the most popular.',
+				'Finds recipes by words (a dish, ingredients or a flavor), country or protein. Each says what the cook would have to buy, unless their pantry is empty; without words, the fewest to buy come first. With nothing asked, it looks at the most popular.',
 			inputSchema: z.object({
 				words: z
 					.string()
@@ -187,7 +187,7 @@ export function kitchenServer(userId: string) {
 		{
 			title: 'Read a recipe',
 			description:
-				'One recipe in full: its ingredients, each marked home or not, and its steps.',
+				'One recipe in full: its ingredients, each marked home or not unless the pantry is empty, and its steps.',
 			inputSchema: z.object({
 				recipeId: z.string().min(1).max(100).describe('from find_recipes'),
 			}),

@@ -64,7 +64,8 @@ export const listAgents = createServerFn({ method: 'GET' }).handler(
 		return (await listAgentsForUser(accountId)).map((agent) => ({
 			clientId: agent.clientId,
 			name: agent.name ?? 'an app',
-			goesTo: placeOf(agent.redirectUris[0] ?? ''),
+			// Every place it may send an answer, since any could be the one used.
+			goesTo: [...new Set(agent.redirectUris.map(placeOf))].join(', '),
 		}))
 	},
 )

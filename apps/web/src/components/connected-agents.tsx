@@ -20,9 +20,21 @@ export function ConnectedAgents() {
 	const agents = useQuery({
 		queryKey: agentsKey,
 		queryFn: () => listAgents(),
-	}).data
+	})
 
-	if (!agents?.length) return null
+	if (agents.isLoadingError)
+		return (
+			<SettingsGroup title="connected agents">
+				<div role="alert" className={settingsRowClassName}>
+					<p className="flex-1">couldn&apos;t load your connected agents.</p>
+					<Button variant="outline" onClick={() => void agents.refetch()}>
+						try again
+					</Button>
+				</div>
+			</SettingsGroup>
+		)
+
+	if (!agents.data?.length) return null
 
 	const drop = async (clientId: string) => {
 		setDropping(clientId)
@@ -42,7 +54,7 @@ export function ConnectedAgents() {
 			title="connected agents"
 			hint="they can see your recipes, pantry and grocery list."
 		>
-			{agents.map((agent) => (
+			{agents.data.map((agent) => (
 				<div key={agent.clientId} className={settingsRowClassName}>
 					<span className="flex min-w-0 flex-1 flex-col">
 						<span className="truncate font-semibold">{agent.name}</span>
