@@ -1,26 +1,20 @@
+import {
+	useInProgressRow,
+	type Planned,
+} from '@cocochef/shared/cooking/use-in-progress-row'
+import { useInProgress } from '@cocochef/shared/cooking/use-plans'
 import { sizedPhoto } from '@cocochef/shared/photos/sized'
 import { tileColorFor, tileColors } from '@cocochef/shared/recipes/tile-color'
 import { CheckIcon, TrashIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
-import { useId, useRef, useState } from 'react'
-import { toast } from 'sonner'
+import { useId, useRef } from 'react'
 
-import { AnyLeft, useCookDone } from '@/components/recipe-cook'
+import { AnyLeft } from '@/components/recipe-cook'
 import { RecipeGlyph } from '@/components/recipe-glyph'
 import { RecipeMenu } from '@/components/recipe-menu'
-import { ReadinessMark, readinessOf } from '@/components/recipe-ready'
-import { useRecipeShop } from '@/components/recipe-shop'
+import { ReadinessMark } from '@/components/recipe-ready'
 import { Button } from '@/components/ui/button'
-import { undoToast } from '@/components/undo-toast'
-import { useInProgress, usePlanWrites } from '@/components/use-plans'
 import { cn } from '@/lib/utils/ui'
-
-type Planned = NonNullable<ReturnType<typeof useInProgress>['data']>[number]
-
-// In progress this long, a recipe is asked about rather than kept on.
-const askAfter = 14 * 86_400_000
-
-const day = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' })
 
 // The recipes being shopped for and still to cook: on from the first food
 // sent to the list, off once cooked. Each says how far along its shop is.
@@ -50,50 +44,11 @@ export function InProgress() {
 	)
 }
 
-// What's skipped, said short: one or two by name, more as a count.
-function skippingLine(names: readonly string[]) {
-	if (names.length > 2) return `skipping ${names.length} foods`
-
-	return `skipping ${names.join(' and ')}`
-}
-
 function InProgressRow({ planned }: { planned: Planned }) {
 	const row = useRef<HTMLLIElement>(null)
-	const shop = useRecipeShop(planned.recipeId, planned.ingredients)
-	const plans = usePlanWrites()
-	const done = useCookDone(planned.recipeId, shop)
-	const skips = new Set(planned.skipped)
-	const readiness = readinessOf(shop.rows, skips)
 
-	const skipping = shop.rows.flatMap((row) =>
-		skips.has(row.line) ? [row.name] : [],
-	)
-
-	// The clock, read once: a day's drift doesn't matter here.
-	const [now] = useState(() => Date.now())
-	const old = now - planned.plannedAt.getTime() > askAfter
-
-	function keep() {
-		void plans.plan(planned.recipeId, planned.skipped).catch(() => {
-			toast.error("couldn't save that — try again")
-		})
-	}
-
-	async function drop() {
-		try {
-			await plans.drop(planned.recipeId)
-			undoToast(
-				`removed ${planned.title}`,
-				() =>
-					void plans
-						.restore(planned.recipeId, planned)
-						.catch(() => toast.error("couldn't undo that — try again")),
-				'in-progress',
-			)
-		} catch {
-			toast.error("couldn't save that — try again")
-		}
-	}
+	const { readiness, skipping, askedSince, keep, drop, done } =
+		useInProgressRow(planned)
 
 	return (
 		<li
@@ -125,12 +80,12 @@ function InProgressRow({ planned }: { planned: Planned }) {
 					)}
 					<span className="flex min-w-0 flex-col gap-1">
 						<span className="truncate font-bold">{planned.title}</span>
-						{shop.known ? (
+						{readiness ? (
 							<ReadinessMark state={readiness.state} label={readiness.label} />
 						) : null}
-						{skipping.length ? (
+						{skipping ? (
 							<span className="text-muted-foreground text-xs font-semibold">
-								{skippingLine(skipping)}
+								{skipping}
 							</span>
 						) : null}
 					</span>
@@ -150,24 +105,22 @@ function InProgressRow({ planned }: { planned: Planned }) {
 							key: 'remove',
 							label: 'remove',
 							icon: TrashIcon,
-							onSelect: () => void drop(),
+							onSelect: drop,
 						},
 					]}
 				/>
 			</div>
-			{old ? (
+			{askedSince ? (
 				<div className="flex flex-wrap items-center gap-2">
 					<span className="flex-1 text-sm font-semibold whitespace-nowrap">
 						still making it?{' '}
-						<span className="text-muted-foreground">
-							started {day.format(planned.plannedAt).toLowerCase()}
-						</span>
+						<span className="text-muted-foreground">started {askedSince}</span>
 					</span>
 					<span className="flex gap-2">
 						<Button variant="outline" onClick={keep}>
 							yes
 						</Button>
-						<Button variant="outline" onClick={() => void drop()}>
+						<Button variant="outline" onClick={drop}>
 							no, remove it
 						</Button>
 					</span>

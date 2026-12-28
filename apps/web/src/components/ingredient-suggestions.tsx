@@ -1,15 +1,8 @@
-import {
-	type SuggestionRequest,
-	suggestionTitleMin,
-} from '@cocochef/shared/assistant/suggestions'
-import { normalizeIngredientName } from '@cocochef/shared/pantry/catalog'
-import { useSettled } from '@cocochef/shared/utils/use-settled'
+import { useSectionIdeas } from '@cocochef/shared/recipes/use-ingredient-help'
 import { CheckIcon, SparkleIcon } from '@phosphor-icons/react'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { IngredientLineView } from '@/components/ingredient-line-view'
-import { suggestIngredientSections } from '@/lib/assistant/server'
 import { cn } from '@/lib/utils/ui'
 
 // Sections the recipe's name suggests, kept small under the ingredients: one
@@ -27,41 +20,11 @@ export function IngredientSuggestions({
 	lines: string[]
 	onAdd: (lines: string[], heading?: string) => void
 }) {
-	const request: SuggestionRequest = {
-		title: title.trim(),
-		ingredients: lines,
-	}
-
-	const settled = useSettled(request, JSON.stringify(request))
-	// Hidden at once, before the next answer arrives without them.
-	const [dismissed, setDismissed] = useState<Set<string>>(() => new Set())
+	const { sections, hidden, dismiss, restore } = useSectionIdeas(title, lines)
 	// The one section opened to show its lines.
 	const [open, setOpen] = useState<string>()
 
-	const suggestions = useQuery({
-		queryKey: ['ingredient-suggestions', settled],
-		queryFn: () => suggestIngredientSections({ data: settled }),
-		enabled: settled.title.length >= suggestionTitleMin,
-		placeholderData: keepPreviousData,
-		staleTime: Number.POSITIVE_INFINITY,
-	})
-
-	const offered = (suggestions.data?.sections ?? []).filter(
-		(section) => section.ingredients.length,
-	)
-
-	const isHidden = (heading: string) =>
-		dismissed.has(normalizeIngredientName(heading))
-
-	const sections = offered.filter((section) => !isHidden(section.heading))
-	const hidden = offered.length - sections.length
-
-	if (request.title.length < suggestionTitleMin || !offered.length) return null
-
-	const dismiss = (heading: string) =>
-		setDismissed((current) =>
-			new Set(current).add(normalizeIngredientName(heading)),
-		)
+	if (!sections.length && !hidden) return null
 
 	const shown = sections.find((section) => section.heading === open)
 
@@ -99,7 +62,7 @@ export function IngredientSuggestions({
 				{hidden ? (
 					<button
 						type="button"
-						onClick={() => setDismissed(new Set())}
+						onClick={() => restore()}
 						className="text-muted-foreground hover:text-foreground inline-flex min-h-9 items-center rounded-full px-2 text-xs font-semibold transition-colors"
 					>
 						{hidden} hidden

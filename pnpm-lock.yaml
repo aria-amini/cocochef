@@ -385,6 +385,9 @@ importers:
       react-dom:
         specifier: ^19.2.7
         version: 19.3.0(react@19.3.0)
+      seroval:
+        specifier: 1.6.9
+        version: 1.6.9
       shadcn:
         specifier: ^4.11.0
         version: 4.21.4(@cfworker/json-schema@4.1.6)
