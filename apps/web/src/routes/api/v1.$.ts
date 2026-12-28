@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-import { getAccountId } from '@/lib/auth/session'
+import { readTokenSession } from '@/lib/auth/session'
 import { answerPhone } from '@/lib/phone/api.server'
 
 // The phone app's API (src/lib/phone/api.server.ts). It answers only to a
@@ -13,11 +13,7 @@ async function handle({
 	request: Request
 	params: { _splat?: string | undefined }
 }) {
-	const accountId = request.headers.has('authorization')
-		? await getAccountId()
-		: null
-
-	if (!accountId)
+	if (!(await readTokenSession()))
 		return Response.json({ error: 'sign in first' }, { status: 401 })
 
 	return answerPhone(request, params._splat ?? '')

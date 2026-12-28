@@ -4,7 +4,6 @@ import { z } from 'zod'
 import { recipeShares, sharingProfiles } from '@/db/schema'
 
 const reservedHandles = new Set([
-	'device',
 	'api',
 	'auth',
 	'profile',

@@ -112,10 +112,11 @@ function createAuth() {
 				}),
 				secret: proxySecret,
 			}),
-			// The phone app signs in by opening /device in the browser, where the
+			// The phone app signs in by opening /settings/phone in the browser, where the
 			// cook approves it with whatever sign-in they use, and then keeps its
 			// session as a token rather than a cookie.
 			deviceAuthorization({
+				verificationUri: '/settings/phone',
 				expiresIn: '10m',
 				interval: '2s',
 				validateClient: (clientId) => clientId === phoneClientId,

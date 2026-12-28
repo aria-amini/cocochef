@@ -24,6 +24,19 @@ export const readSession = createServerOnlyFn(() => {
 	return session
 })
 
+// The same, but from the request's token alone, for the phone app's API. Any
+// cookie is ignored here, and by whatever asks for the session after this.
+export const readTokenSession = createServerOnlyFn(() => {
+	const request = getRequest()
+	const headers = new Headers(request.headers)
+	headers.delete('cookie')
+
+	const session = getAuth().api.getSession({ headers })
+	sessions.set(request, session)
+
+	return session
+})
+
 // For the browser and route loaders, which reach the session over the network.
 export const getCurrentSession = createServerFn({ method: 'GET' }).handler(() =>
 	readSession(),

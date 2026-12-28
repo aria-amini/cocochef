@@ -11,7 +11,6 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
-import { Route as AppDeviceRouteImport } from './routes/_app/device'
 import { Route as AppGroceriesRouteImport } from './routes/_app/groceries'
 import { Route as AppHomeRouteImport } from './routes/_app/home'
 import { Route as AppPrivacyRouteImport } from './routes/_app/privacy'
@@ -38,6 +37,7 @@ import { Route as AppRecipesIndexRouteImport } from './routes/_app/recipes.index
 import { Route as AppRecipesRecipeIdRouteImport } from './routes/_app/recipes.$recipeId'
 import { Route as AppRecipesNewRouteImport } from './routes/_app/recipes.new'
 import { Route as AppSTokenRouteImport } from './routes/_app/s.$token'
+import { Route as AppSettingsPhoneRouteImport } from './routes/_app/settings_.phone'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth.$'
 import { Route as ApiPhotosSplatRouteImport } from './routes/api/photos.$'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1.$'
@@ -51,11 +51,6 @@ const AppRoute = AppRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppDeviceRoute = AppDeviceRouteImport.update({
-  id: '/device',
-  path: '/device',
   getParentRoute: () => AppRoute,
 } as any)
 const AppGroceriesRoute = AppGroceriesRouteImport.update({
@@ -188,6 +183,11 @@ const AppSTokenRoute = AppSTokenRouteImport.update({
   path: '/s/$token',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSettingsPhoneRoute = AppSettingsPhoneRouteImport.update({
+  id: '/settings_/phone',
+  path: '/settings/phone',
+  getParentRoute: () => AppRoute,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -216,7 +216,6 @@ const AppSitesSiteSlugRoute = AppSitesSiteSlugRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
-  '/device': typeof AppDeviceRoute
   '/groceries': typeof AppGroceriesRoute
   '/home': typeof AppHomeRoute
   '/privacy': typeof AppPrivacyRoute
@@ -238,6 +237,7 @@ export interface FileRoutesByFullPath {
   '/recipes/$recipeId': typeof AppRecipesRecipeIdRoute
   '/recipes/new': typeof AppRecipesNewRoute
   '/s/$token': typeof AppSTokenRoute
+  '/settings/phone': typeof AppSettingsPhoneRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/photos/$': typeof ApiPhotosSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
@@ -250,7 +250,6 @@ export interface FileRoutesByFullPath {
   '/sites/$site/$slug': typeof AppSitesSiteSlugRoute
 }
 export interface FileRoutesByTo {
-  '/device': typeof AppDeviceRoute
   '/groceries': typeof AppGroceriesRoute
   '/home': typeof AppHomeRoute
   '/privacy': typeof AppPrivacyRoute
@@ -273,6 +272,7 @@ export interface FileRoutesByTo {
   '/recipes/$recipeId': typeof AppRecipesRecipeIdRoute
   '/recipes/new': typeof AppRecipesNewRoute
   '/s/$token': typeof AppSTokenRoute
+  '/settings/phone': typeof AppSettingsPhoneRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/photos/$': typeof ApiPhotosSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
@@ -287,7 +287,6 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
-  '/_app/device': typeof AppDeviceRoute
   '/_app/groceries': typeof AppGroceriesRoute
   '/_app/home': typeof AppHomeRoute
   '/_app/privacy': typeof AppPrivacyRoute
@@ -310,6 +309,7 @@ export interface FileRoutesById {
   '/_app/recipes/$recipeId': typeof AppRecipesRecipeIdRoute
   '/_app/recipes/new': typeof AppRecipesNewRoute
   '/_app/s/$token': typeof AppSTokenRoute
+  '/_app/settings_/phone': typeof AppSettingsPhoneRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/photos/$': typeof ApiPhotosSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
@@ -325,7 +325,6 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/device'
     | '/groceries'
     | '/home'
     | '/privacy'
@@ -347,6 +346,7 @@ export interface FileRouteTypes {
     | '/recipes/$recipeId'
     | '/recipes/new'
     | '/s/$token'
+    | '/settings/phone'
     | '/api/auth/$'
     | '/api/photos/$'
     | '/api/v1/$'
@@ -359,7 +359,6 @@ export interface FileRouteTypes {
     | '/sites/$site/$slug'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/device'
     | '/groceries'
     | '/home'
     | '/privacy'
@@ -382,6 +381,7 @@ export interface FileRouteTypes {
     | '/recipes/$recipeId'
     | '/recipes/new'
     | '/s/$token'
+    | '/settings/phone'
     | '/api/auth/$'
     | '/api/photos/$'
     | '/api/v1/$'
@@ -395,7 +395,6 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_app'
-    | '/_app/device'
     | '/_app/groceries'
     | '/_app/home'
     | '/_app/privacy'
@@ -418,6 +417,7 @@ export interface FileRouteTypes {
     | '/_app/recipes/$recipeId'
     | '/_app/recipes/new'
     | '/_app/s/$token'
+    | '/_app/settings_/phone'
     | '/api/auth/$'
     | '/api/photos/$'
     | '/api/v1/$'
@@ -456,13 +456,6 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AppIndexRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/device': {
-      id: '/_app/device'
-      path: '/device'
-      fullPath: '/device'
-      preLoaderRoute: typeof AppDeviceRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/groceries': {
@@ -647,6 +640,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSTokenRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/settings_/phone': {
+      id: '/_app/settings_/phone'
+      path: '/settings/phone'
+      fullPath: '/settings/phone'
+      preLoaderRoute: typeof AppSettingsPhoneRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -698,7 +698,6 @@ const AppProfileRouteWithChildren = AppProfileRoute._addFileChildren(
 )
 
 interface AppRouteChildren {
-  AppDeviceRoute: typeof AppDeviceRoute
   AppGroceriesRoute: typeof AppGroceriesRoute
   AppHomeRoute: typeof AppHomeRoute
   AppPrivacyRoute: typeof AppPrivacyRoute
@@ -715,6 +714,7 @@ interface AppRouteChildren {
   AppRecipesRecipeIdRoute: typeof AppRecipesRecipeIdRoute
   AppRecipesNewRoute: typeof AppRecipesNewRoute
   AppSTokenRoute: typeof AppSTokenRoute
+  AppSettingsPhoneRoute: typeof AppSettingsPhoneRoute
   AppHandleIndexRoute: typeof AppHandleIndexRoute
   AppIngredientsIndexRoute: typeof AppIngredientsIndexRoute
   AppKitchenIndexRoute: typeof AppKitchenIndexRoute
@@ -725,7 +725,6 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
-  AppDeviceRoute: AppDeviceRoute,
   AppGroceriesRoute: AppGroceriesRoute,
   AppHomeRoute: AppHomeRoute,
   AppPrivacyRoute: AppPrivacyRoute,
@@ -742,6 +741,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppRecipesRecipeIdRoute: AppRecipesRecipeIdRoute,
   AppRecipesNewRoute: AppRecipesNewRoute,
   AppSTokenRoute: AppSTokenRoute,
+  AppSettingsPhoneRoute: AppSettingsPhoneRoute,
   AppHandleIndexRoute: AppHandleIndexRoute,
   AppIngredientsIndexRoute: AppIngredientsIndexRoute,
   AppKitchenIndexRoute: AppKitchenIndexRoute,

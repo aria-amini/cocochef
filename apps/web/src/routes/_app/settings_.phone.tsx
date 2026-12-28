@@ -9,7 +9,7 @@ import { getCurrentSession } from '@/lib/auth/session'
 
 // Where the phone app sends the cook to sign it in. They sign in here as they
 // always do, then say yes to the code the phone is showing.
-export const Route = createFileRoute('/_app/device')({
+export const Route = createFileRoute('/_app/settings_/phone')({
 	validateSearch: z.object({ user_code: z.string().max(20).optional() }),
 	beforeLoad: async ({ location }) => {
 		const session = await getCurrentSession()
@@ -64,12 +64,12 @@ function Approve({ code }: { code: string }) {
 			setState(yes ? 'done' : 'denied')
 		} catch {
 			setState('asking')
-			setError('that code has run out. press sign in on your phone again.')
+			setError('that didn’t work. press sign in on your phone again.')
 		}
 	}
 
 	if (state === 'done')
-		return <output>you&apos;re in. go back to the app.</output>
+		return <output>that&apos;s a yes. go back to the app to finish.</output>
 
 	if (state === 'denied') return <output>that phone stays out.</output>
 
