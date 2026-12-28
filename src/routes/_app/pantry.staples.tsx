@@ -13,8 +13,7 @@ import {
 	X,
 } from '@phosphor-icons/react'
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
-import { useEffect, useOptimistic, useState } from 'react'
-import { toast } from 'sonner'
+import { useEffect, useState } from 'react'
 import { z } from 'zod'
 
 import { FoodPicture } from '@/components/food-picture'
@@ -23,31 +22,17 @@ import { DetailPanel } from '@/components/kitchen-page'
 import { BackLink } from '@/components/page'
 import { PantrySprite } from '@/components/pantry-sprite'
 import { buttonVariants } from '@/components/ui/button'
-import { undoToast } from '@/components/undo-toast'
-import { useWaitingGroceries } from '@/components/use-pantry'
-import {
-	catalogSections,
-	categorizeIngredient,
-	filterCatalogItems,
-	normalizeIngredientName,
-} from '@/lib/pantry/catalog'
-import { findInPantry } from '@/lib/pantry/foods'
-import {
-	kindOf,
-	kindOrder,
-	pantryPlaces,
-	pantryShelves,
-	shelfOfItem,
-	type PantryShelf,
-} from '@/lib/pantry/kinds'
-import type { PantryCategory } from '@/lib/pantry/model'
-import {
-	createPantryItems,
-	deletePantryItem,
-	listPantry,
-	restorePantryItem,
-} from '@/lib/pantry/server'
+import { categorizeIngredient } from '@/lib/pantry/catalog'
+import type { PantryShelf } from '@/lib/pantry/kinds'
+import { listPantry } from '@/lib/pantry/server'
+import { shelvesToShow } from '@/lib/pantry/shelves'
 import { resolveSpriteLook } from '@/lib/pantry/sprites'
+import {
+	useKitchen,
+	type NewFood,
+	type PantryItem,
+} from '@/lib/pantry/use-kitchen'
+import { useWaitingGroceries } from '@/lib/pantry/use-pantry'
 import { cn } from '@/lib/utils/ui'
 
 export const Route = createFileRoute('/_app/pantry/staples')({
@@ -68,31 +53,6 @@ export const Route = createFileRoute('/_app/pantry/staples')({
 	head: () => ({ meta: [{ title: 'all your food · cocochef' }] }),
 	component: Shelves,
 })
-
-type Item = NonNullable<Awaited<ReturnType<typeof listPantry>>>[number]
-
-// A food the catalog knows that isn't kept: shown dashed, to add.
-type Suggestion = { name: string; category: PantryCategory }
-
-// How many dashed foods a shelf shows before "more": fewer once the cook
-// keeps some there, more on a bare shelf, where they're how to start.
-const peekKept = 6
-
-const peekBare = 12
-
-// What most fridges hold, offered without a search.
-const fridgeUsuals = [
-	'eggs',
-	'milk',
-	'butter',
-	'yogurt',
-	'cheddar',
-	'chicken breast',
-	'onions',
-	'garlic',
-	'lemons',
-	'carrots',
-]
 
 // The kitchen's shelves: what's kept, solid, and what the catalog offers,
 // dashed. A solid food opens what's low or out about it; a dashed one is
@@ -123,147 +83,30 @@ function Shelves() {
 				?.scrollIntoView({ block: 'start' })
 	}, [opened])
 
-	const [shown, change] = useOptimistic(
-		loaded,
-		(now, next: Partial<Item> & { id: string }) =>
-			now.map((item) => (item.id === next.id ? { ...item, ...next } : item)),
-	)
+	const kitchen = useKitchen({
+		saved: loaded,
+		waiting: useWaitingGroceries(true).data ?? [],
+		refresh: () => router.invalidate({ sync: true }),
+	})
 
-	// Removed at once, and back only once undo says so.
-	const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set())
-	// Added at a tap, solid before the server has it.
-	const [adding, setAdding] = useState<readonly Suggestion[]>([])
+	const { places, toAdd } = shelvesToShow({
+		kept: kitchen.kept,
+		adding: kitchen.adding,
+		query,
+		editing,
+		full,
+	})
 
-	const kept = shown.filter((item) => !item.expired && !hidden.has(item.id))
-
-	const keptNames = new Set([
-		...kept.map((item) => normalizeIngredientName(item.name)),
-		...adding.map((food) => food.name),
-	])
-
-	const suggestions = [
-		...new Map(
-			catalogSections.flatMap((section) =>
-				section.items.map(
-					(name) => [name, { name, category: section.id }] as const,
-				),
-			),
-		).values(),
-	].filter((food) => !keptNames.has(food.name))
-
-	const typed = normalizeIngredientName(query)
-
-	const matches = <Food extends { name: string }>(foods: Food[]) => {
-		if (!query) return foods
-
-		const names = new Set(
-			filterCatalogItems(
-				foods.map((food) => food.name),
-				query,
-			),
-		)
-
-		return foods.filter((food) => names.has(food.name))
-	}
-
-	const canAddTyped =
-		typed.length > 0 &&
-		typed.length <= 80 &&
-		!keptNames.has(typed) &&
-		!suggestions.some((food) => food.name === typed)
-
-	const waiting = useWaitingGroceries(true).data ?? []
-
-	const lineOf = (item: Item) =>
-		waiting.find((line) => findInPantry(line.text, [item]))
+	const searching = query !== ''
 
 	// The food whose sheet is open, read live so a level changed in it shows.
 	const [askedId, setAskedId] = useState<string>()
-	const asked = shown.find((item) => item.id === askedId)
-
-	// Kept at a tap; undo takes it back off.
-	async function keep(food: Suggestion) {
-		setAdding((now) => [...now, food])
-
-		const settle = () =>
-			setAdding((now) => now.filter((each) => each.name !== food.name))
-
-		try {
-			const [made] = await createPantryItems({ data: [food] })
-			await router.invalidate()
-			settle()
-
-			if (made)
-				undoToast(`added ${food.name}`, () => {
-					deletePantryItem({ data: { id: made.id } })
-						.then(() => router.invalidate())
-						.catch(() =>
-							toast.error(`couldn't take ${food.name} off — try again`),
-						)
-				})
-		} catch {
-			settle()
-			toast.error(`couldn't add ${food.name} — try again`)
-		}
-	}
+	const asked = kitchen.items.find((item) => item.id === askedId)
 
 	function keepTyped() {
-		void keep({ name: typed, category: categorizeIngredient(typed) })
+		if (!toAdd) return
+		kitchen.keep({ name: toAdd, category: categorizeIngredient(toAdd) })
 		setQuery('')
-	}
-
-	function show(id: string, on: boolean) {
-		setHidden((now) => {
-			const next = new Set(now)
-
-			if (on) next.delete(id)
-			else next.add(id)
-
-			return next
-		})
-	}
-
-	function remove(item: Item) {
-		show(item.id, false)
-
-		// The deletion alone, so undo still runs if only the refresh fails.
-		const removed = deletePantryItem({ data: { id: item.id } })
-
-		removed.then(
-			() => router.invalidate(),
-			() => {
-				show(item.id, true)
-				toast.error(`couldn't remove ${item.name} — try again`)
-			},
-		)
-
-		async function restore() {
-			const back = {
-				id: item.id,
-				name: item.name,
-				category: item.category,
-				brand: item.brand,
-				level: item.level,
-				quantity: item.quantity,
-				createdAt: item.createdAt,
-				confirmedAt: item.confirmedAt,
-				boughtAt: item.boughtAt,
-				frozenAt: item.frozenAt,
-			}
-
-			try {
-				await removed
-				await restorePantryItem({
-					data: item.spriteKey ? { ...back, spriteKey: item.spriteKey } : back,
-				})
-				await router.invalidate()
-				show(item.id, true)
-			} catch {
-				toast.error(`couldn't bring back ${item.name} — try again`)
-			}
-		}
-
-		undoToast(`removed ${item.name}`, () => void restore())
 	}
 
 	return (
@@ -315,7 +158,7 @@ function Shelves() {
 						autoFocus={find}
 						onChange={(event) => setQuery(event.target.value)}
 						onKeyDown={(event) => {
-							if (event.key !== 'Enter' || !canAddTyped) return
+							if (event.key !== 'Enter' || !toAdd) return
 							event.preventDefault()
 							keepTyped()
 						}}
@@ -323,190 +166,159 @@ function Shelves() {
 					/>
 				</label>
 
-				{pantryPlaces.map((place) => {
-					const shelves = pantryShelves.filter((shelf) => shelf.place === place)
+				{/* Each place's shelves sit under its name. */}
+				{places.map(({ place, shelves }) => (
+					<section
+						key={place}
+						aria-label={place}
+						className="flex flex-col gap-2"
+					>
+						<h2 className="text-muted-foreground mt-2 text-sm font-bold first:mt-0">
+							{place}
+						</h2>
+						{shelves.map((shelf) => {
+							const isOpen = searching || expanded.has(shelf.id)
 
-					const drawn = shelves.flatMap((shelf) => {
-						const mine = matches(onShelf(kept, shelf))
-						const pending = matches(onShelf([...adding], shelf))
-
-						// Fresh food comes from the grocery list, and there's too
-						// much of it to browse: the fridge offers only what most
-						// fridges hold, and the rest to a search.
-						const offered = editing
-							? []
-							: shelf.id === 'fridge' && !query
-								? fridgeUsuals.flatMap(
-										(name) =>
-											suggestions.find((food) => food.name === name) ?? [],
-									)
-								: matches(onShelf(suggestions, shelf, false))
-
-						const searching = query !== ''
-						const whole = searching || full.has(shelf.id)
-
-						const offeredShown = whole
-							? offered
-							: offered.slice(0, mine.length ? peekKept : peekBare)
-
-						// Searching, only shelves with a match show; otherwise a bare
-						// shelf still shows if it has food to offer, as a place to add to.
-						const held = mine.length > 0 || pending.length > 0
-
-						if (!held && !offered.length) return []
-
-						const isOpen = searching || expanded.has(shelf.id)
-						const short = mine.filter((item) => item.level !== 'plenty')
-						const outs = short.filter((item) => item.level === 'out').length
-
-						return [
-							<section
-								key={shelf.id}
-								id={`shelf-${shelf.id}`}
-								aria-label={shelf.label}
-								className="bg-card border-border scroll-mt-4 overflow-hidden rounded-xl border"
-							>
-								<button
-									type="button"
-									aria-expanded={isOpen}
-									disabled={searching}
-									onClick={() =>
-										setExpanded((now) => {
-											const next = new Set(now)
-
-											if (next.has(shelf.id)) next.delete(shelf.id)
-											else next.add(shelf.id)
-
-											return next
-										})
-									}
-									className="hover:bg-muted/40 flex min-h-13 w-full items-center gap-3 px-4 text-left transition-colors disabled:hover:bg-transparent"
+							return (
+								<section
+									key={shelf.id}
+									id={`shelf-${shelf.id}`}
+									aria-label={shelf.label}
+									className="bg-card border-border scroll-mt-4 overflow-hidden rounded-xl border"
 								>
-									<ShelfIcon
-										shelf={shelf.id}
-										className={cn('shrink-0', !held && 'text-muted-foreground')}
-									/>
-									{/* A bare shelf is quieter: nothing kept there yet. */}
-									<span
-										className={cn(
-											'min-w-0 flex-1 text-base font-bold',
-											!held && 'text-muted-foreground',
-										)}
+									<button
+										type="button"
+										aria-expanded={isOpen}
+										disabled={searching}
+										onClick={() =>
+											setExpanded((now) => {
+												const next = new Set(now)
+
+												if (next.has(shelf.id)) next.delete(shelf.id)
+												else next.add(shelf.id)
+
+												return next
+											})
+										}
+										className="hover:bg-muted/40 flex min-h-13 w-full items-center gap-3 px-4 text-left transition-colors disabled:hover:bg-transparent"
 									>
-										{shelf.label}
-									</span>
-									{short.length && !isOpen ? (
-										<span
+										<ShelfIcon
+											shelf={shelf.id}
 											className={cn(
-												'shrink-0 rounded-md px-1.5 text-xs leading-5 font-bold',
-												outs ? 'bg-kitchen-tomato/15' : 'bg-kitchen-yolk/25',
-											)}
-										>
-											{outs ? `${outs} out` : `${short.length} low`}
-										</span>
-									) : null}
-									{searching ? null : (
-										<CaretDownIcon
-											size={14}
-											weight="bold"
-											aria-hidden
-											className={cn(
-												'text-muted-foreground shrink-0 transition-transform',
-												isOpen && 'rotate-180',
+												'shrink-0',
+												shelf.bare && 'text-muted-foreground',
 											)}
 										/>
-									)}
-								</button>
-								{isOpen ? (
-									<div className="flex flex-col gap-2 px-3 pb-3">
-										{mine.length || pending.length ? (
-											<ul className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2">
-												{mine.map((item) => (
-													<KeptTile
-														key={item.id}
-														item={item}
-														editing={editing}
-														listed={!!lineOf(item)}
-														onTap={() =>
-															editing ? remove(item) : setAskedId(item.id)
-														}
-													/>
-												))}
-												{pending.map((food) => (
-													<AddedTile key={food.name} food={food} />
-												))}
-											</ul>
-										) : null}
-										{offeredShown.length ? (
-											<ul
-												aria-label={`more ${shelf.label} to add`}
-												className="flex flex-wrap gap-1.5"
+										{/* A bare shelf is quieter: nothing kept there yet. */}
+										<span
+											className={cn(
+												'min-w-0 flex-1 text-base font-bold',
+												shelf.bare && 'text-muted-foreground',
+											)}
+										>
+											{shelf.label}
+										</span>
+										{shelf.short && !isOpen ? (
+											<span
+												className={cn(
+													'shrink-0 rounded-md px-1.5 text-xs leading-5 font-bold',
+													shelf.short.out
+														? 'bg-kitchen-tomato/15'
+														: 'bg-kitchen-yolk/25',
+												)}
 											>
-												{offeredShown.map((food) => (
-													<li key={food.name}>
-														<button
-															type="button"
-															aria-label={`add ${food.name}`}
-															onClick={() => void keep(food)}
-															className="border-foreground/30 text-muted-foreground hover:text-foreground hover:border-input flex min-h-10 items-center gap-1 rounded-md border border-dashed px-2.5 text-sm font-semibold transition-colors"
-														>
-															<Plus size={12} weight="bold" aria-hidden />
-															{food.name}
-														</button>
-													</li>
-												))}
-												{!whole && offered.length > offeredShown.length ? (
-													<li>
-														<button
-															type="button"
-															onClick={() =>
-																setFull((now) => new Set(now).add(shelf.id))
-															}
-															className="text-muted-foreground hover:text-foreground flex min-h-10 items-center gap-1 px-1.5 text-sm font-semibold transition-colors"
-														>
-															more
-															<CaretDownIcon
-																size={12}
-																weight="bold"
-																aria-hidden
-															/>
-														</button>
-													</li>
-												) : null}
-											</ul>
+												{shelf.short.label}
+											</span>
 										) : null}
-									</div>
-								) : null}
-							</section>,
-						]
-					})
-
-					if (!drawn.length) return null
-
-					// Each place's shelves sit under its name.
-					return (
-						<section
-							key={place}
-							aria-label={place}
-							className="flex flex-col gap-2"
-						>
-							<h2 className="text-muted-foreground mt-2 text-sm font-bold first:mt-0">
-								{place}
-							</h2>
-							{drawn}
-						</section>
-					)
-				})}
+										{searching ? null : (
+											<CaretDownIcon
+												size={14}
+												weight="bold"
+												aria-hidden
+												className={cn(
+													'text-muted-foreground shrink-0 transition-transform',
+													isOpen && 'rotate-180',
+												)}
+											/>
+										)}
+									</button>
+									{isOpen ? (
+										<div className="flex flex-col gap-2 px-3 pb-3">
+											{shelf.bare ? null : (
+												<ul className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2">
+													{shelf.items.map((item) => (
+														<KeptTile
+															key={item.id}
+															item={item}
+															editing={editing}
+															listed={!!kitchen.lineOf(item)}
+															onTap={() =>
+																editing
+																	? kitchen.remove(item)
+																	: setAskedId(item.id)
+															}
+														/>
+													))}
+													{shelf.pending.map((food) => (
+														<AddedTile key={food.name} food={food} />
+													))}
+												</ul>
+											)}
+											{shelf.offered.length ? (
+												<ul
+													aria-label={`more ${shelf.label} to add`}
+													className="flex flex-wrap gap-1.5"
+												>
+													{shelf.offered.map((food) => (
+														<li key={food.name}>
+															<button
+																type="button"
+																aria-label={`add ${food.name}`}
+																onClick={() => kitchen.keep(food)}
+																className="border-foreground/30 text-muted-foreground hover:text-foreground hover:border-input flex min-h-10 items-center gap-1 rounded-md border border-dashed px-2.5 text-sm font-semibold transition-colors"
+															>
+																<Plus size={12} weight="bold" aria-hidden />
+																{food.name}
+															</button>
+														</li>
+													))}
+													{shelf.more ? (
+														<li>
+															<button
+																type="button"
+																onClick={() =>
+																	setFull((now) => new Set(now).add(shelf.id))
+																}
+																className="text-muted-foreground hover:text-foreground flex min-h-10 items-center gap-1 px-1.5 text-sm font-semibold transition-colors"
+															>
+																more
+																<CaretDownIcon
+																	size={12}
+																	weight="bold"
+																	aria-hidden
+																/>
+															</button>
+														</li>
+													) : null}
+												</ul>
+											) : null}
+										</div>
+									) : null}
+								</section>
+							)
+						})}
+					</section>
+				))}
 
 				{/* The catalog's own matches first; what was typed, last. */}
-				{canAddTyped ? (
+				{toAdd ? (
 					<button
 						type="button"
 						onClick={keepTyped}
 						className="border-foreground/40 hover:border-input flex min-h-12 items-center gap-2 rounded-md border border-dashed px-3 text-left text-sm font-semibold"
 					>
 						<Plus size={16} weight="bold" aria-hidden />
-						add &ldquo;{typed}&rdquo;
+						add &ldquo;{toAdd}&rdquo;
 					</button>
 				) : null}
 			</div>
@@ -526,37 +338,16 @@ function Shelves() {
 					<DetailPanel
 						key={asked.id}
 						item={asked}
-						line={lineOf(asked)}
-						onPatch={(fields) => change({ id: asked.id, ...fields })}
+						kitchen={kitchen}
 						onRemove={() => {
 							setAskedId(undefined)
-							remove(asked)
+							kitchen.remove(asked)
 						}}
 					/>
 				</ItemSheet>
 			) : null}
 		</main>
 	)
-}
-
-// A shelf's share of some food, kind by kind: kept food by name, offered
-// food in the catalog's own order, commonest first.
-function onShelf<
-	Food extends {
-		name: string
-		category: PantryCategory
-		frozenAt?: Date | null
-	},
->(foods: Food[], shelf: PantryShelf, byName = true) {
-	const rank = (food: Food) =>
-		kindOrder.get(kindOf(food.name, food.category)) ?? 0
-
-	return foods
-		.filter((food) => shelfOfItem(food).id === shelf.id)
-		.sort(
-			(a, b) =>
-				rank(a) - rank(b) || (byName ? a.name.localeCompare(b.name) : 0),
-		)
 }
 
 // Each shelf's mark, drawn as the tabs' are.
@@ -593,7 +384,7 @@ function KeptTile({
 	listed,
 	onTap,
 }: {
-	item: Item
+	item: PantryItem
 	editing: boolean
 	listed: boolean
 	onTap: () => void
@@ -672,7 +463,7 @@ function KeptTile({
 }
 
 // A food just kept: solid while the server catches up.
-function AddedTile({ food }: { food: Suggestion }) {
+function AddedTile({ food }: { food: NewFood }) {
 	return (
 		<li>
 			<span

@@ -16,6 +16,7 @@ import {
 } from '@/components/settings-group'
 import { Button } from '@/components/ui/button'
 import { fieldClassName, Input } from '@/components/ui/input'
+import { handleFrom } from '@/lib/sharing/handle'
 import { getMySharingProfile, updateSharingProfile } from '@/lib/sharing/server'
 import { cn } from '@/lib/utils/ui'
 
@@ -31,16 +32,6 @@ function useHost() {
 		() => window.location.host,
 		() => '',
 	)
-}
-
-// A handle to start from: the account's name, as an address would spell it.
-function handleFrom(name: string) {
-	return name
-		.toLowerCase()
-		.normalize('NFKD')
-		.replace(/[^a-z0-9]+/g, '-')
-		.replace(/^-+|-+$/g, '')
-		.slice(0, 40)
 }
 
 // Your public page, as one card: whose it is and where it lives, a way to

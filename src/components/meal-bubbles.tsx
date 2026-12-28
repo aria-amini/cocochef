@@ -13,21 +13,12 @@ import { useRef, useState } from 'react'
 
 import { PantrySprite } from '@/components/pantry-sprite'
 import type { PartCount } from '@/lib/assistant/meal-parts'
+import { pickTree } from '@/lib/assistant/pick-tree'
 import { cn } from '@/lib/utils/ui'
-
-// The parts of a meal, as bubbles in the order Chlebowski picks them. A
-// flavor still names its cuisine in the tags, but is not a bubble of its own.
-export const partBubbles = [
-	{ key: 'cuisine', label: 'country', counts: 'cuisines', within: 'countries' },
-	{ key: 'protein', label: 'protein', counts: 'proteins', within: 'cuts' },
-] as const
 
 // Each bubble's mark, beside its name, in ink so it never outshouts the
 // food: the world for a country, a bone for protein.
-export const partGlyphs: Record<
-	(typeof partBubbles)[number]['key'],
-	React.ReactNode
-> = {
+export const partGlyphs: Record<'cuisine' | 'protein', React.ReactNode> = {
 	cuisine: <GlobeHemisphereWestIcon size={14} weight="bold" aria-hidden />,
 	protein: <BoneIcon size={14} weight="bold" aria-hidden />,
 }
@@ -248,11 +239,8 @@ function PickOptions({ group }: { group: FilterGroup }) {
 	)
 }
 
-// Regions, each ticked whole or opened to its countries. Ticking a region
-// takes all of it; taking one country off a whole region keeps the rest;
-// ticking every country listed makes the region whole again. A searchable
-// tree has a box to find one by name, and the most found first, for a quick
-// pick.
+// Regions, each ticked whole or opened to its countries. A searchable tree
+// has a box to find one by name, and the most found first.
 function PickTree({
 	value,
 	options,
@@ -280,44 +268,15 @@ function PickTree({
 	)
 
 	const [query, setQuery] = useState('')
-	const words = query.trim().toLowerCase()
-	const matches = (name: string) => name.toLowerCase().includes(words)
-
-	const childrenOf = (top: string) =>
-		options.filter(({ region }) => region === top)
-
-	// Picks or drops one child, keeping its region whole or not as it should.
-	function toggleChild(child: PartCount) {
-		const top = child.region ?? ''
-		const names = new Set(childrenOf(top).map(({ name }) => name))
-		const whole = value.includes(top)
-		const others = value.filter((name) => name !== top && !names.has(name))
-
-		if (whole) {
-			onPick([...others, ...[...names].filter((name) => name !== child.name)])
-
-			return
-		}
-
-		const mine = value.filter((name) => names.has(name))
-
-		const next = mine.includes(child.name)
-			? mine.filter((name) => name !== child.name)
-			: [...mine, child.name]
-
-		onPick(next.length === names.size ? [...others, top] : [...others, ...next])
-	}
+	const tree = pickTree({ options, value, query })
 
 	const childRow = (child: PartCount, indent: boolean) => (
 		<TreeRow key={child.name}>
 			<PickRow
 				name={child.name}
-				checked={
-					value.includes(child.name) ||
-					(child.region !== undefined && value.includes(child.region))
-				}
+				checked={tree.isPicked(child)}
 				empty={child.count === 0}
-				onToggle={() => toggleChild(child)}
+				onToggle={() => onPick(tree.toggleChild(child))}
 				indent={indent}
 			>
 				{/* A country shows its flag; a cut leaves the mark to its protein
@@ -325,19 +284,6 @@ function PickTree({
 				{child.flag ? <Flag code={child.flag} /> : null}
 			</PickRow>
 		</TreeRow>
-	)
-
-	const popular = options
-		.filter((option) => option.region && option.count > 0)
-		.sort((a, b) => b.count - a.count)
-		.slice(0, 6)
-
-	const regions = options.filter(
-		(option) =>
-			!option.region &&
-			(!words ||
-				matches(option.name) ||
-				childrenOf(option.name).some(({ name }) => matches(name))),
 	)
 
 	return (
@@ -355,38 +301,23 @@ function PickTree({
 				</div>
 			) : null}
 			<div className={pickListClassName}>
-				{searchable && !words && popular.length ? (
+				{searchable && tree.popular.length ? (
 					<div className="border-border mb-1 border-b pb-1">
 						<p className="text-muted-foreground px-3 pt-1 pb-0.5 text-xs font-bold">
 							popular
 						</p>
-						{popular.map((child) => childRow(child, false))}
+						{tree.popular.map((child) => childRow(child, false))}
 					</div>
 				) : null}
-				{regions.map((region) => {
-					const countries = childrenOf(region.name).filter(
-						({ name }) => !words || matches(region.name) || matches(name),
-					)
-
-					const names = new Set(childrenOf(region.name).map(({ name }) => name))
-
-					const whole = value.includes(region.name)
-					const some = !whole && value.some((name) => names.has(name))
-
-					const others = value.filter(
-						(name) => name !== region.name && !names.has(name),
-					)
-
-					// Searching opens every region with a match inside.
-					const expanded =
-						open.has(region.name) ||
-						(Boolean(words) && countries.length > 0 && !matches(region.name))
+				{tree.tops.map((top) => {
+					const { option: region, children } = top
+					const expanded = open.has(region.name) || top.found
 
 					return (
 						<div key={region.name}>
 							<TreeRow
 								caret={
-									countries.length ? (
+									children.length ? (
 										<button
 											type="button"
 											aria-label={`${expanded ? 'hide' : 'show'} ${region.name} ${within}`}
@@ -418,23 +349,19 @@ function PickTree({
 							>
 								<PickRow
 									name={region.name}
-									checked={whole}
-									mixed={some}
+									checked={top.whole}
+									mixed={top.some}
 									empty={region.count === 0}
-									onToggle={() =>
-										onPick(whole || some ? others : [...others, region.name])
-									}
+									onToggle={() => onPick(top.toggled)}
 								>
 									{icon?.(region.name)}
 								</PickRow>
 							</TreeRow>
-							{expanded
-								? countries.map((child) => childRow(child, true))
-								: null}
+							{expanded ? children.map((child) => childRow(child, true)) : null}
 						</div>
 					)
 				})}
-				{words && !regions.length ? (
+				{query.trim() && !tree.tops.length ? (
 					<p className="text-muted-foreground px-3 py-2.5 text-sm">
 						no {within} by that name
 					</p>

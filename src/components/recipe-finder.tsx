@@ -22,7 +22,7 @@ import {
 	UsersThreeIcon,
 	XIcon,
 } from '@phosphor-icons/react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -32,74 +32,43 @@ import { CourseIcon, ProteinIcon } from '@/components/course-icon'
 import {
 	ActiveFilter,
 	FilterPanel,
-	type FilterGroup,
-	partBubbles,
 	partGlyphs,
 } from '@/components/meal-bubbles'
 import { whileLoading } from '@/components/navigation-progress'
 import { FieldError } from '@/components/recipe-form'
-import {
-	asRecipeUrl,
-	RecipeThumb,
-	useOnlineRecipes,
-} from '@/components/recipe-online'
 import { compactCount, RecipeRating } from '@/components/recipe-rating'
 import { RecipeReader } from '@/components/recipe-reader'
 import { RecipeTags } from '@/components/recipe-tags'
+import { RecipeThumb } from '@/components/recipe-thumb'
 import { SaveChip } from '@/components/save-chip'
 import { SiteIcon } from '@/components/site-icon'
-import type { StartingPoint } from '@/components/start-from'
 import { Skeleton } from '@/components/ui/skeleton'
-import {
-	countParts,
-	courseNames,
-	coursesOf,
-	fitsPicks,
-	hasPicks,
-	mealTags,
-	type MealPicks,
-	type MealTags,
-	proteinGroupOf,
-	temperatureOf,
-	temperatures,
-} from '@/lib/assistant/meal-parts'
+import { proteinGroupOf } from '@/lib/assistant/meal-parts'
 import { authClient } from '@/lib/auth/client'
-import { popularRecipes, type FoundRecipe } from '@/lib/discover/server'
-import { importRecipe, peekRecipes } from '@/lib/import/server'
-import { sizedPhoto } from '@/lib/photos/sized'
-import { type RecipeSort, recipeSorts } from '@/lib/recipes/loved'
-import { matchesRecipeQuery } from '@/lib/recipes/model'
-import { isPastedRecipe } from '@/lib/recipes/paste'
+import type { FoundRecipe, popularRecipes } from '@/lib/discover/server'
 import {
-	getRecipe,
-	listShelf,
-	removeSavedRecipe,
-	saveRecipe,
-} from '@/lib/recipes/server'
+	foundLimit,
+	hostOf,
+	optionKey,
+	recipeNote,
+	useFinder,
+	type FilterKey,
+	type FinderFilters,
+	type FinderOption,
+} from '@/lib/discover/use-finder'
+import { importRecipe } from '@/lib/import/server'
+import { sizedPhoto } from '@/lib/photos/sized'
+import type { StartingPoint } from '@/lib/recipes/editing'
+import { type RecipeSort, recipeSorts } from '@/lib/recipes/loved'
+import { isPastedRecipe } from '@/lib/recipes/paste'
+import { getRecipe } from '@/lib/recipes/server'
 import { tileColorFor, tileColors } from '@/lib/recipes/tile-color'
 import { entryMemory, useEntryState } from '@/lib/use-entry-state'
 import { cn } from '@/lib/utils/ui'
 import { useKeyboardInset } from '@/lib/utils/viewport'
 
-type ShelfRecipe = Awaited<ReturnType<typeof listShelf>>['recipes'][number]
-
-type Option =
-	| { kind: 'recipe'; recipe: FoundRecipe }
-	// Bring in this link and open it.
-	| { kind: 'link'; url: string }
-	// Start a recipe of your own with this name.
-	| { kind: 'write'; title: string }
-
-const shelfLimit = 5
-
-// Enough to choose from, and few enough that writing your own stays in view.
-const foundLimit = 12
-
 // How far a list laid flat in a page goes on by itself before it asks.
 const scrollsOnTo = 60
-
-// How many result pages go to be read in the background at once.
-const peekBatch = 4
 
 // The open recipe's actions: small pills, as under a recipe page's title.
 const actionClassName =
@@ -107,68 +76,6 @@ const actionClassName =
 
 // Long enough to pass over a row without fetching its page.
 const lookDelayMs = 350
-
-// What a highlighted option is, so it stays highlighted when results arrive and
-// move it down the list.
-function optionKey(option: Option) {
-	switch (option.kind) {
-		case 'recipe':
-			return `recipe:${option.recipe.recipeId ?? option.recipe.url}`
-		case 'link':
-			return `link:${option.url}`
-		case 'write':
-			return 'write'
-	}
-}
-
-function hostOf(url: string) {
-	try {
-		return new URL(url).hostname.replace(/^www\./, '')
-	} catch {
-		return url
-	}
-}
-
-function fromShelf(recipe: ShelfRecipe): FoundRecipe {
-	const owned = recipe.userId !== null
-
-	return {
-		recipeId: recipe.id,
-		url: recipe.sourceUrl ?? undefined,
-		title: recipe.title,
-		imageUrl: recipe.imageUrl ?? undefined,
-		// Named only while the source link is still set.
-		siteName: recipe.sourceUrl ? hostOf(recipe.sourceUrl) : '',
-		saved: true,
-		draft: owned && !recipe.finalizedAt,
-		ingredientMatches: [],
-		rating:
-			recipe.ratingValue !== null && recipe.ratingCount
-				? { value: recipe.ratingValue, count: recipe.ratingCount }
-				: undefined,
-	}
-}
-
-// The parts of a meal a recipe was tagged with, or what its title names when
-// the search sent none (a shelf glance); undefined when it isn't a meal.
-function tagsOf(recipe: FoundRecipe): MealTags | undefined {
-	return recipe.tags === undefined
-		? mealTags(recipe.title)
-		: (recipe.tags ?? undefined)
-}
-
-// Why a recipe is in the list, in a few words.
-function recipeNote(recipe: FoundRecipe) {
-	const parts = [
-		recipe.saved && recipe.draft ? 'draft' : '',
-		recipe.siteName,
-		recipe.ingredientMatches.length
-			? `has ${recipe.ingredientMatches.join(', ')}`
-			: '',
-	]
-
-	return parts.filter(Boolean).join(' · ')
-}
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
 	return (
@@ -256,17 +163,6 @@ export function RecipeFinder({
 	)
 }
 
-// What narrows the finder's lists: the kinds of dish, parts of a meal, and
-// sites, any number of each; and how they are ordered.
-export type FinderFilters = {
-	types?: readonly string[] | undefined
-	temps?: readonly string[] | undefined
-	// The rating sorts ask the server.
-	sort?: RecipeSort | undefined
-	picks: MealPicks
-	sites?: readonly string[] | undefined
-}
-
 // The finder laid flat in a page: its filters are the page's, and a recipe
 // picked opens its own page.
 export type InlineFinder = {
@@ -301,7 +197,6 @@ export function FinderPanel({
 }) {
 	const navigate = useNavigate()
 	const router = useRouter()
-	const client = useQueryClient()
 	const account = authClient.useSession().data?.user
 
 	const pathname = useRouterState({
@@ -310,20 +205,6 @@ export function FinderPanel({
 
 	// Saving asks a visitor to sign in first.
 	const [authOpen, setAuthOpen] = useState(false)
-
-	// Recipes saved or taken off from here, by link or id, before the shelf
-	// catches up.
-	const [savedHere, setSavedHere] = useState<ReadonlyMap<string, boolean>>(
-		() => new Map(),
-	)
-
-	// What a saved or unsaved result is known by, and whether it is saved now:
-	// what was done here counts before the search is read again.
-	const savedKey = (recipe: FoundRecipe) =>
-		recipe.url ?? recipe.recipeId ?? recipe.title
-
-	const isSaved = (recipe: FoundRecipe) =>
-		savedHere.get(savedKey(recipe)) ?? recipe.saved
 
 	const listboxId = useId()
 
@@ -364,8 +245,6 @@ export function FinderPanel({
 			backRef.current?.focus()
 		} else if (wantsFocus) inputRef.current?.focus()
 	}, [previewing, inputRef, wantsFocus])
-	// The option an action is running for, so it can say so.
-	const [busy, setBusy] = useState<string>()
 
 	// How the list is ordered besides by match: the most loved or the most
 	// rated first, from everywhere.
@@ -380,363 +259,35 @@ export function FinderPanel({
 	// The filter panel, and the kind of filter it shows.
 	const [panelOpen, setPanelOpen] = useState(false)
 	const [panelKey, setPanelKey] = useState<FilterKey>('type')
-	const filters = inline?.filters ?? ownFilters
-	const setFilters = inline?.onFilters ?? setOwnFilters
-	const { sort, picks } = filters
-	const sites = filters.sites ?? []
+	const [shown, setShown] = useEntryState(inline && keptShown, foundLimit)
 
-	const setSort = (next: RecipeSort | undefined) =>
-		setFilters({ ...filters, sort: next })
-
-	// A sort by rating searches everything.
-	const ratingSort = sort
-
-	const setPicks = (update: (now: MealPicks) => MealPicks) =>
-		setFilters({ ...filters, picks: update(filters.picks) })
-
-	const setSites = (next: string[]) => setFilters({ ...filters, sites: next })
-
-	const types = filters.types ?? []
-	const setTypes = (next: string[]) => setFilters({ ...filters, types: next })
-
-	const temps = filters.temps ?? []
-	const setTemps = (next: string[]) => setFilters({ ...filters, temps: next })
-
-	const ofTemps = (recipe: FoundRecipe) => {
-		const temp = temperatureOf(recipe.title)
-
-		return temps.length === 0 || (temp !== undefined && temps.includes(temp))
-	}
-
-	const ofTypes = (recipe: FoundRecipe) =>
-		types.length === 0 ||
-		coursesOf(recipe.title).some((course) => types.includes(course))
-
-	const onSites = (recipe: FoundRecipe) =>
-		sites.length === 0 || sites.includes(recipe.siteName)
-
-	const [error, setError] = useState<string>()
-	// Site pages brought in for a look, by link, so they keep their recipe.
-	const [resolved, setResolved] = useState<Record<string, string>>({})
-
-	// What those pages said once read: their readers' stars, how long they
-	// take, and how much of them the kitchen has, for their rows to show.
-	const [readPages, setReadPages] = useState<
-		Record<
-			string,
-			Pick<FoundRecipe, 'rating' | 'totalMinutes' | 'stock' | 'effort'>
-		>
-	>({})
-
-	const [looking, setLooking] = useState<string>()
-	// Pages already sent to be read in the background, so none goes twice.
-	const peeked = useRef(new Set<string>())
-	const [lookErrors, setLookErrors] = useState<Record<string, string>>({})
-	const trimmed = value.trim()
-	const url = asRecipeUrl(trimmed)
-
-	const shelf = useQuery({
-		queryKey: ['shelf'],
-		queryFn: () => listShelf(),
+	const finder = useFinder({
+		value,
+		filters: inline?.filters ?? ownFilters,
+		setFilters: inline?.onFilters ?? setOwnFilters,
+		shown,
+		startsOn: inline?.popular,
+		canWrite: !onUse,
+		onShelfChange: () => router.invalidate(),
+		onOpen: (id) => void go(id),
 	})
 
-	const [visibleRecipes, setVisibleRecipes] = useEntryState(
-		inline && keptShown,
-		foundLimit,
-	)
+	const { trimmed, url, options, sections, busy, error, lookErrors } = finder
+	const { idOf, isSaved, run, setError, recipeIdFor, readPage } = finder
 
-	const popular = useQuery({
-		queryKey: ['popular-recipes'],
-		queryFn: () => popularRecipes(),
-		initialData: inline?.popular,
-		// What the server drew is not asked for again as the page wakes up.
-		staleTime: inline?.popular ? 30_000 : 0,
-		enabled: trimmed === '' && ratingSort === undefined && !hasPicks(picks),
-	})
-
-	// Words, a sort by rating, or a picked meal part search everything: the
-	// server narrows every recipe by the picks, not only those on screen.
-	const searching =
-		!url && (trimmed !== '' || ratingSort !== undefined || hasPicks(picks))
-
-	const online = useOnlineRecipes(
-		searching ? trimmed : undefined,
-		ratingSort,
-		picks,
-	)
-
-	const shelfRecipes = shelf.data?.recipes ?? []
-
-	const options: Option[] = []
-	const sections: { label: string; from: number; to: number }[] = []
-
-	function section(label: string, added: Option[]) {
-		if (added.length === 0) return
-		sections.push({
-			label,
-			from: options.length,
-			to: options.length + added.length,
-		})
-		options.push(...added)
-	}
-
-	// A site page's row takes the rating its page gave, once it is read.
-	const rated = (recipe: FoundRecipe): FoundRecipe => {
-		const read = recipe.url ? readPages[recipe.url] : undefined
-
-		if (!read) return recipe
-
-		return {
-			...recipe,
-			rating: recipe.rating ?? read.rating,
-			totalMinutes: recipe.totalMinutes ?? read.totalMinutes,
-			stock: recipe.stock ?? read.stock,
-			effort: recipe.effort ?? read.effort,
-		}
-	}
-
-	const asOptions = (recipes: FoundRecipe[]) =>
-		recipes.map((recipe): Option => ({ kind: 'recipe', recipe: rated(recipe) }))
-
-	// Every recipe the lists draw from, before the bubbles narrow them, so
-	// each bubble counts what picking it would leave.
-	const pool: FoundRecipe[] = []
-
-	const fitsMeal = (recipe: FoundRecipe) => {
-		if (!hasPicks(picks)) return true
-		const tags = tagsOf(recipe)
-
-		return tags !== undefined && fitsPicks(tags, picks)
-	}
-
-	// How many recipes the main list could show once filtered, so "show more"
-	// appears only while another click reveals one.
-	let listable = 0
-
-	const narrowed = (recipes: FoundRecipe[]) => {
-		pool.push(...recipes)
-
-		const kept =
-			!hasPicks(picks) &&
-			sites.length === 0 &&
-			types.length === 0 &&
-			temps.length === 0
-				? recipes
-				: recipes.filter(
-						(recipe) =>
-							fitsMeal(recipe) &&
-							onSites(recipe) &&
-							ofTypes(recipe) &&
-							ofTemps(recipe),
-					)
-
-		return kept
-	}
-
-	if (url) {
-		section('', [{ kind: 'link', url }])
-	} else if (!searching) {
-		// The shelf is already on screen behind the box, so an empty search
-		// browses what others cook.
-		section(
-			'popular',
-			asOptions(
-				(() => {
-					const shown = narrowed(popular.data?.results ?? [])
-					listable = shown.length
-
-					return shown.slice(0, visibleRecipes)
-				})(),
-			),
-		)
-	} else {
-		// Names on the shelf match at once; the server adds ingredients, and
-		// knows the ratings.
-		const fromServer = online.loading
-			? ratingSort === undefined
-				? shelfRecipes
-						.filter((recipe) => matchesRecipeQuery(recipe.title, trimmed))
-						.map(fromShelf)
-				: []
-			: online.results.filter(isSaved)
-
-		section(
-			'on your shelf',
-			asOptions(narrowed(fromServer).slice(0, shelfLimit)),
-		)
-		section(
-			'more recipes',
-			asOptions(
-				(() => {
-					const shown = narrowed(
-						online.results.filter((recipe) => !isSaved(recipe)),
-					)
-
-					listable = shown.length
-
-					return shown.slice(0, visibleRecipes)
-				})(),
-			),
-		)
-
-		// Nothing exists by that name: writing it is the way on. Recipes hidden
-		// by a bubble do exist, so they don't count as nothing.
-		if (
-			trimmed &&
-			!onUse &&
-			options.length === 0 &&
-			pool.length === 0 &&
-			!online.loading &&
-			!online.failed
-		)
-			section('', [{ kind: 'write', title: trimmed }])
-	}
-
-	// What all of cocochef holds, as the server counted it, so a part few
-	// recipes have is still offered. The server knows nothing of the site,
-	// course and temperature filters, which work on the list alone, so its
-	// counts ignore them: a part may then leave nothing on the picked site,
-	// which the list says. The list holds only what the picks kept, so it
-	// can't count the other parts. Until the server answers, the list counts,
-	// within the picked site.
-	const serverCounts = searching ? online.counts : popular.data?.counts
-
-	const partCounts =
-		serverCounts ??
-		countParts(
-			[
-				...new Map(
-					pool.flatMap((recipe): [string, FoundRecipe][] =>
-						onSites(recipe) && ofTypes(recipe) && ofTemps(recipe)
-							? [[recipe.recipeId ?? recipe.url ?? recipe.title, recipe]]
-							: [],
-					),
-				).values(),
-			].flatMap((recipe) => tagsOf(recipe) ?? []),
-			picks,
-		)
-
-	// The sites the list holds, with the other picks, most recipes first; the
-	// one picked stays offered so it can be taken off.
-	const siteLinks = new Map<string, string | undefined>()
-	const siteTally = new Map<string, number>()
-
-	for (const recipe of pool)
-		if (
-			recipe.siteName &&
-			fitsMeal(recipe) &&
-			ofTypes(recipe) &&
-			ofTemps(recipe)
-		) {
-			siteLinks.set(recipe.siteName, recipe.url)
-			siteTally.set(recipe.siteName, (siteTally.get(recipe.siteName) ?? 0) + 1)
-		}
-
-	for (const site of sites) if (!siteTally.has(site)) siteTally.set(site, 0)
-
-	const siteOptions = [...siteTally]
-		.sort((a, b) => b[1] - a[1])
-		.map(([name, count]) => ({ name, sprite: '', count }))
-
-	// The kinds of dish the list holds, with the other picks, in a meal's
-	// order; one picked stays offered so it can be taken off.
-	const typeTally = new Map<string, number>()
-
-	for (const recipe of pool)
-		if (fitsMeal(recipe) && onSites(recipe) && ofTemps(recipe)) {
-			for (const course of coursesOf(recipe.title))
-				typeTally.set(course, (typeTally.get(course) ?? 0) + 1)
-		}
-
-	const typeOptions = courseNames.flatMap((name) => {
-		const count = typeTally.get(name) ?? 0
-
-		return [{ name, sprite: '', count }]
-	})
-
-	// How the list's dishes are eaten, with the other picks.
-	const tempTally = new Map<string, number>()
-
-	for (const recipe of pool) {
-		const temp = temperatureOf(recipe.title)
-
-		if (temp && fitsMeal(recipe) && onSites(recipe) && ofTypes(recipe))
-			tempTally.set(temp, (tempTally.get(temp) ?? 0) + 1)
-	}
-
-	const tempOptions = temperatures.flatMap((name) => {
-		const count = tempTally.get(name) ?? 0
-
-		return [{ name, sprite: '', count }]
-	})
-
-	const pick = (key: keyof MealPicks, names: string[]) =>
-		setPicks((now) => ({ ...now, [key]: names }))
-
-	// Every kind of filter, in the panel's order.
-	const groups: (FilterGroup & { key: FilterKey })[] = [
-		{
-			key: 'type',
-			label: filterLabels.type,
-			glyph: filterGlyphs.type,
-			value: types,
-			options: typeOptions,
-			onPick: setTypes,
-			icon: (name) => <CourseIcon course={name} size={16} />,
-		},
-		{
-			key: 'temp',
-			label: filterLabels.temp,
-			glyph: filterGlyphs.temp,
-			value: temps,
-			options: tempOptions,
-			onPick: setTemps,
-			icon: (name) =>
-				name === 'frozen' ? (
-					<SnowflakeIcon size={16} weight="bold" />
-				) : name === 'cool' ? (
-					<ThermometerColdIcon size={16} weight="bold" />
-				) : (
-					<ThermometerHotIcon size={16} weight="bold" />
-				),
-		},
-		...partBubbles.map((bubble) => ({
-			key: bubble.key,
-			label: bubble.label,
-			glyph: filterGlyphs[bubble.key],
-			value: picks[bubble.key] ?? [],
-			options: partCounts[bubble.counts],
-			onPick: (names: string[]) => pick(bubble.key, names),
-			within: bubble.within,
-			icon:
-				bubble.key === 'protein'
-					? (name: string) => (
-							<ProteinIcon
-								protein={name}
-								group={proteinGroupOf(name)}
-								size={16}
-							/>
-						)
-					: undefined,
-		})),
-		{
-			key: 'site',
-			label: filterLabels.site,
-			glyph: filterGlyphs.site,
-			value: sites,
-			options: siteOptions,
-			onPick: setSites,
-			icon: (name) => <SiteIcon url={siteLinks.get(name)} />,
-		},
-	]
+	const groups = finder.groups.map((group) => ({
+		...group,
+		glyph: filterGlyphs[group.key],
+		icon: optionIcon(group.key, finder.siteLinks),
+	}))
 
 	const pickedAt = options.findIndex((option) => optionKey(option) === picked)
 
 	const active = pickedAt >= 0 ? pickedAt : url || trimmed ? 0 : -1
 
-	const current: Option | undefined =
+	const current: FinderOption | undefined =
 		previewing && selected
-			? { kind: 'recipe', recipe: rated(selected) }
+			? { kind: 'recipe', recipe: finder.rated(selected) }
 			: options[active]
 
 	// Laid flat there is no preview to fill, so nothing is read ahead.
@@ -745,9 +296,17 @@ export function FinderPanel({
 		current?.kind === 'recipe' &&
 		!current.recipe.recipeId &&
 		current.recipe.url &&
-		!resolved[current.recipe.url]
+		!idOf(current.recipe)
 			? current.recipe.url
 			: undefined
+
+	const [looking, setLooking] = useState<string>()
+	const read = useRef(readPage)
+	const { setLookErrors: fail } = finder
+
+	useEffect(() => {
+		read.current = readPage
+	})
 
 	// A site page under the highlight is read in after a short pause, so the
 	// preview shows its ingredients without fetching every page passed over.
@@ -757,11 +316,8 @@ export function FinderPanel({
 
 		const timer = setTimeout(() => {
 			setLooking(lookUrl)
-			importRecipe({ data: { url: lookUrl, keep: false } })
-				.then((recipe) => {
-					setResolved((known) => ({ ...known, [lookUrl]: recipe.id }))
-					keepRead(lookUrl, recipe)
-				})
+			read
+				.current(lookUrl)
 				.catch((cause: unknown) => {
 					const message =
 						cause instanceof Error ? cause.message : "couldn't read that page"
@@ -773,7 +329,7 @@ export function FinderPanel({
 						return
 					}
 
-					setLookErrors((known) => ({ ...known, [lookUrl]: message }))
+					fail((known) => ({ ...known, [lookUrl]: message }))
 				})
 
 				.finally(() => {
@@ -786,115 +342,7 @@ export function FinderPanel({
 			cancelled = true
 			clearTimeout(timer)
 		}
-	}, [lookUrl, lookErrors])
-
-	// The pages in view are read in the background, a few at a time, so every
-	// row shows its stars and opens at once, without waiting for a pointer or
-	// a tap to land on it first.
-	const unread = options
-		.slice(0, foundLimit)
-		.flatMap((option) =>
-			option.kind === 'recipe' &&
-			!option.recipe.recipeId &&
-			option.recipe.url &&
-			!resolved[option.recipe.url] &&
-			!lookErrors[option.recipe.url] &&
-			!peeked.current.has(option.recipe.url)
-				? [option.recipe.url]
-				: [],
-		)
-		.slice(0, peekBatch)
-
-	const peeking = unread.join(' ')
-
-	useEffect(() => {
-		const urls = peeking ? peeking.split(' ') : []
-
-		if (!urls.length) return
-
-		for (const url of urls) peeked.current.add(url)
-		void peekRecipes({ data: { urls } })
-			.then((read) => {
-				setResolved((known) => ({
-					...known,
-					...Object.fromEntries(read.map((page) => [page.url, page.id])),
-				}))
-
-				for (const page of read)
-					keepRead(page.url, page, {
-						stock: page.stock ?? undefined,
-						effort: page.effort ?? undefined,
-					})
-			})
-			// Unread rows still open on a click.
-			.catch(() => undefined)
-	}, [peeking])
-
-	function keepRead(
-		pageUrl: string,
-		recipe: {
-			ratingValue: number | null
-			ratingCount: number | null
-			totalMinutes: number | null
-		},
-		found?: Pick<FoundRecipe, 'stock' | 'effort'>,
-	) {
-		const rating =
-			recipe.ratingValue !== null && recipe.ratingCount
-				? { value: recipe.ratingValue, count: recipe.ratingCount }
-				: undefined
-
-		setReadPages((known) => ({
-			...known,
-			[pageUrl]: {
-				rating,
-				totalMinutes: recipe.totalMinutes ?? undefined,
-				stock: found?.stock,
-				effort: found?.effort,
-			},
-		}))
-	}
-
-	const idOf = (recipe: FoundRecipe) =>
-		recipe.recipeId ?? (recipe.url ? resolved[recipe.url] : undefined)
-
-	// Runs one action at a time, keeping its option marked busy; a failure
-	// stays in the box as a message.
-	async function run(key: string, action: () => Promise<void>) {
-		if (busy) return
-		setBusy(key)
-		setError(undefined)
-
-		try {
-			await action()
-		} catch (cause) {
-			setError(
-				cause instanceof Error ? cause.message : "couldn't do that — try again",
-			)
-		} finally {
-			setBusy(undefined)
-		}
-	}
-
-	// A site page is brought in, without going on the shelf, to have a recipe.
-	async function recipeIdFor(recipe: FoundRecipe) {
-		const known = idOf(recipe)
-
-		if (known) return known
-
-		if (!recipe.url) throw new Error("couldn't find that recipe")
-
-		const brought = await importRecipe({
-			data: { url: recipe.url, keep: false },
-		})
-
-		const pageUrl = recipe.url
-
-		setResolved((current) => ({ ...current, [pageUrl]: brought.id }))
-		keepRead(pageUrl, brought)
-
-		return brought.id
-	}
+	}, [lookUrl, lookErrors, fail, setError])
 
 	// The search goes along, even an empty one, so the recipe's way back
 	// returns to it rather than to the shelf.
@@ -941,84 +389,9 @@ export function FinderPanel({
 			})
 		})
 
-	// Puts a found recipe on the shelf without leaving the search: a site page
-	// is brought in and kept in one go.
-	const saveFound = (recipe: FoundRecipe) => {
-		if (!account) {
-			setAuthOpen(true)
-
-			return
-		}
-
-		// Saved at the tap: a page can take a few seconds to bring in, and
-		// the row shows it saved meanwhile, unless it fails.
-		const mark = (saved: boolean) =>
-			setSavedHere((current) => new Map(current).set(savedKey(recipe), saved))
-
-		void run(`${optionKey({ kind: 'recipe', recipe })}:save`, async () => {
-			mark(true)
-
-			const known = idOf(recipe)
-
-			let id = known
-
-			try {
-				if (known) await saveRecipe({ data: { id: known } })
-				else if (recipe.url)
-					id = (await importRecipe({ data: { url: recipe.url, keep: true } }))
-						.id
-				else throw new Error("couldn't find that recipe")
-			} catch (error) {
-				mark(false)
-				throw error
-			}
-
-			// A page brought in to be kept is known by its id from here on, so it
-			// can be taken off again even if no background read found it.
-			if (id && recipe.url) {
-				const { url } = recipe
-
-				setResolved((current) => ({ ...current, [url]: id }))
-			}
-
-			await Promise.all([
-				router.invalidate(),
-				client.invalidateQueries({ queryKey: ['shelf'] }),
-			])
-			// At the bottom: on phones a toast at the top would cover the bar's
-			// way back while the search stays open.
-			toast.success('saved to your recipes', {
-				position: 'bottom-center',
-				action: id ? { label: 'open', onClick: () => void go(id) } : undefined,
-			})
-		})
-	}
-
-	// Takes a recipe back off the shelf, from its row.
-	const unsaveFound = (recipe: FoundRecipe) => {
-		const known = idOf(recipe)
-
-		if (!known) return
-
-		const mark = (saved: boolean) =>
-			setSavedHere((current) => new Map(current).set(savedKey(recipe), saved))
-
-		void run(`${optionKey({ kind: 'recipe', recipe })}:save`, async () => {
-			mark(false)
-
-			try {
-				await removeSavedRecipe({ data: { id: known } })
-			} catch (error) {
-				mark(true)
-				throw error
-			}
-
-			await Promise.all([
-				router.invalidate(),
-				client.invalidateQueries({ queryKey: ['shelf'] }),
-			])
-		})
-	}
+	// Saving asks a visitor to sign in first.
+	const save = (recipe: FoundRecipe) =>
+		account ? finder.save(recipe) : setAuthOpen(true)
 
 	const write = (title = '') => {
 		close()
@@ -1030,7 +403,7 @@ export function FinderPanel({
 		void navigate({ to: '/recipes/new', state: { pasted: text } })
 	}
 
-	function activate(option: Option) {
+	function activate(option: FinderOption) {
 		if (busy) return
 
 		switch (option.kind) {
@@ -1063,7 +436,7 @@ export function FinderPanel({
 	}
 
 	function change(next: string) {
-		setVisibleRecipes(foundLimit)
+		setShown(foundLimit)
 		setValue(next)
 		setPicked(undefined)
 		setPreviewing(false)
@@ -1095,7 +468,7 @@ export function FinderPanel({
 		}
 	}
 
-	const optionProps = (index: number, option: Option) => ({
+	const optionProps = (index: number, option: FinderOption) => ({
 		id: `${listboxId}-${index}`,
 		role: 'option' as const,
 		'aria-selected': index === active,
@@ -1284,8 +657,8 @@ export function FinderPanel({
 							) : null,
 						)}
 					</ul>
-					{searching || inline ? (
-						<SortLine sort={sort} onSort={setSort} />
+					{finder.searching || inline ? (
+						<SortLine sort={finder.sort} onSort={finder.setSort} />
 					) : null}
 				</div>
 			) : null}
@@ -1321,26 +694,11 @@ export function FinderPanel({
 						// Without a heading on top, a little room under the filters.
 						className={cn('pb-3', sections.length < 2 && 'pt-1')}
 					>
-						{searching && online.results.length === 0 ? (
-							<Status>
-								{online.loading
-									? 'looking for recipes…'
-									: online.failed
-										? "couldn't search recipes — try again"
-										: !trimmed
-											? 'no recipes rated that high yet'
-											: options.length === 0 || options[0]?.kind === 'write'
-												? 'no recipes called that yet'
-												: 'no other recipes called that yet'}
-							</Status>
-						) : null}
+						{finder.status ? <Status>{finder.status}</Status> : null}
 						{/* Before anything has come back, rows to come stand in for
 						    them, so the list never sits blank. */}
-						{options.length === 0 &&
-						(searching ? online.loading : popular.isPending) ? (
-							<LoadingRows />
-						) : null}
-						{options.length === 0 && pool.length > 0 ? (
+						{options.length === 0 && finder.loading ? <LoadingRows /> : null}
+						{finder.hidden ? (
 							<Status>nothing here matches these filters</Status>
 						) : null}
 						{sections.map(({ label, from, to }) => (
@@ -1364,25 +722,25 @@ export function FinderPanel({
 													`${optionKey({ kind: 'recipe', recipe })}:save`,
 												toggle: () =>
 													isSaved(recipe)
-														? unsaveFound(recipe)
-														: saveFound(recipe),
+														? finder.unsave(recipe)
+														: save(recipe),
 											})
 										: undefined
 								}
 							/>
 						))}
 					</ul>
-					{listable > visibleRecipes ? (
-						inline && visibleRecipes < scrollsOnTo ? (
+					{finder.more ? (
+						inline && shown < scrollsOnTo ? (
 							// Laid flat in a page, the list goes on as it is scrolled,
 							// for a while; then going on is a choice.
 							<MoreAsScrolled
-								onMore={() => setVisibleRecipes((count) => count + foundLimit)}
+								onMore={() => setShown((count) => count + foundLimit)}
 							/>
 						) : (
 							<button
 								type="button"
-								onClick={() => setVisibleRecipes((count) => count + foundLimit)}
+								onClick={() => setShown((count) => count + foundLimit)}
 								className="text-muted-foreground mx-2 mb-3 min-h-11 rounded-md px-3 text-sm font-semibold underline underline-offset-4"
 							>
 								show more recipes
@@ -1454,10 +812,10 @@ function SectionRows({
 	save,
 }: {
 	label: string
-	options: Option[]
+	options: FinderOption[]
 	from: number
 	busy: string | undefined
-	optionProps: (index: number, option: Option) => object
+	optionProps: (index: number, option: FinderOption) => object
 	recipeRowClassName: (index: number) => string
 	// Laid flat on home, each row saves from where it is.
 	save?: ((recipe: FoundRecipe) => RowSave) | undefined
@@ -1553,7 +911,7 @@ function Preview({
 	looking,
 	lookError,
 }: {
-	option: Option | undefined
+	option: FinderOption | undefined
 	idOf: (recipe: FoundRecipe) => string | undefined
 	shop: boolean
 	actions: React.ReactNode
@@ -1766,24 +1124,39 @@ function MoreAsScrolled({ onMore }: { onMore: () => void }) {
 // How the list is ordered, said quietly above it: "sort by" opens the two
 // ways to; once one is picked it says so, with a cross to go back to the
 // best match.
-// Every filter, in the row's order, by the name and mark its bubble has.
-const filterKeys = ['type', 'temp', 'cuisine', 'protein', 'site'] as const
-
-type FilterKey = (typeof filterKeys)[number]
-
-const filterLabels: Record<FilterKey, string> = {
-	type: 'type',
-	temp: 'temp',
-	cuisine: 'country',
-	protein: 'protein',
-	site: 'site',
-}
-
 const filterGlyphs: Record<FilterKey, React.ReactNode> = {
 	type: <ForkKnifeIcon size={14} weight="bold" aria-hidden />,
 	temp: <ThermometerSimpleIcon size={14} weight="bold" aria-hidden />,
 	...partGlyphs,
 	site: <LinkSimpleIcon size={14} weight="bold" aria-hidden />,
+}
+
+// Each choice's mark: a country has its flag instead.
+function optionIcon(
+	key: FilterKey,
+	siteLinks: ReadonlyMap<string, string | undefined>,
+) {
+	switch (key) {
+		case 'type':
+			return (name: string) => <CourseIcon course={name} size={16} />
+		case 'temp':
+			return (name: string) =>
+				name === 'frozen' ? (
+					<SnowflakeIcon size={16} weight="bold" />
+				) : name === 'cool' ? (
+					<ThermometerColdIcon size={16} weight="bold" />
+				) : (
+					<ThermometerHotIcon size={16} weight="bold" />
+				)
+		case 'protein':
+			return (name: string) => (
+				<ProteinIcon protein={name} group={proteinGroupOf(name)} size={16} />
+			)
+		case 'site':
+			return (name: string) => <SiteIcon url={siteLinks.get(name)} />
+		case 'cuisine':
+			return undefined
+	}
 }
 
 function SortLine({

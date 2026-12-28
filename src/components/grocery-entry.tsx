@@ -2,7 +2,7 @@ import { PlusIcon } from '@phosphor-icons/react'
 import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
-import { AmountBar, lineCompletion } from '@/components/amount-bar'
+import { AmountBar } from '@/components/amount-bar'
 import { IngredientCombobox } from '@/components/ingredient-combobox'
 import { PantrySprite } from '@/components/pantry-sprite'
 import { buttonVariants } from '@/components/ui/button'
@@ -10,6 +10,7 @@ import { shoppingUnitsFor } from '@/lib/groceries/amounts'
 import { pantryCategoryLabels } from '@/lib/pantry/model'
 import { ingredientItemLook } from '@/lib/pantry/sprites'
 import { ingredientCategory } from '@/lib/recipes/ingredient-groups'
+import { lineCompletion } from '@/lib/recipes/line-completion'
 import { cn } from '@/lib/utils/ui'
 
 // The item about to go on the list, drawn as it will look there: a circle to

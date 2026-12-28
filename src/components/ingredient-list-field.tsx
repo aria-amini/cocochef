@@ -10,10 +10,9 @@ import {
 	WarningCircleIcon,
 	X,
 } from '@phosphor-icons/react'
-import { useQuery } from '@tanstack/react-query'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
-import { AmountBar, lineCompletion } from '@/components/amount-bar'
+import { AmountBar } from '@/components/amount-bar'
 import {
 	foldSummary,
 	ListAddRow,
@@ -27,15 +26,6 @@ import { IngredientSuggestions } from '@/components/ingredient-suggestions'
 import { PantrySprite } from '@/components/pantry-sprite'
 import { SortableList, SortableRow } from '@/components/sortable-list'
 import { placeholderClassName } from '@/components/ui/input'
-import { wantsAmount } from '@/lib/assistant/amounts'
-import type { RegroupGroup, RegroupRequest } from '@/lib/assistant/regroup'
-import {
-	regroupIngredients,
-	suggestAmounts,
-	suggestSectionLines,
-	suggestSectionName,
-} from '@/lib/assistant/server'
-import type { PantryCategory } from '@/lib/pantry/model'
 import { ingredientItemLook } from '@/lib/pantry/sprites'
 import {
 	type Block,
@@ -45,52 +35,37 @@ import {
 	moveBlockTo,
 } from '@/lib/recipes/blocks'
 import {
-	formatIngredientHeading,
-	ingredientHeading,
-	settleAmount,
 	settledAmount,
 	splitIngredientAmount,
 } from '@/lib/recipes/ingredient-line'
+import {
+	addLines,
+	type Caret,
+	type Edited,
+	type IngredientRow as Row,
+	isBlank,
+	isHeading,
+	joinRow,
+	lineOf,
+	mainSection,
+	newHeading,
+	newRow,
+	orBlank,
+	pasteRows,
+	settleTyped,
+	splitRow,
+	toRows,
+} from '@/lib/recipes/ingredient-rows'
+import { lineCompletion } from '@/lib/recipes/line-completion'
 import type { IngredientCategories } from '@/lib/recipes/model'
 import { pastedIngredients } from '@/lib/recipes/paste'
+import {
+	useAmountGuesses,
+	useRegroupOffer,
+	useSectionLines,
+	useSectionName,
+} from '@/lib/recipes/use-ingredient-help'
 import { cn } from '@/lib/utils/ui'
-import { useSettled } from '@/lib/utils/use-settled'
-
-// An ingredient is the line as the cook wrote it ("a knob of butter"); a
-// heading row names the group under it ("for the sauce").
-type Row = {
-	id: string
-	text: string
-	heading?: true | undefined
-	// Picked by the cook; without one the group is guessed from the food.
-	category?: PantryCategory | undefined
-}
-
-const newRow = (text = ''): Row => ({ id: crypto.randomUUID(), text })
-
-function toRows(lines: string[], categories: IngredientCategories = {}): Row[] {
-	return lines.map((line): Row => {
-		const heading = ingredientHeading(line)
-
-		return heading === undefined
-			? { id: crypto.randomUUID(), text: line, category: categories[line] }
-			: { id: crypto.randomUUID(), text: heading, heading: true }
-	})
-}
-
-function lineOf(row: Row) {
-	return row.heading ? formatIngredientHeading(row.text) : row.text.trim()
-}
-
-const isBlank = (row: Row) => !row.heading && !row.text.trim()
-
-const isHeading = (row: Row) => Boolean(row.heading)
-
-// A list is never empty: a lone blank line waits to be written in.
-const orBlank = (rows: Row[]) => (rows.length ? rows : [newRow()])
-
-// A line that ends in a colon names a group: "for the sauce:".
-const namesGroup = (text: string) => /\S:\s*$/.test(text)
 
 // Whether a field's caret is on its first or last visual line, where the up
 // and down arrows leave for the row above or below.
@@ -113,49 +88,6 @@ function caretAtEdge(
 	return field.scrollHeight - padding < line * 1.5
 }
 
-// A grouping on offer, as the rows it would make.
-type Proposal = { rows: Row[] }
-
-const sameName = (a: string, b: string) =>
-	a.trim().toLowerCase() === b.trim().toLowerCase()
-
-// The written rows regrouped: each group's lines under its name, a name the
-// list already has kept as it is. Nothing when the groups miss a line, or would
-// leave the list as it was.
-function proposalFrom(rows: Row[], groups: RegroupGroup[]) {
-	const written = rows.filter((row) => lineOf(row))
-	const lines = written.filter((row) => !row.heading)
-	const next: Row[] = []
-
-	for (const group of groups) {
-		if (group.heading) {
-			const name = group.heading
-
-			const head = written.find(
-				(row) => row.heading && sameName(row.text, name) && !next.includes(row),
-			) ?? { id: crypto.randomUUID(), text: name, heading: true as const }
-
-			next.push(head)
-		}
-
-		for (const index of group.lines) {
-			const row = written[index]
-
-			if (!row || row.heading || next.includes(row)) return undefined
-			next.push(row)
-		}
-	}
-
-	if (next.filter((row) => !row.heading).length !== lines.length)
-		return undefined
-
-	const same =
-		next.length === written.length &&
-		next.every((row, index) => row === written[index])
-
-	return same ? undefined : { rows: next }
-}
-
 // The box a row scrolls in: the nearest one that scrolls, or the page.
 function scrollerOf(node: HTMLElement): Element {
 	for (let at = node.parentElement; at; at = at.parentElement) {
@@ -167,9 +99,6 @@ function scrollerOf(node: HTMLElement): Element {
 
 	return document.scrollingElement ?? document.documentElement
 }
-
-// What the card with no name is called until it is named.
-const mainSection = 'main ingredients'
 
 const ease = 'cubic-bezier(0.2, 0, 0, 1)'
 
@@ -303,7 +232,7 @@ export function IngredientListField({
 	)
 
 	// Where the caret goes once the rows have changed.
-	const caret = useRef<{ id: string; at: number }>(undefined)
+	const caret = useRef<Caret>(undefined)
 
 	// The lines, and the first card's id, as they were before the card took a
 	// name to be carried, put back if it is set down without moving, so its
@@ -418,31 +347,18 @@ export function IngredientListField({
 
 	// An empty card at the end, its name to be written first.
 	function addSection() {
-		const head: Row = { id: crypto.randomUUID(), text: '', heading: true }
+		const head = newHeading()
 		caret.current = { id: head.id, at: 0 }
 		setNamed((current) => new Set(current).add(head.id))
 		change((current) => [...current.filter((row) => !isBlank(row)), head])
 	}
 
-	// A typed line, its amount shortened once it is finished ("1 tablespoon "
-	// becomes "1 tbsp "), with the caret kept where the cook was typing.
 	function write(row: Row, text: string) {
-		const settled = settleAmount(text)
+		const at = fields.current.get(row.id)?.selectionStart ?? text.length
+		const settled = settleTyped(text, at)
 
-		if (settled !== text) {
-			const at = fields.current.get(row.id)?.selectionStart ?? text.length
-			const typed = settledAmount(text)?.length ?? 0
-			const shift = text.length - settled.length
-
-			// After the amount, the caret moves back as it shortens; inside it,
-			// the caret stays put, within the shorter amount.
-			caret.current = {
-				id: row.id,
-				at: at >= typed ? at - shift : Math.min(at, typed - shift),
-			}
-		}
-
-		update(row.id, { text: settled })
+		if (settled.at !== undefined) caret.current = { id: row.id, at: settled.at }
+		update(row.id, { text: settled.text })
 	}
 
 	// A line changed from the amount bar, the caret kept as far from the end as
@@ -487,7 +403,7 @@ export function IngredientListField({
 
 	// The picked lines become a section of their own, named next.
 	function makeSection() {
-		const head: Row = { id: crypto.randomUUID(), text: '', heading: true }
+		const head = newHeading()
 		const chosen = new Set(rows.filter((row) => picked.has(row.id)))
 
 		caret.current = { id: head.id, at: 0 }
@@ -501,17 +417,11 @@ export function IngredientListField({
 		setPicked(new Set())
 	}
 
-	// Suggested lines go after the last written row, past any blank ones.
-	function addSuggested(lines: string[], heading?: string) {
-		const added = toRows(
-			heading ? [formatIngredientHeading(heading), ...lines] : lines,
-		)
-
-		change((current) => {
-			const end = current.map((row) => Boolean(lineOf(row))).lastIndexOf(true)
-
-			return [...current.slice(0, end + 1), ...added]
-		})
+	// Shows an edit's rows, with the caret where it left it.
+	function edit(edited: Edited | undefined) {
+		if (!edited) return
+		caret.current = edited.caret
+		change(() => edited.rows)
 	}
 
 	function handleKey(
@@ -527,62 +437,13 @@ export function IngredientListField({
 
 		if (event.key === 'Enter') {
 			event.preventDefault()
-			const before = row.text.slice(0, start)
-			const after = row.text.slice(end)
-
-			// An empty line has nothing to split off.
-			if (!row.heading && !row.text.trim()) return
-
-			const group = !row.heading && namesGroup(before) && !after.trim()
-			const next = newRow(after.trimStart())
-
-			caret.current = { id: next.id, at: 0 }
-			change((current) =>
-				current.flatMap((candidate) =>
-					candidate.id === row.id
-						? [
-								group
-									? {
-											id: row.id,
-											text: before.replace(/:\s*$/, '').trim(),
-											heading: true as const,
-										}
-									: { ...row, text: before.trimEnd() },
-								next,
-							]
-						: [candidate],
-				),
-			)
+			edit(splitRow(rows, row, start, end))
 		} else if (event.key === 'Backspace' && start === 0 && end === 0) {
-			const previous = rows[index - 1]
+			const joined = joinRow(rows, row)
 
-			if (row.heading) {
-				event.preventDefault()
-				caret.current = { id: row.id, at: 0 }
-				update(row.id, { heading: undefined })
-			} else if (previous) {
-				event.preventDefault()
-
-				// Two written halves meet at a space, as the words they were.
-				const gap =
-					previous.text.trim() && row.text.trim() && !/\s$/.test(previous.text)
-						? ' '
-						: ''
-
-				caret.current = {
-					id: previous.id,
-					at: previous.text.length + gap.length,
-				}
-				change((current) =>
-					current.flatMap((candidate) =>
-						candidate.id === previous.id
-							? [{ ...candidate, text: candidate.text + gap + row.text }]
-							: candidate.id === row.id
-								? []
-								: [candidate],
-					),
-				)
-			}
+			if (!joined) return
+			event.preventDefault()
+			edit(joined)
 		} else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
 			const up = event.key === 'ArrowUp'
 			const next = rows[index + (up ? -1 : 1)]
@@ -597,22 +458,15 @@ export function IngredientListField({
 	}
 
 	function paste(event: React.ClipboardEvent<HTMLTextAreaElement>, row: Row) {
-		const lines = pastedIngredients(event.clipboardData.getData('text'))
-
-		if (lines.length < 2) return
-		event.preventDefault()
-
-		const [first, ...added] = toRows(lines)
-		const last = added.at(-1) ?? first
-
-		if (last) caret.current = { id: last.id, at: last.text.length }
-		change((current) =>
-			current.flatMap((candidate) =>
-				candidate.id === row.id && first
-					? [{ ...first, id: row.id }, ...added]
-					: [candidate],
-			),
+		const pasted = pasteRows(
+			rows,
+			row,
+			pastedIngredients(event.clipboardData.getData('text')),
 		)
+
+		if (!pasted) return
+		event.preventDefault()
+		edit(pasted)
 	}
 
 	function describe(id: string) {
@@ -626,59 +480,18 @@ export function IngredientListField({
 	}
 
 	const lines = rows.map(lineOf).filter(Boolean)
-	const request: RegroupRequest = { ingredients: lines, steps }
-	const requestKey = JSON.stringify(request)
-	const settled = useSettled(request, requestKey)
-
-	const regroup = useQuery({
-		queryKey: ['ingredient-regroup', settled],
-		queryFn: () => regroupIngredients({ data: settled }),
-		enabled:
-			!declined && settled.steps.length > 0 && settled.ingredients.length > 1,
-		staleTime: Number.POSITIVE_INFINITY,
-	})
-
 	// The grouping just taken, while the list is still as it left it.
 	const taken = applied?.after === rows ? applied : undefined
 
-	// Only an answer about the list as it stands now is offered.
-	const offer =
-		!declined &&
-		!taken &&
-		regroup.data?.groups.length &&
-		JSON.stringify(settled) === requestKey
-			? proposalFrom(rows, regroup.data.groups)
-			: undefined
-
-	// Likely amounts for lines written without one, rows faintly to take.
-	const bare = rows.flatMap((row) =>
-		!row.heading && wantsAmount(row.text) ? [row.text.trim()] : [],
-	)
-
-	const amountAsk = { title: title?.trim() ?? '', lines: bare }
-	const settledAmounts = useSettled(amountAsk, JSON.stringify(amountAsk))
-
-	const guessed = useQuery({
-		queryKey: ['ingredient-amounts', settledAmounts],
-		queryFn: () => suggestAmounts({ data: settledAmounts }),
-		enabled: settledAmounts.lines.length > 0,
-		staleTime: Number.POSITIVE_INFINITY,
-	})
-
-	const guesses = new Map(
-		settledAmounts.lines.flatMap((line, at) => {
-			const amount = guessed.data?.amounts[at]
-
-			return amount ? [[line, amount] as const] : []
-		}),
-	)
+	const offer = useRegroupOffer(rows, steps, !declined && !taken)
+	const guessOf = useAmountGuesses(rows, title)
 
 	// A guessed amount sits in the amount column, faint and dashed, and is
 	// the line's own amount once tapped.
 	const guessFor = (row: Row) => {
-		const amount = guesses.get(row.text.trim())
+		const amount = guessOf(row)
 
-		if (!amount || !wantsAmount(row.text)) return undefined
+		if (!amount) return undefined
 
 		return (
 			<button
@@ -709,14 +522,14 @@ export function IngredientListField({
 
 	// Taking the offer regroups the list at once; undo puts it back as it was,
 	// and the offer stands again, so the two can be compared.
-	function apply(proposal: Proposal) {
+	function apply(next: Row[]) {
 		glideNext(true)
 		setApplied({
 			before: rows,
-			after: proposal.rows,
-			groups: proposal.rows.filter(isHeading).length,
+			after: next,
+			groups: next.filter(isHeading).length,
 		})
-		change(() => proposal.rows)
+		change(() => next)
 	}
 
 	function undo() {
@@ -1052,7 +865,7 @@ export function IngredientListField({
 			{/* Folded on a phone, the list stays in the form, out of sight. */}
 			<div className={cn('contents', folded && 'max-md:hidden')}>
 				<RegroupOffer
-					offer={offer}
+					offered={!!offer}
 					taken={taken?.groups}
 					onTry={() => offer && apply(offer)}
 					onDecline={() => setDeclined(true)}
@@ -1391,7 +1204,9 @@ export function IngredientListField({
 					<IngredientSuggestions
 						title={title}
 						lines={lines}
-						onAdd={addSuggested}
+						onAdd={(added, heading) =>
+							change((current) => addLines(current, added, heading))
+						}
 					/>
 				)}
 			</div>
@@ -1447,38 +1262,14 @@ function PickBar({
 // the cook adds them all or waves them off. Nothing shows for a name the
 // assistant knows nothing about.
 function SectionLines({
-	title,
-	section,
-	asked,
-	lines,
 	onAdd,
-}: {
-	title: string
-	section: string
-	// Only a section the cook named here suggests anything.
-	asked: boolean
-	lines: string[]
+	...asking
+}: Parameters<typeof useSectionLines>[0] & {
 	onAdd: (lines: string[]) => void
 }) {
-	const request = {
-		title: title.trim(),
-		section: section.trim(),
-		ingredients: lines,
-	}
+	const { section, found, finish } = useSectionLines(asking)
 
-	const settled = useSettled(request, JSON.stringify(request))
-	const [done, setDone] = useState<string>()
-
-	const suggestions = useQuery({
-		queryKey: ['section-lines', settled],
-		queryFn: () => suggestSectionLines({ data: settled }),
-		enabled: asked && settled.section.length >= 3,
-		staleTime: Number.POSITIVE_INFINITY,
-	})
-
-	const found = suggestions.data?.lines ?? []
-
-	if (!asked || !found.length || done === settled.section) return null
+	if (!found.length) return null
 
 	// The foods alone, a few of them, so the offer stays one line.
 	const foods = found.map((line) => splitIngredientAmount(line).name)
@@ -1493,7 +1284,7 @@ function SectionLines({
 				className="text-kitchen-eggplant shrink-0"
 			/>
 			<span
-				aria-label={`suggested for ${settled.section}: ${found.join(', ')}`}
+				aria-label={`suggested for ${section}: ${found.join(', ')}`}
 				className="text-foreground/70 min-w-0 flex-1 truncate text-sm"
 			>
 				{foods.slice(0, 3).join(', ')}
@@ -1503,7 +1294,7 @@ function SectionLines({
 				type="button"
 				onClick={() => {
 					onAdd(found)
-					setDone(settled.section)
+					finish()
 				}}
 				className="text-kitchen-eggplant hover:bg-kitchen-eggplant/10 min-h-10 shrink-0 rounded-md px-3 text-sm font-bold transition-colors"
 			>
@@ -1511,8 +1302,8 @@ function SectionLines({
 			</button>
 			<button
 				type="button"
-				aria-label={`No thanks to suggestions for ${settled.section}`}
-				onClick={() => setDone(settled.section)}
+				aria-label={`No thanks to suggestions for ${section}`}
+				onClick={() => finish()}
 				className="text-muted-foreground hover:text-foreground grid size-10 shrink-0 place-items-center rounded-md"
 			>
 				<X size={14} weight="bold" aria-hidden />
@@ -1555,19 +1346,9 @@ function NameGuess({
 	lines: string[]
 	onUse: (name: string) => void
 }) {
-	const request = { title: title.trim(), lines }
-	const settled = useSettled(request, JSON.stringify(request))
+	const name = useSectionName(title, lines)
 
-	const guess = useQuery({
-		queryKey: ['section-name', settled],
-		queryFn: () => suggestSectionName({ data: settled }),
-		enabled: settled.lines.length > 1,
-		staleTime: Number.POSITIVE_INFINITY,
-	})
-
-	const name = guess.data?.name
-
-	if (!name || settled.lines.length < 2) return null
+	if (!name) return null
 
 	return (
 		<button
@@ -1614,13 +1395,13 @@ function RowFace({
 // The one offer of a better grouping, and the bar it turns into while the
 // grouping is rows in the list.
 function RegroupOffer({
-	offer,
+	offered,
 	taken,
 	onTry,
 	onDecline,
 	onUndo,
 }: {
-	offer: Proposal | undefined
+	offered: boolean
 	// How many sections the grouping just taken made.
 	taken: number | undefined
 	onTry: () => void
@@ -1650,7 +1431,7 @@ function RegroupOffer({
 			</div>
 		)
 
-	if (!offer) return null
+	if (!offered) return null
 
 	// One pill: the offer, and beside it inside the pill, the way to wave it off.
 	return (

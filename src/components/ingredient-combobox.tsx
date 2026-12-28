@@ -6,30 +6,10 @@ import { useId, useRef, useState } from 'react'
 
 import { PantrySprite } from '@/components/pantry-sprite'
 import { placeholderClassName } from '@/components/ui/input'
-import { pantrySprites, resolveSpriteLook } from '@/lib/pantry/sprites'
+import { resolveSpriteLook } from '@/lib/pantry/sprites'
+import { suggestFoods } from '@/lib/pantry/suggest'
+import type { LineCompletion } from '@/lib/recipes/line-completion'
 import { cn } from '@/lib/utils/ui'
-
-const ingredients = [
-	...new Set(pantrySprites.flatMap((entry) => entry.aliases)),
-]
-
-function suggest(query: string): string[] {
-	const normalized = query.trim().toLowerCase()
-
-	if (!normalized) return []
-
-	return ingredients
-		.filter((ingredient) => ingredient.startsWith(normalized))
-		.slice(0, 6)
-}
-
-// A whole ingredient line ("2 cloves garlic") is completed by its name alone.
-export type LineCompletion = {
-	// The part of the value suggestions match against.
-	query: (value: string) => string
-	// The value with that part swapped for the picked suggestion.
-	apply: (value: string, suggestion: string) => string
-}
 
 export function IngredientCombobox({
 	id,
@@ -76,7 +56,7 @@ export function IngredientCombobox({
 	const [open, setOpen] = useState(false)
 	const [activeIndex, setActiveIndex] = useState(-1)
 	const query = completion ? completion.query(value) : value
-	const suggestions = suggest(query)
+	const suggestions = suggestFoods(query)
 
 	// A lone suggestion the field already spells out has nothing left to offer.
 	const settled =

@@ -1,4 +1,4 @@
-import { createServerFn } from '@tanstack/react-start'
+import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { z } from 'zod'
 
 import { getAccountId, requireAccountId } from '@/lib/auth/session'
@@ -28,7 +28,7 @@ import {
 import { insertPantryItems } from './schema'
 
 // Each item with how it keeps: fresh, worth a check, or past its days.
-async function pantryWithShelf(userId: string) {
+export const pantryWithShelf = createServerOnlyFn(async (userId: string) => {
 	const now = new Date()
 
 	return (await listPantryForUser(userId)).map((item) => {
@@ -47,7 +47,7 @@ async function pantryWithShelf(userId: string) {
 			boughtDaysAgo,
 		}
 	})
-}
+})
 
 // What the pantry can vouch for: food bought for a meal is taken as eaten
 // once its few days are up, so recipes and the grocery list never count on

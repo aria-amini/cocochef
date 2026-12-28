@@ -53,6 +53,11 @@ import {
 	saveRecipe,
 } from '@/lib/recipes/server'
 import {
+	progressOf,
+	shelfSections,
+	type ShelfRecipe,
+} from '@/lib/recipes/shelf'
+import {
 	tileColorFor,
 	tileColors,
 	type TileColor,
@@ -71,7 +76,7 @@ export const Route = createFileRoute('/_app/recipes/')({
 
 const ease = [0.16, 1, 0.3, 1] as const
 
-type Recipe = Awaited<ReturnType<typeof listShelf>>['recipes'][number]
+type Recipe = ShelfRecipe
 
 // The recipe shelf's filters: everything, or one kind.
 // Four even columns from a tablet up, two on a phone.
@@ -189,43 +194,21 @@ function Shelf() {
 	const [addTile, tileInView] = useInView()
 	const selection = useSelection()
 
-	const mine = (recipe: Recipe) => !!me && recipe.userId === me
-
-	// Recipes still being written, kept apart so they are easy to come back to.
-	const drafts = shelfRecipes.filter(
-		(recipe) => mine(recipe) && !recipe.finalizedAt,
-	)
-
-	// What's being shopped for leads, newest first, and goes back to its own
-	// shelf once it's cooked or dropped.
-	const shopping = inProgress.flatMap((id) =>
-		shelfRecipes.filter(
-			(recipe) => recipe.id === id && (!mine(recipe) || recipe.finalizedAt),
-		),
-	)
-
-	const shelved = shelfRecipes.filter(
-		(recipe) => !inProgress.includes(recipe.id),
-	)
-
-	const ownRecipes = shelved.filter(
-		(recipe) => mine(recipe) && recipe.finalizedAt,
-	)
-
-	const savedRecipes = shelved.filter((recipe) => !mine(recipe))
+	const shelf = shelfSections(shelfRecipes, inProgress, me)
+	const { mine, drafts } = shelf
 
 	const sections = [
 		{
 			id: 'in-progress',
 			title: 'in progress',
 			icon: <CookingPotIcon size={20} weight="bold" aria-hidden />,
-			recipes: shopping,
+			recipes: shelf.inProgress,
 		},
 		{
 			id: 'your-recipes',
 			title: 'your recipes',
 			icon: <UserIcon size={20} weight="bold" aria-hidden />,
-			recipes: ownRecipes,
+			recipes: shelf.own,
 		},
 		{
 			id: 'saved-recipes',
@@ -238,7 +221,7 @@ function Shelf() {
 					className="text-kitchen-eggplant"
 				/>
 			),
-			recipes: savedRecipes,
+			recipes: shelf.saved,
 		},
 	]
 
@@ -699,19 +682,6 @@ function UnsaveChip({ recipe }: { recipe: Recipe }) {
 	}
 
 	return <SaveChip title={recipe.title} saved saving={false} toggle={unsave} />
-}
-
-// What a draft has so far, and what it is still missing.
-function progressOf(written: Recipe['written']) {
-	if (!written || (!written.ingredients && !written.steps))
-		return 'just a name so far'
-
-	return [
-		written.ingredients
-			? count(written.ingredients, 'ingredient', 'ingredients')
-			: 'no ingredients yet',
-		written.steps ? count(written.steps, 'step', 'steps') : 'no steps yet',
-	].join(' · ')
 }
 
 // Recipes still being written, set apart from the finished ones: dashed and

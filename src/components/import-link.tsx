@@ -6,24 +6,12 @@ import { toast } from 'sonner'
 
 import { AuthDialog } from '@/components/auth-dialog'
 import { FieldError, primaryActionClassName } from '@/components/recipe-form'
-import { asRecipeUrl, useRecipeImport } from '@/components/recipe-online'
 import { fieldClassName, placeholderClassName } from '@/components/ui/input'
 import { authClient } from '@/lib/auth/client'
+import { linkFrom } from '@/lib/import/link'
 import { importSiteLogo, importSites } from '@/lib/import/sites'
+import { useRecipeImport } from '@/lib/import/use-recipe-import'
 import { cn } from '@/lib/utils/ui'
-
-// A link as people copy it, with or without its https://.
-// A link as a cook types it, with or without its https://.
-export function linkFrom(value: string) {
-	const trimmed = value.trim()
-
-	return (
-		asRecipeUrl(trimmed) ??
-		(/^[\w-]+(\.[\w-]+)+\/\S*$/.test(trimmed)
-			? `https://${trimmed}`
-			: undefined)
-	)
-}
 
 // The sites the importer is checked against, and most others.
 function ImportSites() {

@@ -18,8 +18,6 @@ import {
 import { toast } from 'sonner'
 
 import { DeleteRecipeDialog } from '@/components/delete-recipe-dialog'
-import { groceryCountKey } from '@/components/grocery-badge'
-import { linkFrom } from '@/components/import-link'
 import { IngredientListField } from '@/components/ingredient-list-field'
 import { LeaveEditorDialog } from '@/components/leave-editor-dialog'
 import { PasteRecipeDialog } from '@/components/paste-recipe-dialog'
@@ -37,116 +35,56 @@ import {
 	RecipePhotoField,
 } from '@/components/recipe-photo-field'
 import { SourceLinkField } from '@/components/source-link-field'
-import { FindRecipe, type StartingPoint } from '@/components/start-from'
+import { FindRecipe } from '@/components/start-from'
 import { StepsField, stepsFrom } from '@/components/steps-field'
 import { buttonVariants } from '@/components/ui/button'
 import { fieldClassName, placeholderClassName } from '@/components/ui/input'
 import { authClient } from '@/lib/auth/client'
+import { groceryCountKey } from '@/lib/groceries/added'
+import { linkFrom } from '@/lib/import/link'
 import { sizedPhoto } from '@/lib/photos/sized'
 import {
-	recipeContentInput,
-	recipeNotesMax,
-	type IngredientCategories,
-	recipeTitleMax,
-} from '@/lib/recipes/model'
+	blankDraft,
+	changedParts,
+	contentOf,
+	copyNotice,
+	type Draft,
+	type EditableRecipe,
+	type EditedPart,
+	notesTooLong,
+	saveEdited,
+	sortedLabel,
+	type StartingPoint,
+	worthKeeping,
+} from '@/lib/recipes/editing'
+import { pickedCategories } from '@/lib/recipes/ingredient-rows'
+import { type IngredientCategories, recipeTitleMax } from '@/lib/recipes/model'
 import { isPastedRecipe, parsePastedRecipe } from '@/lib/recipes/paste'
-import { createRecipe, deleteRecipe, updateRecipe } from '@/lib/recipes/server'
+import { deleteRecipe } from '@/lib/recipes/server'
 import { parseSourceInput } from '@/lib/recipes/source'
 import { formField } from '@/lib/utils/form'
 import { cn } from '@/lib/utils/ui'
 
-// What the editor needs from a saved recipe; a new recipe passes none.
-export type EditableRecipe = {
-	id: string
-	title: string
-	imageUrl: string | null
-	// The page or video it came from, if any.
-	sourceUrl: string | null
-	// More pages or videos for it.
-	links?: string[] | undefined
-	notes: string | null
-	ingredients: string[]
-	ingredientCategories?: IngredientCategories | undefined
-	steps: string[]
-	finalizedAt: Date | null
-	// Shared recipes are never changed: the first edit makes the user a copy.
-	owned: boolean
-	saved: boolean
-}
-
-// Each ingredient row submits its line and its picked category (empty when the
-// category is left to the guess) side by side.
-function categoriesFrom(data: FormData) {
+// The recipe as the form holds it. Each ingredient row submits its line and its
+// picked category (empty when the category is left to the guess) side by side.
+function draftFrom(form: HTMLFormElement): Draft {
+	const data = new FormData(form)
 	const picked = data.getAll('ingredient-category').map(String)
-
-	return Object.fromEntries(
-		data
-			.getAll('ingredient')
-			.map(String)
-			.flatMap((line, index) => {
-				const text = line.trim()
-
-				return text && picked[index] ? [[text, picked[index]] as const] : []
-			}),
-	)
-}
-
-// What the form would save right now, or nothing while the name is empty.
-function contentFrom(form: HTMLFormElement) {
-	const data = new FormData(form)
-
-	const parsed = recipeContentInput.safeParse({
-		title: formField(data, 'title'),
-		// Absent when the photo is untouched; empty when it was removed.
-		imageUrl: data.has('imageUrl')
-			? formField(data, 'imageUrl') || null
-			: undefined,
-		notes: formField(data, 'notes'),
-		// Empty removes the link; text that is not an address yet leaves it alone.
-		sourceUrl: parseSourceInput(formField(data, 'sourceUrl')),
-		links: data
-			.getAll('link')
-			.map(String)
-			.flatMap((link) => parseSourceInput(link) ?? []),
-		ingredients: data.getAll('ingredient').map(String),
-		ingredientCategories: categoriesFrom(data),
-		steps: stepsFrom(data),
-	})
-
-	return parsed.success ? parsed.data : undefined
-}
-
-// Compare the fields as they are written, even while a required value is invalid.
-function changeSnapshot(form: HTMLFormElement, hadPhoto: boolean) {
-	const data = new FormData(form)
+	const ingredients = data.getAll('ingredient').map(String)
 
 	return {
-		name: formField(data, 'title').trim(),
-		link: [formField(data, 'sourceUrl'), ...data.getAll('link').map(String)]
-			.flatMap((link) => link.trim() || [])
-			.join('\n'),
-		photo: data.has('imageUrl')
-			? formField(data, 'imageUrl') || (hadPhoto ? '' : undefined)
-			: undefined,
-		ingredients: JSON.stringify([
-			data
-				.getAll('ingredient')
-				.map(String)
-				.filter((value) => value.trim()),
-			categoriesFrom(data),
-		]),
-		steps: JSON.stringify(stepsFrom(data)),
-		notes: formField(data, 'notes').trim(),
+		title: formField(data, 'title'),
+		// Absent when the photo is untouched; empty when it was removed.
+		imageUrl: data.has('imageUrl') ? formField(data, 'imageUrl') : undefined,
+		notes: formField(data, 'notes'),
+		sourceUrl: formField(data, 'sourceUrl'),
+		links: data.getAll('link').map(String),
+		ingredients,
+		ingredientCategories: pickedCategories(
+			ingredients.map((text, index) => ({ text, category: picked[index] })),
+		),
+		steps: stepsFrom(data),
 	}
-}
-
-type ChangeSnapshot = ReturnType<typeof changeSnapshot>
-
-function sortedLabel(ingredients: number, steps: number) {
-	const count = (n: number, one: string, many: string) =>
-		`${n} ${n === 1 ? one : many}`
-
-	return `sorted into ${count(ingredients, 'ingredient', 'ingredients')} and ${count(steps, 'step', 'steps')}`
 }
 
 // The recipe written where it will be read: the name as its heading, then
@@ -172,8 +110,6 @@ export function RecipeEditor({
 	const navigate = useNavigate()
 	const client = useQueryClient()
 	const form = useRef<HTMLFormElement>(null)
-	const recipeId = useRef(recipe?.id)
-	const savedId = recipe?.id
 	const [pending, setPending] = useState(false)
 	const [error, setError] = useState<string>()
 	const [unnamed, setUnnamed] = useState(false)
@@ -182,8 +118,8 @@ export function RecipeEditor({
 	const [flagSections, setFlagSections] = useState(false)
 	const [confirmingDelete, setConfirmingDelete] = useState(false)
 	const [photoBusy, setPhotoBusy] = useState(false)
-	const [changes, setChanges] = useState<string[]>([])
-	const baseline = useRef<ChangeSnapshot | undefined>(undefined)
+	const [changes, setChanges] = useState<EditedPart[]>([])
+	const baseline = useRef<Draft | undefined>(undefined)
 	// The recipe the baseline was taken from, by content: the route can load
 	// the same recipe again (going back and staying, say), and that must not
 	// make edits already typed look like where the recipe started.
@@ -191,19 +127,13 @@ export function RecipeEditor({
 
 	const updateChanges = useCallback(() => {
 		if (!form.current || !baseline.current) return
-		const current = changeSnapshot(form.current, !!recipe?.imageUrl)
-		const initial = baseline.current
 
-		const keys: Array<keyof ChangeSnapshot> = [
-			'name',
-			'link',
-			'photo',
-			'ingredients',
-			'steps',
-			'notes',
-		]
+		const changed = changedParts(
+			draftFrom(form.current),
+			baseline.current,
+			!!recipe?.imageUrl,
+		)
 
-		const changed = keys.filter((key) => current[key] !== initial[key])
 		setChanges((previous) =>
 			previous.join('|') === changed.join('|') ? previous : changed,
 		)
@@ -216,20 +146,10 @@ export function RecipeEditor({
 	useLayoutEffect(() => {
 		if (!form.current) return
 		const source = JSON.stringify(recipe ?? null)
-		const initial = changeSnapshot(form.current, !!recipe?.imageUrl)
 
 		if (source !== baselineOf.current || !baseline.current) {
 			baselineOf.current = source
-			baseline.current = recipe
-				? initial
-				: {
-						name: '',
-						link: '',
-						photo: undefined,
-						ingredients: JSON.stringify([[], {}]),
-						steps: JSON.stringify([]),
-						notes: '',
-					}
+			baseline.current = recipe ? draftFrom(form.current) : blankDraft
 		}
 
 		updateChanges()
@@ -305,10 +225,8 @@ export function RecipeEditor({
 		[],
 	)
 
-	const [notesTooLong, setNotesTooLong] = useState(
-		() =>
-			Array.from((recipe?.notes ?? arrived?.notes ?? '').trim()).length >
-			recipeNotesMax,
+	const [longNotes, setLongNotes] = useState(() =>
+		notesTooLong(recipe?.notes ?? arrived?.notes ?? ''),
 	)
 
 	// Read from the fields, not from `contentFrom`, which gives up without a name
@@ -339,31 +257,26 @@ export function RecipeEditor({
 	const announceSorted = useCallback(
 		(
 			sorted: ReturnType<typeof parsePastedRecipe>,
-			before: { name: string; draft: string | undefined; notes: string },
+			before: { name: string; notes: string },
 		) => {
-			sortedToast.current = toast(
-				sortedLabel(sorted.ingredients.length, sorted.steps.length),
-				{
-					action: {
-						label: 'undo',
-						onClick: () => {
-							if (finishing.current) return
+			sortedToast.current = toast(sortedLabel(sorted), {
+				action: {
+					label: 'undo',
+					onClick: () => {
+						if (finishing.current) return
 
-							setName(before.name)
-							setNotesTooLong(
-								Array.from(before.notes.trim()).length > recipeNotesMax,
-							)
-							setSeed((current) => ({
-								version: current.version + 1,
-								title: before.name,
-								ingredients: [],
-								steps: [],
-								notes: before.notes,
-							}))
-						},
+						setName(before.name)
+						setLongNotes(notesTooLong(before.notes))
+						setSeed((current) => ({
+							version: current.version + 1,
+							title: before.name,
+							ingredients: [],
+							steps: [],
+							notes: before.notes,
+						}))
 					},
 				},
-			)
+			})
 		},
 		[],
 	)
@@ -372,7 +285,7 @@ export function RecipeEditor({
 	useEffect(() => {
 		if (!arrived || announcedArrival.current) return
 		announcedArrival.current = true
-		announceSorted(arrived, { name: defaultTitle, draft: undefined, notes: '' })
+		announceSorted(arrived, { name: defaultTitle, notes: '' })
 	}, [arrived, defaultTitle, announceSorted])
 
 	// A recipe found online fills the empty one being written, keeping its name
@@ -418,7 +331,6 @@ export function RecipeEditor({
 
 			const before = {
 				name,
-				draft: recipeId.current,
 				notes: form.current
 					? formField(new FormData(form.current), 'notes')
 					: '',
@@ -430,7 +342,7 @@ export function RecipeEditor({
 
 			setName(sorted.title)
 			setUnnamed(false)
-			setNotesTooLong(Array.from(mergedNotes.trim()).length > recipeNotesMax)
+			setLongNotes(notesTooLong(mergedNotes))
 			setSeed((current) => ({
 				version: current.version + 1,
 				...sorted,
@@ -480,7 +392,7 @@ export function RecipeEditor({
 			return
 		}
 
-		if (notesTooLong) {
+		if (longNotes) {
 			form.current?.querySelector<HTMLElement>('#edit-notes')?.focus()
 
 			return
@@ -497,7 +409,9 @@ export function RecipeEditor({
 			return
 		}
 
-		const content = form.current ? contentFrom(form.current) : undefined
+		const content = form.current
+			? contentOf(draftFrom(form.current))
+			: undefined
 
 		if (!content) {
 			setUnnamed(true)
@@ -513,38 +427,14 @@ export function RecipeEditor({
 		if (sortedToast.current !== undefined) toast.dismiss(sortedToast.current)
 
 		try {
-			const saved = recipeId.current
-				? await updateRecipe({
-						data: { id: recipeId.current, ...content, finalize: isDraft },
-					})
-				: await createRecipe({
-						data: {
-							...content,
-							imageUrl: content.imageUrl ?? undefined,
-							sourceUrl: content.sourceUrl ?? undefined,
-							notes: content.notes ?? undefined,
-							finalized: true,
-						},
-					})
-
-			if (!saved) throw new Error('not saved')
-			const id = saved.id
-			const latest = content
+			const saved = await saveEdited(recipe, content)
 
 			await router.invalidate()
 
-			// Finishing a recipe puts it on the shelf for real; that is worth saying.
-			if (isDraft) toast.success(`${latest.title} is on your shelf`)
-			// A changed shared recipe became the cook's own, in its place.
-			else if (shared && id !== recipe?.id)
-				toast.success(
-					recipe?.saved
-						? `your own ${latest.title} replaces the saved one`
-						: `your own ${latest.title} is on your shelf`,
-				)
+			if (saved.says) toast.success(saved.says)
 			// Saved, so leaving loses nothing.
 			leaving.current = true
-			onDone(id)
+			onDone(saved.id)
 		} catch {
 			finishing.current = false
 			setError("couldn't save that — try again")
@@ -557,8 +447,8 @@ export function RecipeEditor({
 		setPending(true)
 
 		try {
-			if (recipeId.current) {
-				await deleteRecipe({ data: { id: recipeId.current, groceries } })
+			if (recipe) {
+				await deleteRecipe({ data: { id: recipe.id, groceries } })
 				// The list and what's in progress may have changed with it.
 				void Promise.all([
 					client.invalidateQueries({ queryKey: ['groceries'] }),
@@ -579,21 +469,16 @@ export function RecipeEditor({
 		}
 	}
 
-	// Once an edit to a shared recipe saves, the user is editing their own copy.
-	const onShared = shared && savedId === recipe?.id
-
 	// Changes only save with save, so leaving any other way asks first: back,
 	// a tab, a link, and (with the browser's own prompt) a reload or a closed
 	// tab. Saving and deleting leave on purpose, and a move within this page,
 	// like a paste settling into its address, is not leaving.
 	// A new recipe with only a name has nothing worth asking about, so bringing
 	// one in from a link instead just goes.
-	const worthKeeping = recipe
-		? changes.length > 0
-		: changes.some((change) => change !== 'name')
+	const keep = worthKeeping(changes, !!recipe)
 
 	// A save still in flight is not saved yet: only a finished one lets go.
-	const unsaved = () => worthKeeping && !leaving.current
+	const unsaved = () => keep && !leaving.current
 
 	const blocker = useBlocker({
 		shouldBlockFn: ({ current, next }) =>
@@ -625,11 +510,7 @@ export function RecipeEditor({
 		>
 			{shared ? (
 				<p className="bg-kitchen-eggplant/10 border-border rounded-xl border px-4 py-3 text-sm font-semibold">
-					{onShared
-						? recipe?.saved
-							? 'saving a change makes this your own copy, in place of the saved one. the original stays as it is.'
-							: 'saving a change makes this your own copy, on your shelf. the original stays as it is.'
-						: 'editing your own copy now. the shared one stays as it was.'}
+					{copyNotice(!!recipe?.saved)}
 				</p>
 			) : null}
 			<div className="flex flex-col gap-3">
@@ -773,18 +654,14 @@ export function RecipeEditor({
 					id="edit-notes"
 					name="notes"
 					defaultValue={seed.notes ?? ''}
-					onChange={(event) =>
-						setNotesTooLong(
-							Array.from(event.target.value.trim()).length > recipeNotesMax,
-						)
-					}
-					aria-invalid={notesTooLong || undefined}
-					aria-describedby={notesTooLong ? 'notes-too-long' : undefined}
+					onChange={(event) => setLongNotes(notesTooLong(event.target.value))}
+					aria-invalid={longNotes || undefined}
+					aria-describedby={longNotes ? 'notes-too-long' : undefined}
 					rows={3}
 					placeholder="less salt next time"
 					className={cn(fieldClassName, 'resize-y', placeholderClassName)}
 				/>
-				{notesTooLong ? (
+				{longNotes ? (
 					<FieldError id="notes-too-long">
 						notes are too long to save — shorten them to 2,000 characters
 					</FieldError>
@@ -819,7 +696,7 @@ export function RecipeEditor({
 				}
 			>
 				{/* Deleting is rare and final, so it waits behind "more". */}
-				{onShared && !recipe?.saved ? null : (
+				{shared && !recipe?.saved ? null : (
 					<Menu.Root>
 						<Menu.Trigger
 							aria-label="more"
@@ -842,7 +719,7 @@ export function RecipeEditor({
 								<Menu.Popup className="floating bg-background overflow-hidden py-1 outline-none">
 									<Menu.Item
 										onClick={() =>
-											savedId ? setConfirmingDelete(true) : void remove(false)
+											recipe ? setConfirmingDelete(true) : void remove(false)
 										}
 										className="data-highlighted:bg-destructive/10 flex cursor-default items-center gap-2.5 px-3 py-2.5 text-sm font-semibold outline-none select-none"
 									>
@@ -851,7 +728,7 @@ export function RecipeEditor({
 											className="text-destructive"
 											aria-hidden
 										/>
-										{onShared || savedId ? 'delete recipe' : 'discard recipe'}
+										{recipe ? 'delete recipe' : 'discard recipe'}
 									</Menu.Item>
 								</Menu.Popup>
 							</Menu.Positioner>
@@ -863,7 +740,7 @@ export function RecipeEditor({
 					className={dockActionClassName}
 					onClick={() => {
 						// Leaving throws the changes away, so it asks first.
-						if (worthKeeping) setConfirmingCancel(true)
+						if (keep) setConfirmingCancel(true)
 						else cancel()
 					}}
 				>
@@ -896,9 +773,9 @@ export function RecipeEditor({
 			<DeleteRecipeDialog
 				open={confirmingDelete}
 				onOpenChange={setConfirmingDelete}
-				recipeId={savedId}
+				recipeId={recipe?.id}
 				title={name}
-				shared={onShared}
+				shared={shared}
 				pending={pending}
 				onConfirm={(groceries) => void remove(groceries)}
 			/>

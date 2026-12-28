@@ -9,7 +9,7 @@ import {
 } from 'react'
 
 import { ImportDialog } from '@/components/import-link'
-import type { StartingPoint } from '@/components/start-from'
+import type { StartingPoint } from '@/lib/recipes/editing'
 
 type RecipeActions = {
 	// Opens the one box, optionally already holding a query. Given `onUse`, it

@@ -382,9 +382,11 @@ describe('the search on home', () => {
 		await expect.poll(shown).toBe(0)
 		router.history.back()
 		await expect.poll(() => router.state.location.pathname).toBe('/')
-		// Its first drawing, not one grown again as it scrolls.
-		await expect.poll(shown).toBeGreaterThan(0)
-		expect(shown()).toBe(grown)
+		// As first seen: it can grow further at once, near its end.
+		let first = 0
+
+		await expect.poll(() => (first ||= shown())).toBeGreaterThan(0)
+		expect(first).toBeGreaterThanOrEqual(grown)
 	})
 
 	test("names a shelf recipe's site only while its source link is set", async () => {
