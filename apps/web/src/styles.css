@@ -1,0 +1,220 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+@import '@fontsource-variable/open-sans';
+@import '@fontsource-variable/jetbrains-mono';
+
+@source '../../../packages/shared/src';
+
+/* How much of the screen an on-screen keyboard covers (see useKeyboardInset). */
+:root {
+	--keyboard-inset: 0px;
+}
+
+:root {
+	--radius: 0.5rem;
+
+	--background: #fdf6ec;
+	--foreground: #16130e;
+	--card: #fffdf8;
+	--card-foreground: #16130e;
+	--popover: #fffdf8;
+	--popover-foreground: #16130e;
+	--primary: #16130e;
+	--primary-foreground: #fdf6ec;
+	--secondary: #f3e7d0;
+	--secondary-foreground: #16130e;
+	--muted: #f3e7d0;
+	--muted-foreground: #5c5546;
+	--accent: #5b3df5;
+	--accent-foreground: #ffffff;
+	--destructive: #ff4b26;
+	--destructive-foreground: #16130e;
+	/* Dashed where something isn't real yet: to add, to buy, or still empty. */
+	--border: rgb(22 19 14 / 0.18);
+	--input: rgb(22 19 14 / 0.46);
+	--ring: #5b3df5;
+
+	/* Each means one thing: tomato a warning, yolk active, basil done or enough,
+	   eggplant focus, links and suggestions. */
+	--kitchen-tomato: #ff4b26;
+	--kitchen-yolk: #ffc21c;
+	--kitchen-basil: #2fa84f;
+	--kitchen-eggplant: #5b3df5;
+
+	--shadow-md:
+		0 6px 20px -4px rgb(22 19 14 / 0.14), 0 1px 3px rgb(22 19 14 / 0.06);
+}
+
+@theme inline {
+	--animate-progress: progress-slide 1.2s ease-in-out infinite;
+	--leading-display: 1.05;
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--color-card: var(--card);
+	--color-card-foreground: var(--card-foreground);
+	--color-popover: var(--popover);
+	--color-popover-foreground: var(--popover-foreground);
+	--color-primary: var(--primary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-secondary: var(--secondary);
+	--color-secondary-foreground: var(--secondary-foreground);
+	--color-muted: var(--muted);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-accent: var(--accent);
+	--color-accent-foreground: var(--accent-foreground);
+	--color-destructive: var(--destructive);
+	--color-destructive-foreground: var(--destructive-foreground);
+	--color-border: var(--border);
+	--color-input: var(--input);
+	--color-ring: var(--ring);
+	--color-kitchen-tomato: var(--kitchen-tomato);
+	--color-kitchen-yolk: var(--kitchen-yolk);
+	--color-kitchen-basil: var(--kitchen-basil);
+	--color-kitchen-eggplant: var(--kitchen-eggplant);
+
+	--spacing-tile: clamp(8.5rem, 16vh, 10.5rem);
+
+	/* Readability floor: smallest text in the app is 13px */
+	--text-xs: 0.8125rem;
+	--text-xs--line-height: 1.4;
+	--leading-poster: 0.95;
+
+	--font-sans: 'Open Sans Variable', ui-sans-serif, system-ui, sans-serif;
+	--font-heading: var(--font-sans);
+	--font-mono:
+		'JetBrains Mono Variable', ui-monospace, sfmono-regular, menlo, monaco,
+		consolas, monospace;
+
+	/* Two corners: md for controls, chips and rows; xl for cards, tiles, lists,
+	   photos and popups. rounded-full and rounded-none need no token. */
+	--radius-*: initial;
+	--radius-md: var(--radius);
+	--radius-xl: calc(var(--radius) + 6px);
+
+	/* The weight ladder: hierarchy comes from these and size, never case. */
+	--font-weight-*: initial;
+	--font-weight-normal: 400;
+	--font-weight-semibold: 600;
+	--font-weight-bold: 700;
+
+	/* One shadow and one tracking. Like radius and weight above, Tailwind only
+	   generates what is declared, and shadcn/no-unknown-classes rejects the rest. */
+	--shadow-*: initial;
+	--shadow-md: var(--shadow-md);
+
+	--tracking-*: initial;
+	--tracking-tight: -0.025em;
+}
+
+/* Bottom bars clear the iOS home indicator (needs viewport-fit=cover). */
+@utility pb-safe {
+	padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Same, for bars that already pad their content by 0.75rem. */
+@utility pb-bar {
+	padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+}
+
+/* A round floating action sits one gap above the tab bar. */
+@utility bottom-fab {
+	bottom: calc(4.5rem + env(safe-area-inset-bottom));
+}
+
+/* Room under page content for the tab bar, plus the round action's height. */
+@utility pb-tabbar-fab {
+	padding-bottom: calc(9rem + env(safe-area-inset-bottom));
+}
+
+/* Room under page content for the mobile tab bar. */
+@utility pb-tabbar {
+	padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+}
+
+/* Floating panels (menus, listboxes, dialogs, toasts, a dragged row) are the
+   only surfaces that carry both a border and a shadow, so they hold their edge
+   on the cream ground. Add the background at the call site. */
+@utility floating {
+	@apply border-foreground/30 rounded-xl border shadow-md;
+}
+
+/* A scrolling list whose bar stays on screen, so it reads as scrollable before
+   it is touched: macOS otherwise hides the bar until a scroll. Only the bar
+   is drawn here; pair it with overflow-y-auto. Chrome and Safari draw this
+   bar; Firefox a thin one in the same ink. */
+@utility scrollbar-visible {
+	scrollbar-gutter: stable;
+
+	&::-webkit-scrollbar {
+		width: 10px;
+	}
+
+	&::-webkit-scrollbar-thumb {
+		border: 3px solid transparent;
+		border-radius: 9999px;
+		background-clip: padding-box;
+		background-color: color-mix(in oklab, var(--foreground) 30%, transparent);
+	}
+
+	@supports not selector(::-webkit-scrollbar) {
+		scrollbar-color: color-mix(in oklab, var(--foreground) 30%, transparent)
+			transparent;
+		scrollbar-width: thin;
+	}
+}
+
+@keyframes progress-slide {
+	from {
+		transform: translateX(-100%);
+	}
+
+	to {
+		transform: translateX(300%);
+	}
+}
+
+@layer base {
+	* {
+		@apply border-border outline-ring/50;
+	}
+
+	/* One focus ring for every control: eggplant, 2px, offset. A component that
+	   needs a different offset sets its own (utilities outrank this layer). */
+	:focus-visible {
+		outline: 2px solid var(--kitchen-eggplant);
+		outline-offset: 2px;
+	}
+
+	body {
+		@apply bg-background text-foreground;
+		/* viewport-fit=cover runs the page under the notch. */
+		padding-top: env(safe-area-inset-top);
+	}
+
+	html {
+		scroll-behavior: smooth;
+		-webkit-font-smoothing: antialiased;
+		-moz-osx-font-smoothing: grayscale;
+		@apply font-sans;
+	}
+
+	h1,
+	h2,
+	h3,
+	h4,
+	h5,
+	h6 {
+		font-family: var(--font-heading);
+		font-weight: 600;
+		letter-spacing: -0.025em;
+		line-height: 1.15;
+	}
+}
+
+/* Toasts clear the tab bar below md; with no tab bar they sit at the corner. */
+@media (min-width: 768px) {
+	[data-sonner-toaster] {
+		--offset-bottom: 24px !important;
+	}
+}

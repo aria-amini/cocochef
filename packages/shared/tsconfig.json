@@ -1,0 +1,7 @@
+{
+	"extends": "@aamini/config/tsconfig/react.json",
+	"include": ["src", "../../apps/web/env.d.ts"],
+	"compilerOptions": {
+		"paths": { "@/*": ["../../apps/web/src/*"] }
+	}
+}

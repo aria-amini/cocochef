@@ -1,3 +1,6 @@
+packages:
+  - apps/web
+  - packages/*
 allowBuilds:
   # Its postinstall only checks types (and ignores failure).
   '@openrouter/sdk': false

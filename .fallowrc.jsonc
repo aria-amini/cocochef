@@ -2,9 +2,10 @@
 	"entry": [
 		// Run by mise and Vitest config, not imported from app code.
 		"mise-tasks/*.ts",
-		"tests/support/db.global-setup.ts",
+		"apps/web/mise-tasks/*.ts",
+		"apps/web/tests/support/db.global-setup.ts",
 		// shadcn component library: reachable only from each other until an app route imports them
-		"src/components/ui/**",
+		"apps/web/src/components/ui/**",
 	],
 	"ignoreDependencies": [
 		// Build tooling: mise-tasks/ imports execa, styles.css imports shadcn CSS
