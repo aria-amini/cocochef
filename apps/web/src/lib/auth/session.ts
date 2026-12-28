@@ -37,25 +37,35 @@ export const readTokenSession = createServerOnlyFn(() => {
 	return session
 })
 
+// The cook an agent's request is for (src/lib/mcp). It has no session: only
+// the tools it is given run, and each asks who the cook is below.
+const agentsCooks = new WeakMap<Request, string>()
+
+export const actFor = createServerOnlyFn((userId: string) => {
+	agentsCooks.set(getRequest(), userId)
+})
+
 // For the browser and route loaders, which reach the session over the network.
 export const getCurrentSession = createServerFn({ method: 'GET' }).handler(() =>
 	readSession(),
 )
 
-// Who is looking: the account's id, or a stable stand-in for a visitor with
-// no session, so public recipes can be read without creating an account.
-export const getViewerId = createServerOnlyFn(async () => {
-	const session = await readSession()
-
-	return session ? session.user.id : 'visitor'
-})
-
 // The signed-in account, if any.
-export async function getAccountId() {
+export const getAccountId = createServerOnlyFn(async () => {
+	const agentsCook = agentsCooks.get(getRequest())
+
+	if (agentsCook) return agentsCook
+
 	const session = await readSession()
 
 	return session ? session.user.id : null
-}
+})
+
+// Who is looking: the account's id, or a stable stand-in for a visitor with
+// no session, so public recipes can be read without creating an account.
+export const getViewerId = createServerOnlyFn(async () => {
+	return (await getAccountId()) ?? 'visitor'
+})
 
 // For anything that saves: recipes, the pantry, the grocery list, cooking.
 export async function requireAccountId(action: string) {

@@ -14,6 +14,11 @@ vi.mock('@/lib/recipes/server', async (importOriginal) => ({
 	importRecipes: transfer.imported,
 }))
 
+vi.mock('@/lib/mcp/server', async (importOriginal) => ({
+	...(await importOriginal<typeof import('@/lib/mcp/server')>()),
+	listAgents: async () => [],
+}))
+
 vi.mock('@/lib/s3', () => ({
 	getAvatarUrl: async ({ data }: { data: { image?: string | null } }) =>
 		data.image || undefined,

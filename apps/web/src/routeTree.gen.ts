@@ -10,6 +10,8 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
+import { Route as McpRouteImport } from './routes/mcp'
+import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known.$'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppGroceriesRouteImport } from './routes/_app/groceries'
 import { Route as AppHomeRouteImport } from './routes/_app/home'
@@ -37,7 +39,9 @@ import { Route as AppRecipesIndexRouteImport } from './routes/_app/recipes.index
 import { Route as AppRecipesRecipeIdRouteImport } from './routes/_app/recipes.$recipeId'
 import { Route as AppRecipesNewRouteImport } from './routes/_app/recipes.new'
 import { Route as AppSTokenRouteImport } from './routes/_app/s.$token'
+import { Route as AppSettingsAgentRouteImport } from './routes/_app/settings_.agent'
 import { Route as AppSettingsPhoneRouteImport } from './routes/_app/settings_.phone'
+import { Route as ApiAgentStepRouteImport } from './routes/api/agent.$step'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth.$'
 import { Route as ApiPhotosSplatRouteImport } from './routes/api/photos.$'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1.$'
@@ -46,6 +50,16 @@ import { Route as AppSitesSiteSlugRouteImport } from './routes/_app/sites.$site.
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const McpRoute = McpRouteImport.update({
+  id: '/mcp',
+  path: '/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DotwellKnownSplatRoute = DotwellKnownSplatRouteImport.update({
+  id: '/.well-known/$',
+  path: '/.well-known/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
@@ -183,10 +197,20 @@ const AppSTokenRoute = AppSTokenRouteImport.update({
   path: '/s/$token',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSettingsAgentRoute = AppSettingsAgentRouteImport.update({
+  id: '/settings_/agent',
+  path: '/settings/agent',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSettingsPhoneRoute = AppSettingsPhoneRouteImport.update({
   id: '/settings_/phone',
   path: '/settings/phone',
   getParentRoute: () => AppRoute,
+} as any)
+const ApiAgentStepRoute = ApiAgentStepRouteImport.update({
+  id: '/api/agent/$step',
+  path: '/api/agent/$step',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
@@ -216,6 +240,8 @@ const AppSitesSiteSlugRoute = AppSitesSiteSlugRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
+  '/mcp': typeof McpRoute
+  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/groceries': typeof AppGroceriesRoute
   '/home': typeof AppHomeRoute
   '/privacy': typeof AppPrivacyRoute
@@ -237,7 +263,9 @@ export interface FileRoutesByFullPath {
   '/recipes/$recipeId': typeof AppRecipesRecipeIdRoute
   '/recipes/new': typeof AppRecipesNewRoute
   '/s/$token': typeof AppSTokenRoute
+  '/settings/agent': typeof AppSettingsAgentRoute
   '/settings/phone': typeof AppSettingsPhoneRoute
+  '/api/agent/$step': typeof ApiAgentStepRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/photos/$': typeof ApiPhotosSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
@@ -250,6 +278,8 @@ export interface FileRoutesByFullPath {
   '/sites/$site/$slug': typeof AppSitesSiteSlugRoute
 }
 export interface FileRoutesByTo {
+  '/mcp': typeof McpRoute
+  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/groceries': typeof AppGroceriesRoute
   '/home': typeof AppHomeRoute
   '/privacy': typeof AppPrivacyRoute
@@ -272,7 +302,9 @@ export interface FileRoutesByTo {
   '/recipes/$recipeId': typeof AppRecipesRecipeIdRoute
   '/recipes/new': typeof AppRecipesNewRoute
   '/s/$token': typeof AppSTokenRoute
+  '/settings/agent': typeof AppSettingsAgentRoute
   '/settings/phone': typeof AppSettingsPhoneRoute
+  '/api/agent/$step': typeof ApiAgentStepRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/photos/$': typeof ApiPhotosSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
@@ -287,6 +319,8 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
+  '/mcp': typeof McpRoute
+  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/_app/groceries': typeof AppGroceriesRoute
   '/_app/home': typeof AppHomeRoute
   '/_app/privacy': typeof AppPrivacyRoute
@@ -309,7 +343,9 @@ export interface FileRoutesById {
   '/_app/recipes/$recipeId': typeof AppRecipesRecipeIdRoute
   '/_app/recipes/new': typeof AppRecipesNewRoute
   '/_app/s/$token': typeof AppSTokenRoute
+  '/_app/settings_/agent': typeof AppSettingsAgentRoute
   '/_app/settings_/phone': typeof AppSettingsPhoneRoute
+  '/api/agent/$step': typeof ApiAgentStepRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/photos/$': typeof ApiPhotosSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
@@ -325,6 +361,8 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/mcp'
+    | '/.well-known/$'
     | '/groceries'
     | '/home'
     | '/privacy'
@@ -346,7 +384,9 @@ export interface FileRouteTypes {
     | '/recipes/$recipeId'
     | '/recipes/new'
     | '/s/$token'
+    | '/settings/agent'
     | '/settings/phone'
+    | '/api/agent/$step'
     | '/api/auth/$'
     | '/api/photos/$'
     | '/api/v1/$'
@@ -359,6 +399,8 @@ export interface FileRouteTypes {
     | '/sites/$site/$slug'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/mcp'
+    | '/.well-known/$'
     | '/groceries'
     | '/home'
     | '/privacy'
@@ -381,7 +423,9 @@ export interface FileRouteTypes {
     | '/recipes/$recipeId'
     | '/recipes/new'
     | '/s/$token'
+    | '/settings/agent'
     | '/settings/phone'
+    | '/api/agent/$step'
     | '/api/auth/$'
     | '/api/photos/$'
     | '/api/v1/$'
@@ -395,6 +439,8 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_app'
+    | '/mcp'
+    | '/.well-known/$'
     | '/_app/groceries'
     | '/_app/home'
     | '/_app/privacy'
@@ -417,7 +463,9 @@ export interface FileRouteTypes {
     | '/_app/recipes/$recipeId'
     | '/_app/recipes/new'
     | '/_app/s/$token'
+    | '/_app/settings_/agent'
     | '/_app/settings_/phone'
+    | '/api/agent/$step'
     | '/api/auth/$'
     | '/api/photos/$'
     | '/api/v1/$'
@@ -432,11 +480,14 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
+  McpRoute: typeof McpRoute
+  DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiImgRoute: typeof ApiImgRoute
   ApiOvenRoute: typeof ApiOvenRoute
   AuthLoginRoute: typeof AuthLoginRoute
   AuthSignupRoute: typeof AuthSignupRoute
+  ApiAgentStepRoute: typeof ApiAgentStepRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiPhotosSplatRoute: typeof ApiPhotosSplatRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
@@ -449,6 +500,20 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mcp': {
+      id: '/mcp'
+      path: '/mcp'
+      fullPath: '/mcp'
+      preLoaderRoute: typeof McpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/.well-known/$': {
+      id: '/.well-known/$'
+      path: '/.well-known/$'
+      fullPath: '/.well-known/$'
+      preLoaderRoute: typeof DotwellKnownSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/': {
@@ -640,12 +705,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSTokenRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/settings_/agent': {
+      id: '/_app/settings_/agent'
+      path: '/settings/agent'
+      fullPath: '/settings/agent'
+      preLoaderRoute: typeof AppSettingsAgentRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/settings_/phone': {
       id: '/_app/settings_/phone'
       path: '/settings/phone'
       fullPath: '/settings/phone'
       preLoaderRoute: typeof AppSettingsPhoneRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/api/agent/$step': {
+      id: '/api/agent/$step'
+      path: '/api/agent/$step'
+      fullPath: '/api/agent/$step'
+      preLoaderRoute: typeof ApiAgentStepRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/auth/$': {
       id: '/api/auth/$'
@@ -714,6 +793,7 @@ interface AppRouteChildren {
   AppRecipesRecipeIdRoute: typeof AppRecipesRecipeIdRoute
   AppRecipesNewRoute: typeof AppRecipesNewRoute
   AppSTokenRoute: typeof AppSTokenRoute
+  AppSettingsAgentRoute: typeof AppSettingsAgentRoute
   AppSettingsPhoneRoute: typeof AppSettingsPhoneRoute
   AppHandleIndexRoute: typeof AppHandleIndexRoute
   AppIngredientsIndexRoute: typeof AppIngredientsIndexRoute
@@ -741,6 +821,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppRecipesRecipeIdRoute: AppRecipesRecipeIdRoute,
   AppRecipesNewRoute: AppRecipesNewRoute,
   AppSTokenRoute: AppSTokenRoute,
+  AppSettingsAgentRoute: AppSettingsAgentRoute,
   AppSettingsPhoneRoute: AppSettingsPhoneRoute,
   AppHandleIndexRoute: AppHandleIndexRoute,
   AppIngredientsIndexRoute: AppIngredientsIndexRoute,
@@ -755,11 +836,14 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
+  McpRoute: McpRoute,
+  DotwellKnownSplatRoute: DotwellKnownSplatRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiImgRoute: ApiImgRoute,
   ApiOvenRoute: ApiOvenRoute,
   AuthLoginRoute: AuthLoginRoute,
   AuthSignupRoute: AuthSignupRoute,
+  ApiAgentStepRoute: ApiAgentStepRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiPhotosSplatRoute: ApiPhotosSplatRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,

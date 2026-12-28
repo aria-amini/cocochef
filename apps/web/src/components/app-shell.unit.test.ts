@@ -12,12 +12,15 @@ const outsideShell = [
 	'_app.tsx',
 	'auth/login.tsx',
 	'auth/signup.tsx',
+	'[.]well-known.$.ts',
+	'api/agent.$step.ts',
 	'api/auth.$.ts',
 	'api/health.ts',
 	'api/img.ts',
 	'api/oven.ts',
 	'api/photos.$.ts',
 	'api/v1.$.ts',
+	'mcp.ts',
 ]
 
 function routeFiles(dir: string, prefix = ''): string[] {
