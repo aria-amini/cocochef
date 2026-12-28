@@ -1,6 +1,6 @@
 import { phoneClientId } from '@cocochef/shared/phone/contract'
 // Signing in happens in the browser, with whatever the cook uses there: the
-// app shows a code, the cook approves it at /device, and the app, which has
+// app shows a code, the cook approves it at /settings/phone, and the app, which has
 // been asking all along, is handed its token (RFC 8628).
 import * as WebBrowser from 'expo-web-browser'
 import { z } from 'zod'
@@ -47,7 +47,7 @@ export async function signInWithBrowser(onCode: (code: string) => void) {
 	// Safari's own sign-in is shared with this window, so often there is only a
 	// yes to press.
 	void WebBrowser.openAuthSessionAsync(
-		`${serverUrl}/device?user_code=${encodeURIComponent(user_code)}`,
+		`${serverUrl}/settings/phone?user_code=${encodeURIComponent(user_code)}`,
 		null,
 	)
 		.catch(() => undefined)
