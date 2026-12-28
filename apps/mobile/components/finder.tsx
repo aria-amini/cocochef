@@ -70,7 +70,13 @@ export function Finder({
 	const open = (id: string) =>
 		router.push({ pathname: '/recipe/[id]', params: { id } })
 
-	const refreshShelf = useRefresh('shelf', 'recipe', 'pantry')
+	const refreshShelf = useRefresh(
+		'shelf',
+		'recipe',
+		'pantry',
+		'plans',
+		'groceries',
+	)
 	const mounted = useMounted()
 
 	const finder = useFinder({

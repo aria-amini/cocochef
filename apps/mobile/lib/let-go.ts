@@ -3,11 +3,13 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Alert } from 'react-native'
 
 import { recipeLinesGoing } from '@/lib/groceries/server'
+import { useMounted } from '~/lib/mounted'
 
 // Asks before a recipe leaves the shelf. Its foods still waiting on the list
 // can go with it, so that is asked in the same breath.
 export function useLetGo() {
 	const queries = useQueryClient()
+	const mounted = useMounted()
 
 	return useMutation({
 		mutationFn: async ({
@@ -29,6 +31,9 @@ export function useLetGo() {
 					retry: false,
 				})
 				.catch(() => 0)
+
+			// Gone from the recipe before the answer came, they aren't asked.
+			if (!mounted()) return
 
 			const { verb, says } = goingWords(shared)
 

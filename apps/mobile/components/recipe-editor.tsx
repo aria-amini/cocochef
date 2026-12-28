@@ -56,7 +56,6 @@ import { StepEditor } from '~/components/step-editor'
 import { Button, Field, Text } from '~/components/ui'
 import { useRefresh } from '~/lib/kitchen'
 import { useLetGo } from '~/lib/let-go'
-import { useMounted } from '~/lib/mounted'
 import { color } from '~/lib/theme'
 import { toast, Toaster } from '~/shims/toast'
 
@@ -77,7 +76,6 @@ export function RecipeEditor({
 	const router = useRouter()
 	const refresh = useRecipeRefresh()
 	const letGo = useLetGo()
-	const mounted = useMounted()
 	const headerHeight = useHeaderHeight()
 	const { bottom } = useSafeAreaInsets()
 	const scroller = useAnimatedRef<Animated.ScrollView>()
@@ -357,13 +355,13 @@ export function RecipeEditor({
 							name={name}
 							link={importing}
 							onLink={setImporting}
-							onImported={async (imported) => {
-								await refresh().catch(() => undefined)
+							onImported={(imported) => {
+								void refresh()
 								toast(`${imported.title} is on your shelf`)
 
 								// Notes or a photo already here aren't part of it: they stay
 								// until they're saved or thrown away.
-								if (!mounted() || worthKeeping(changes, !!recipe)) return
+								if (worthKeeping(changes, !!recipe)) return
 								leaveTo(imported.id)
 							}}
 							onPaste={sortPasted}
