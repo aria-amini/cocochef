@@ -31,7 +31,7 @@ import { RecipeTags } from '~/components/marks'
 import { RecipePicture } from '~/components/recipe-picture'
 import { SaveChip } from '~/components/save-chip'
 import { Text } from '~/components/ui'
-import { usePull } from '~/lib/kitchen'
+import { usePull, useRefresh } from '~/lib/kitchen'
 import { color } from '~/lib/theme'
 import { toast } from '~/shims/toast'
 
@@ -82,6 +82,7 @@ export function Finder({
 	})
 
 	const { options, sections, busy, run } = finder
+	const refreshShelf = useRefresh('shelf', 'recipe')
 	const pull = usePull(refresh ?? (async () => {}))
 
 	const items: Item[] = sections.flatMap(({ label, from, to }) => [
@@ -115,6 +116,7 @@ export function Finder({
 						return
 					}
 
+					void refreshShelf()
 					toast(`${recipe.title} is on your shelf`)
 					setValue('')
 					open(recipe.id)

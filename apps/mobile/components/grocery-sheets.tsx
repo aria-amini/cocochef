@@ -14,6 +14,9 @@ import { Sprite } from '~/components/sprite'
 import { Broken, Button, Field, Loading, Text } from '~/components/ui'
 import { serverUrl } from '~/lib/server'
 
+// The longest a line on the list can be.
+const nameMax = 200
+
 // One item up close: its name, brand and amount, and the recipes it is for.
 // Changes are kept as it closes.
 export function GroceryDetails({
@@ -80,7 +83,7 @@ export function GroceryDetails({
 					value={text}
 					onChangeText={setText}
 					onSubmitEditing={finish}
-					maxLength={200}
+					maxLength={nameMax}
 					autoCapitalize="none"
 					returnKeyType="done"
 					className="flex-1"
@@ -89,7 +92,9 @@ export function GroceryDetails({
 			<View className="-mx-5">
 				<AmountBar
 					line={text}
-					onChange={setText}
+					onChange={(next) => {
+						if (next.length <= nameMax) setText(next)
+					}}
 					units={shoppingUnitsFor(text)}
 				/>
 			</View>

@@ -10,7 +10,7 @@ import {
 	withAmountSaid,
 	type RecipeShop,
 } from '@cocochef/shared/recipes/use-recipe-shop'
-import { Link } from 'expo-router'
+import { useRouter } from 'expo-router'
 import {
 	CaretDownIcon,
 	CaretRightIcon,
@@ -112,10 +112,16 @@ export function IngredientsHeading({
 }) {
 	const sheet = useReadiness(recipeId, shop)
 	const { state, label, ready } = sheet
+	const router = useRouter()
 
-	const close = () => {
-		if (!sheet.changed) {
+	const close = (then?: () => void) => {
+		const leave = () => {
 			sheet.close()
+			then?.()
+		}
+
+		if (!sheet.changed) {
+			leave()
 
 			return
 		}
@@ -125,7 +131,7 @@ export function IngredientsHeading({
 			'nothing goes on your list, and your pantry stays as it was.',
 			[
 				{ text: 'keep editing', style: 'cancel' },
-				{ text: 'discard', style: 'destructive', onPress: sheet.close },
+				{ text: 'discard', style: 'destructive', onPress: leave },
 			],
 		)
 	}
@@ -166,7 +172,7 @@ export function IngredientsHeading({
 			{sheet.open ? (
 				<Sheet
 					title={label}
-					onClose={close}
+					onClose={() => close()}
 					foot={
 						sheet.buying.length || sheet.changed ? (
 							<Button
@@ -199,7 +205,7 @@ export function IngredientsHeading({
 						<OnTheList
 							rows={sheet.listed}
 							folded={sheet.toBuy.length > 0}
-							onLeave={sheet.close}
+							onLeave={() => close(() => router.navigate('/groceries'))}
 						/>
 					) : null}
 					{sheet.inPantry.length ? (
@@ -429,9 +435,13 @@ function OnTheList({
 					</Text>
 				</Food>
 			))}
-			<Link href="/groceries" onPress={onLeave} asChild>
-				<Text className="py-3 text-sm font-bold underline">see your list</Text>
-			</Link>
+			<Text
+				accessibilityRole="link"
+				onPress={onLeave}
+				className="py-3 text-sm font-bold underline"
+			>
+				see your list
+			</Text>
 		</>
 	)
 

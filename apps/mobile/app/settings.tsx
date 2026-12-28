@@ -151,7 +151,10 @@ function You({ account }: { account: Account }) {
 			await updateAccount(token, change)
 			await refresh()
 		},
-		onSuccess: () => setName(undefined),
+		onSuccess: (_, change) => {
+			// A new photo leaves a name still being typed.
+			if (change.name !== undefined) setName(undefined)
+		},
 	})
 
 	const photo = useMutation({

@@ -15,6 +15,7 @@ import { getRecipe } from '@/lib/recipes/server'
 import { Finder } from '~/components/finder'
 import { Sheet } from '~/components/sheet'
 import { Button, Field, Text } from '~/components/ui'
+import { useRefresh } from '~/lib/kitchen'
 import { color } from '~/lib/theme'
 
 type Way = 'link' | 'paste' | 'find'
@@ -147,6 +148,7 @@ function ImportSheet({
 	const [value, setValue] = useState(initial)
 	const [invalid, setInvalid] = useState(false)
 	const imported = useRecipeImport(onImported)
+	const refresh = useRefresh('shelf', 'recipe')
 	const busy = imported.saving !== undefined
 
 	const submit = () => {
@@ -154,7 +156,8 @@ function ImportSheet({
 
 		setInvalid(!url)
 
-		if (url) void imported.save(url, { keep: true })
+		// It lands on the shelf even when this sheet is closed before it does.
+		if (url) void imported.save(url, { keep: true }).then(refresh)
 	}
 
 	const error = invalid

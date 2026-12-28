@@ -120,15 +120,17 @@ function List({ saved }: { saved: GroceryItem[] }) {
 							>
 								done
 							</Button>
-						) : items.length ? (
+						) : (
 							<Menu
 								label="list options"
 								items={[
-									{ label: 'edit list', onPress: () => setEditing(true) },
+									...(items.length
+										? [{ label: 'edit list', onPress: () => setEditing(true) }]
+										: []),
 									{ label: 'share list', onPress: () => setSharing(true) },
 								]}
 							/>
-						) : null,
+						),
 				}}
 			/>
 			{inCart.length ? (

@@ -64,7 +64,14 @@ export default function RecipeScreen() {
 	if (recipe.data?.owned && !recipe.data.finalizedAt)
 		return <Redirect href={{ pathname: '/edit/[id]', params: { id } }} />
 
-	if (recipe.data) return <Reader recipe={recipe.data} />
+	// What's ticked is told by its place, so new lines start unticked.
+	if (recipe.data) {
+		const { ingredients, steps } = recipe.data
+
+		return (
+			<Reader key={JSON.stringify([ingredients, steps])} recipe={recipe.data} />
+		)
+	}
 
 	if (recipe.error)
 		return <Broken error={recipe.error} retry={() => void recipe.refetch()} />
@@ -384,7 +391,7 @@ function Facts({ recipe }: { recipe: Recipe }) {
 						) : null}
 					</View>
 				) : null}
-				{recipe.ratingValue && recipe.ratingCount ? (
+				{typeof recipe.ratingValue === 'number' && recipe.ratingCount ? (
 					<View
 						accessible
 						accessibilityLabel={`rated ${recipe.ratingValue.toFixed(1)} by ${recipe.ratingCount}`}

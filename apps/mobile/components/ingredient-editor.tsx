@@ -162,7 +162,12 @@ export function IngredientEditor({
 	// Sections named here, which suggest their lines.
 	const [named, setNamed] = useState<ReadonlySet<string>>(new Set())
 	// Lines picked by their pictures, to gather into a section or remove.
-	const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
+	const [pickedIds, setPicked] = useState<ReadonlySet<string>>(new Set())
+
+	// Without those removed since, one by one.
+	const picked = new Set(
+		rows.flatMap(({ id }) => (pickedIds.has(id) ? [id] : [])),
+	)
 
 	// The grouping just taken, while the list is still as it left it.
 	const taken = applied?.after === rows ? applied : undefined

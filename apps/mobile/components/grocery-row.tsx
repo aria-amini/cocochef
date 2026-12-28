@@ -32,7 +32,9 @@ export function GroceryRow({
 		<SwipeRow says="remove" onSwipe={onRemove}>
 			<Pressable
 				accessibilityRole="checkbox"
-				accessibilityLabel={item.text}
+				accessibilityLabel={
+					item.brand ? `${item.text}, ${item.brand}` : item.text
+				}
 				accessibilityState={{ checked }}
 				accessibilityActions={[{ name: 'delete', label: 'remove' }]}
 				onAccessibilityAction={({ nativeEvent }) => {

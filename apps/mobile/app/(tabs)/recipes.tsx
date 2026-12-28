@@ -26,12 +26,12 @@ import { twMerge } from 'tailwind-merge'
 import { removeSavedRecipe, saveRecipe } from '@/lib/recipes/server'
 import { AccountButton } from '~/components/account-button'
 import { ReadyBar } from '~/components/readiness'
+import { useRecipeRefresh } from '~/components/recipe-editor'
 import { RecipePicture } from '~/components/recipe-picture'
 import { SaveChip } from '~/components/save-chip'
 import { Broken, IconButton, Loading, Text } from '~/components/ui'
 import {
 	usePull,
-	useRefresh,
 	useShelf,
 	useShelfReadiness,
 	type Shelf as Loaded,
@@ -73,7 +73,7 @@ export default function Recipes() {
 // Your recipes: the ones you're making, the ones still being written, the
 // ones you wrote, and the ones you saved. Finding new ones is home's job.
 function Shelf({ loaded }: { loaded: Loaded }) {
-	const refresh = useRefresh('shelf', 'pantry')
+	const refresh = useRecipeRefresh()
 	const readiness = useShelfReadiness().data
 
 	// Taken off, a recipe leaves the shelf at the tap; the server's own shelf
