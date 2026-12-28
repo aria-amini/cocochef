@@ -632,6 +632,7 @@ export async function saveRecipeForUser(
 	userId: string,
 	recipeId: string,
 	database: RecipeDatabase = getDb(),
+	notes?: string,
 ) {
 	const recipe = await assertVisibleRecipe(database, userId, recipeId)
 
@@ -643,6 +644,7 @@ export async function saveRecipeForUser(
 			id: crypto.randomUUID(),
 			userId,
 			recipeId,
+			notes: notes || null,
 			addedAt: new Date(),
 		})
 		.onConflictDoNothing({
@@ -1097,7 +1099,7 @@ export async function removeSavedRecipeForUser(
 					),
 				),
 			)
-			.returning({ id: shelfRecipes.recipeId })
+			.returning({ id: shelfRecipes.recipeId, notes: shelfRecipes.notes })
 
 		if (removed)
 			await tx

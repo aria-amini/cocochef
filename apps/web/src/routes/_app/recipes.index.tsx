@@ -659,15 +659,16 @@ function UnsaveChip({ recipe }: { recipe: Recipe }) {
 			clearOff(new Set([recipe.id]))
 
 			try {
-				await removeSavedRecipe({ data: { id: recipe.id } })
+				const removed = await removeSavedRecipe({ data: { id: recipe.id } })
+
 				toast.success('taken off your recipes', {
 					position: 'bottom-center',
 					action: {
 						label: 'undo',
 						onClick: () =>
-							void saveRecipe({ data: { id: recipe.id } }).then(() =>
-								router.invalidate(),
-							),
+							void saveRecipe({
+								data: { id: recipe.id, notes: removed?.notes ?? undefined },
+							}).then(() => router.invalidate()),
 					},
 				})
 			} catch {

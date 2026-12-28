@@ -92,6 +92,11 @@ export type RecipeContent = z.infer<typeof recipeContentInput>
 export const recipeIdInput = z.object({ id: z.string().min(1) })
 
 // A recipe let go of, and whether its foods waiting on the list go too.
+// Put back after being taken off, a recipe comes with the notes kept on it.
+export const recipeSaveInput = recipeIdInput.extend({
+	notes: recipeFields.notes.optional(),
+})
+
 export const recipeRemovalInput = recipeIdInput.extend({
 	groceries: z.boolean().optional(),
 })

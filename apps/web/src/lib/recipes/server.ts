@@ -2,6 +2,7 @@ import {
 	recipeIdInput,
 	recipeInput,
 	recipeRemovalInput,
+	recipeSaveInput,
 	recipeUpdateInput,
 } from '@cocochef/shared/recipes/model'
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
@@ -148,9 +149,14 @@ export const importRecipes = createServerFn({ method: 'POST' })
 	})
 
 export const saveRecipe = createServerFn({ method: 'POST' })
-	.validator(recipeIdInput)
+	.validator(recipeSaveInput)
 	.handler(async ({ data }) =>
-		saveRecipeForUser(await requireAccountId('save recipes'), data.id),
+		saveRecipeForUser(
+			await requireAccountId('save recipes'),
+			data.id,
+			undefined,
+			data.notes,
+		),
 	)
 
 // A recipe let go of is off what's in progress too, and its foods waiting

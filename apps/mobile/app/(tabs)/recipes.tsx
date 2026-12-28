@@ -93,9 +93,12 @@ function Shelf({ loaded }: { loaded: Loaded }) {
 			takeOff(recipe.id)
 
 			try {
-				await removeSavedRecipe({ data: { id: recipe.id } })
+				const removed = await removeSavedRecipe({ data: { id: recipe.id } })
+
 				undoToast('taken off your recipes', () => {
-					saveRecipe({ data: { id: recipe.id } })
+					saveRecipe({
+						data: { id: recipe.id, notes: removed?.notes ?? undefined },
+					})
 						.then(refresh)
 						.catch(() => toast("couldn't put it back — try again"))
 				})
