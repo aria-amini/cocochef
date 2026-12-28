@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { Avatar } from '@/components/avatar'
+import { ConnectedAgents } from '@/components/connected-agents'
 import { PageTitle } from '@/components/page'
 import { FieldError } from '@/components/recipe-form'
 import { RecipeTransfer } from '@/components/recipe-transfer'
@@ -196,6 +197,7 @@ function AccountProfile({
 			</section>
 			<PublicProfileSettings accountId={userId} accountName={name} />
 			<RecipeTransfer />
+			<ConnectedAgents />
 			<SettingsGroup>
 				<button
 					type="button"

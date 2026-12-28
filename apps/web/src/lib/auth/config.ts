@@ -1,15 +1,24 @@
 import { randomInt } from 'node:crypto'
 
+import { cimd } from '@better-auth/cimd'
+import { fetchClientMetadataResource } from '@better-auth/cimd/node'
 import { drizzleAdapter } from '@better-auth/drizzle-adapter'
+import { mcp } from '@better-auth/mcp'
 import { phoneClientId } from '@cocochef/shared/phone/contract'
 import { betterAuth } from 'better-auth'
-import { bearer, deviceAuthorization, oAuthProxy } from 'better-auth/plugins'
+import {
+	bearer,
+	deviceAuthorization,
+	jwt,
+	oAuthProxy,
+} from 'better-auth/plugins'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
 
 import { getDb } from '@/db/connection'
-import { account, deviceCode, session, user, verification } from '@/db/schema'
+import * as schema from '@/db/schema/auth'
 import { serverEnv as env } from '@/env.server'
 
+import { agentIssuer, agentResource, agentScopes } from './agents'
 import { proxyCredentials, proxyUrls } from './proxy-config'
 
 // Letters alone, without the two that look like digits: the code travels in a
@@ -89,7 +98,7 @@ function createAuth() {
 		advanced: { ipAddress: { ipAddressHeaders: ['x-real-ip'] } },
 		database: drizzleAdapter(getDb(), {
 			provider: 'pg',
-			schema: { account, deviceCode, session, user, verification },
+			schema,
 		}),
 		emailAndPassword: { enabled: true, autoSignIn: true },
 		session: {
@@ -112,6 +121,9 @@ function createAuth() {
 						},
 					}
 				: {},
+		// Agents are the only ones given signed tokens, by the OAuth routes; this
+		// one would sign any session in the same key.
+		disabledPaths: ['/token'],
 		plugins: [
 			// Keep production on its own proxy; trusted development and preview
 			// environments can opt into the shared broker independently.
@@ -135,6 +147,25 @@ function createAuth() {
 				validateClient: (clientId) => clientId === phoneClientId,
 			}),
 			bearer(),
+			// Agents sign in with OAuth, to see a kitchen through /mcp and nothing
+			// else of the account (src/lib/mcp). The cook says yes on
+			// /settings/agent.
+			jwt({ disableSettingJwtHeader: true, jwt: { issuer: agentIssuer } }),
+			mcp({
+				resource: agentResource,
+				loginPage: '/api/agent/sign-in',
+				consentPage: '/api/agent/approve',
+				scopes: [...agentScopes],
+				// Most agents still introduce themselves this way. Any may, under any
+				// name, so the approval page says where the answer goes instead.
+				allowDynamicClientRegistration: true,
+				allowUnauthenticatedClientRegistration: true,
+				clientRegistrationDefaultApplicationType: 'infer',
+			}),
+			cimd({
+				fetchClientMetadataResource,
+				metadataProfile: 'mcp-2026-07-28',
+			}),
 			tanstackStartCookies(),
 		],
 	})
