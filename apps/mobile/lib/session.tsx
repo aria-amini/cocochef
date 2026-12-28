@@ -35,13 +35,17 @@ export function SessionProvider({
 	const startOver = useEffectEvent(onSignedOut)
 
 	useEffect(() => {
+		// With no token, the copy on the phone is nobody's: signing out may have
+		// been cut short.
 		SecureStore.getItemAsync(tokenKey).then(
 			(kept) => {
-				// Closed midway through signing out, it may still hold a kitchen.
 				if (!kept) startOver()
 				setToken(kept)
 			},
-			() => setToken(null),
+			() => {
+				startOver()
+				setToken(null)
+			},
 		)
 	}, [])
 

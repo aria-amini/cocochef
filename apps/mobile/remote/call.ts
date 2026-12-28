@@ -17,6 +17,10 @@ async function call(path: string, data: unknown) {
 
 	if (response.status === 401) expireToken(token)
 
+	// Signed out while it was on its way. What the last cook asked for must not
+	// go on, with its undo or its next step, as the one signed in now.
+	if (readToken() !== token) throw new ServerError('signed out', 401)
+
 	if (!response.ok) throw new ServerError(messageOf(text), response.status)
 
 	return fromJSON(JSON.parse(text) as SerovalJSON)

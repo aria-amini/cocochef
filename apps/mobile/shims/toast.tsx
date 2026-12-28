@@ -8,6 +8,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { Text } from '~/components/ui'
+import { readToken } from '~/lib/token'
 
 // Stands in for `sonner`, for code shared with the website: the same call
 // says the same thing, over the tab bar. One shows at a time, the latest.
@@ -33,6 +34,8 @@ function show(next: Shown | undefined) {
 }
 
 function say(message: string, options: Options = {}) {
+	// Signed out, there is nobody left to tell.
+	if (!readToken()) return
 	show({ ...options, key: ++count, message })
 	AccessibilityInfo.announceForAccessibility(message)
 }
