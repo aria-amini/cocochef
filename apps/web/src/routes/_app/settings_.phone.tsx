@@ -31,7 +31,7 @@ function Device() {
 		<main className="flex w-full max-w-xl flex-col gap-6 p-6 md:p-10">
 			<PageTitle>sign in your phone</PageTitle>
 			{code ? (
-				<Approve code={code} />
+				<Approve key={code} code={code} />
 			) : (
 				<p>open cocochef on your phone and press sign in to start.</p>
 			)}

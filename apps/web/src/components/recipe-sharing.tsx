@@ -84,10 +84,9 @@ function SharingOptions({
 		},
 	})
 
-	const change = (next: 'private' | 'public') => {
-		setCopied(false)
-		setVisibility(next)
-	}
+	// Cleared once it's saved: until then the old link can still be copied.
+	const change = (next: 'private' | 'public') =>
+		setVisibility(next, () => setCopied(false))
 
 	const copy = async (value: string) => {
 		try {

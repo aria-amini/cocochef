@@ -48,8 +48,11 @@ export function useRecipeShare(recipeId: string) {
 		share,
 		update,
 		visibility,
-		setVisibility: (next: 'private' | 'public') =>
-			update.mutate({ data: { recipeId, visibility: next } }),
+		setVisibility: (next: 'private' | 'public', onSaved?: () => void) =>
+			update.mutate(
+				{ data: { recipeId, visibility: next } },
+				{ onSuccess: () => onSaved?.() },
+			),
 		path:
 			visibility === 'public' && profile.data && share.data
 				? `/${profile.data.handle}/${share.data.slug}`
