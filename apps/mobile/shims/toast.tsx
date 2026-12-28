@@ -37,6 +37,9 @@ function say(message: string, options: Options = {}) {
 	AccessibilityInfo.announceForAccessibility(message)
 }
 
+// What was said to one cook, and its undo, is not the next one's.
+export const clearToast = () => show(undefined)
+
 export const toast = Object.assign(say, { error: say, success: say })
 
 const subscribe = (listener: () => void) => {

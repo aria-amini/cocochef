@@ -18,7 +18,7 @@ import { fromJSON, toJSON } from 'seroval'
 import { ServerError, serverUrl } from '~/lib/server'
 import { SessionProvider, useSession } from '~/lib/session'
 import { color } from '~/lib/theme'
-import { Toaster } from '~/shims/toast'
+import { clearToast, Toaster } from '~/shims/toast'
 
 void SplashScreen.preventAutoHideAsync()
 
@@ -85,6 +85,7 @@ export default function Root() {
 	// The next cook to sign in here must not see this one's kitchen. They get
 	// their own, so a change still on its way can't write into it.
 	const startOver = () => {
+		clearToast()
 		copy.forget()
 		setKitchen(openKitchen())
 	}

@@ -3,6 +3,7 @@ import {
 	createContext,
 	use,
 	useEffect,
+	useEffectEvent,
 	useMemo,
 	useState,
 	type ReactNode,
@@ -31,9 +32,17 @@ export function SessionProvider({
 	children: ReactNode
 }) {
 	const [token, setToken] = useState<string | null>()
+	const startOver = useEffectEvent(onSignedOut)
 
 	useEffect(() => {
-		SecureStore.getItemAsync(tokenKey).then(setToken, () => setToken(null))
+		SecureStore.getItemAsync(tokenKey).then(
+			(kept) => {
+				// Closed midway through signing out, it may still hold a kitchen.
+				if (!kept) startOver()
+				setToken(kept)
+			},
+			() => setToken(null),
+		)
 	}, [])
 
 	// Before the screens under this draw, so their first reads carry it.
@@ -57,6 +66,8 @@ export function SessionProvider({
 			},
 			signOut: async () => {
 				if (!token) return
+				// Gone from the phone first, so an app closed midway opens signed out.
+				await SecureStore.deleteItemAsync(tokenKey).catch(() => undefined)
 				await signOutToken(token).catch(() => undefined)
 				expireToken(token)
 			},
