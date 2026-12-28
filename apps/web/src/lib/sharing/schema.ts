@@ -5,6 +5,7 @@ import { recipeShares, sharingProfiles } from '@/db/schema'
 
 const reservedHandles = new Set([
 	'api',
+	'mcp',
 	'auth',
 	'profile',
 	'recipes',
