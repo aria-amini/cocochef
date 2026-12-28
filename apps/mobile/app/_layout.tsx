@@ -1,6 +1,11 @@
 import '../global.css'
 import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister'
-import { focusManager, MutationCache, QueryClient } from '@tanstack/react-query'
+import {
+	defaultShouldDehydrateQuery,
+	focusManager,
+	MutationCache,
+	QueryClient,
+} from '@tanstack/react-query'
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { Stack } from 'expo-router'
 import * as SplashScreen from 'expo-splash-screen'
@@ -10,7 +15,7 @@ import { Alert, AppState } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { fromJSON, toJSON } from 'seroval'
 
-import { ServerError } from '~/lib/server'
+import { ServerError, serverUrl } from '~/lib/server'
 import { SessionProvider, useSession } from '~/lib/session'
 import { color } from '~/lib/theme'
 import { Toaster } from '~/shims/toast'
@@ -21,19 +26,39 @@ void SplashScreen.preventAutoHideAsync()
 // without a signal, and reads again behind it.
 const keepFor = 30 * 24 * 60 * 60 * 1000
 
-const persister = createSyncStoragePersister({
-	storage: localStorage,
-	serialize: (kept) => JSON.stringify(toJSON(kept)),
-	deserialize: (kept) => fromJSON(JSON.parse(kept)),
-})
+// The copy on the phone. Forgotten, it stays gone: the last write waits a
+// second, and would otherwise land after.
+function makeCopy() {
+	let forgotten = false
+
+	const persister = createSyncStoragePersister({
+		storage: {
+			getItem: (key) => localStorage.getItem(key),
+			setItem: (key, value) => {
+				if (!forgotten) localStorage.setItem(key, value)
+			},
+			removeItem: (key) => localStorage.removeItem(key),
+		},
+		serialize: (kept) => JSON.stringify(toJSON(kept)),
+		deserialize: (kept) => fromJSON(JSON.parse(kept)),
+	})
+
+	return {
+		persister,
+		forget: () => {
+			forgotten = true
+			void persister.removeClient()
+		},
+	}
+}
 
 const makeQueryClient = () =>
 	new QueryClient({
 		defaultOptions: {
 			queries: {
 				staleTime: 30_000,
-				// Kept as long as the copy on the phone is.
-				gcTime: keepFor,
+				// Kept while the app is open, so the copy on the phone has it all.
+				gcTime: Number.POSITIVE_INFINITY,
 				retry: (failures, error) =>
 					failures < 2 &&
 					!(error instanceof ServerError && error.status >= 400),
@@ -51,8 +76,18 @@ const makeQueryClient = () =>
 		}),
 	})
 
+// What one cook has read, here and on the phone.
+const openKitchen = () => ({ queries: makeQueryClient(), copy: makeCopy() })
+
 export default function Root() {
-	const [queries] = useState(makeQueryClient)
+	const [{ queries, copy }, setKitchen] = useState(openKitchen)
+
+	// The next cook to sign in here must not see this one's kitchen. They get
+	// their own, so a change still on its way can't write into it.
+	const startOver = () => {
+		copy.forget()
+		setKitchen(openKitchen())
+	}
 
 	// Back in the app, lists changed on the web since are read again.
 	useEffect(() => {
@@ -67,9 +102,18 @@ export default function Root() {
 		<GestureHandlerRootView style={{ flex: 1 }}>
 			<PersistQueryClientProvider
 				client={queries}
-				persistOptions={{ persister, maxAge: keepFor }}
+				persistOptions={{
+					persister: copy.persister,
+					maxAge: keepFor,
+					// Another server's kitchen is not this one's.
+					buster: serverUrl,
+					dehydrateOptions: {
+						shouldDehydrateQuery: (query) =>
+							query.meta?.kept !== false && defaultShouldDehydrateQuery(query),
+					},
+				}}
 			>
-				<SessionProvider>
+				<SessionProvider onSignedOut={startOver}>
 					<StatusBar style="dark" />
 					<Screens />
 					<Toaster />

@@ -5,15 +5,17 @@ import { expireToken, readToken } from '~/lib/token'
 
 // Calls one of the website's server functions, at /api/v1/<module>/<name>.
 async function call(path: string, data: unknown) {
+	const token = readToken()
+
 	const { response, text } = await send(`/api/v1/${path}`, {
 		method: 'POST',
-		token: readToken(),
+		token,
 		body: { data },
 		// Another site's page is read while the cook waits, sometimes twice.
 		...(path.startsWith('import/') ? { timeoutMs: 60_000 } : {}),
 	})
 
-	if (response.status === 401) expireToken()
+	if (response.status === 401) expireToken(token)
 
 	if (!response.ok) throw new ServerError(messageOf(text), response.status)
 

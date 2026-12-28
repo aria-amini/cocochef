@@ -16,6 +16,7 @@ export default function EditRecipe() {
 		queryFn: () => getRecipe({ data: { id } }),
 		staleTime: Number.POSITIVE_INFINITY,
 		gcTime: 0,
+		meta: { kept: false },
 	})
 
 	if (recipe.data) return <RecipeEditor recipe={recipe.data} />

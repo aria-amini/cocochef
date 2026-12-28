@@ -1,9 +1,7 @@
-import { useQueryClient } from '@tanstack/react-query'
 import * as SecureStore from 'expo-secure-store'
 import {
 	createContext,
 	use,
-	useCallback,
 	useEffect,
 	useMemo,
 	useState,
@@ -11,7 +9,7 @@ import {
 } from 'react'
 
 import { signInWithBrowser, signOutToken } from '~/lib/auth'
-import { holdToken } from '~/lib/token'
+import { expireToken, holdToken } from '~/lib/token'
 
 const tokenKey = 'session-token'
 
@@ -21,29 +19,29 @@ type Session = {
 	// Hands over the code to show while the browser is open.
 	signIn: (onCode: (code: string) => void) => Promise<void>
 	signOut: () => Promise<void>
-	// The server no longer knows this token.
-	expire: () => void
 }
 
 const SessionContext = createContext<Session | null>(null)
 
-export function SessionProvider({ children }: { children: ReactNode }) {
-	const queries = useQueryClient()
+export function SessionProvider({
+	onSignedOut,
+	children,
+}: {
+	onSignedOut: () => void
+	children: ReactNode
+}) {
 	const [token, setToken] = useState<string | null>()
 
 	useEffect(() => {
 		SecureStore.getItemAsync(tokenKey).then(setToken, () => setToken(null))
 	}, [])
 
-	const expire = useCallback(() => {
-		setToken(null)
-		// The next cook to sign in here must not see this one's kitchen.
-		queries.clear()
-		void SecureStore.deleteItemAsync(tokenKey).catch(() => undefined)
-	}, [queries])
-
 	// Before the screens under this draw, so their first reads carry it.
-	holdToken(token ?? null, expire)
+	holdToken(token ?? null, () => {
+		setToken(null)
+		onSignedOut()
+		void SecureStore.deleteItemAsync(tokenKey).catch(() => undefined)
+	})
 
 	const session = useMemo<Session>(
 		() => ({
@@ -58,12 +56,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 				setToken(next)
 			},
 			signOut: async () => {
-				if (token) await signOutToken(token).catch(() => undefined)
-				expire()
+				if (!token) return
+				await signOutToken(token).catch(() => undefined)
+				expireToken(token)
 			},
-			expire,
 		}),
-		[token, expire],
+		[token],
 	)
 
 	return <SessionContext value={session}>{children}</SessionContext>
