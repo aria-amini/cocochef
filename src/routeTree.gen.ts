@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppDeviceRouteImport } from './routes/_app/device'
 import { Route as AppGroceriesRouteImport } from './routes/_app/groceries'
 import { Route as AppHomeRouteImport } from './routes/_app/home'
 import { Route as AppPrivacyRouteImport } from './routes/_app/privacy'
@@ -39,6 +40,7 @@ import { Route as AppRecipesNewRouteImport } from './routes/_app/recipes.new'
 import { Route as AppSTokenRouteImport } from './routes/_app/s.$token'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth.$'
 import { Route as ApiPhotosSplatRouteImport } from './routes/api/photos.$'
+import { Route as ApiV1SplatRouteImport } from './routes/api/v1.$'
 import { Route as AppHandleGroceriesTokenRouteImport } from './routes/_app/$handle.groceries.$token'
 import { Route as AppSitesSiteSlugRouteImport } from './routes/_app/sites.$site.$slug'
 
@@ -49,6 +51,11 @@ const AppRoute = AppRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDeviceRoute = AppDeviceRouteImport.update({
+  id: '/device',
+  path: '/device',
   getParentRoute: () => AppRoute,
 } as any)
 const AppGroceriesRoute = AppGroceriesRouteImport.update({
@@ -191,6 +198,11 @@ const ApiPhotosSplatRoute = ApiPhotosSplatRouteImport.update({
   path: '/api/photos/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1SplatRoute = ApiV1SplatRouteImport.update({
+  id: '/api/v1/$',
+  path: '/api/v1/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppHandleGroceriesTokenRoute = AppHandleGroceriesTokenRouteImport.update({
   id: '/$handle/groceries/$token',
   path: '/$handle/groceries/$token',
@@ -204,6 +216,7 @@ const AppSitesSiteSlugRoute = AppSitesSiteSlugRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
+  '/device': typeof AppDeviceRoute
   '/groceries': typeof AppGroceriesRoute
   '/home': typeof AppHomeRoute
   '/privacy': typeof AppPrivacyRoute
@@ -227,6 +240,7 @@ export interface FileRoutesByFullPath {
   '/s/$token': typeof AppSTokenRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/photos/$': typeof ApiPhotosSplatRoute
+  '/api/v1/$': typeof ApiV1SplatRoute
   '/$handle/': typeof AppHandleIndexRoute
   '/ingredients/': typeof AppIngredientsIndexRoute
   '/kitchen/': typeof AppKitchenIndexRoute
@@ -236,6 +250,7 @@ export interface FileRoutesByFullPath {
   '/sites/$site/$slug': typeof AppSitesSiteSlugRoute
 }
 export interface FileRoutesByTo {
+  '/device': typeof AppDeviceRoute
   '/groceries': typeof AppGroceriesRoute
   '/home': typeof AppHomeRoute
   '/privacy': typeof AppPrivacyRoute
@@ -260,6 +275,7 @@ export interface FileRoutesByTo {
   '/s/$token': typeof AppSTokenRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/photos/$': typeof ApiPhotosSplatRoute
+  '/api/v1/$': typeof ApiV1SplatRoute
   '/$handle': typeof AppHandleIndexRoute
   '/ingredients': typeof AppIngredientsIndexRoute
   '/kitchen': typeof AppKitchenIndexRoute
@@ -271,6 +287,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
+  '/_app/device': typeof AppDeviceRoute
   '/_app/groceries': typeof AppGroceriesRoute
   '/_app/home': typeof AppHomeRoute
   '/_app/privacy': typeof AppPrivacyRoute
@@ -295,6 +312,7 @@ export interface FileRoutesById {
   '/_app/s/$token': typeof AppSTokenRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/photos/$': typeof ApiPhotosSplatRoute
+  '/api/v1/$': typeof ApiV1SplatRoute
   '/_app/$handle/': typeof AppHandleIndexRoute
   '/_app/ingredients/': typeof AppIngredientsIndexRoute
   '/_app/kitchen/': typeof AppKitchenIndexRoute
@@ -307,6 +325,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/device'
     | '/groceries'
     | '/home'
     | '/privacy'
@@ -330,6 +349,7 @@ export interface FileRouteTypes {
     | '/s/$token'
     | '/api/auth/$'
     | '/api/photos/$'
+    | '/api/v1/$'
     | '/$handle/'
     | '/ingredients/'
     | '/kitchen/'
@@ -339,6 +359,7 @@ export interface FileRouteTypes {
     | '/sites/$site/$slug'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/device'
     | '/groceries'
     | '/home'
     | '/privacy'
@@ -363,6 +384,7 @@ export interface FileRouteTypes {
     | '/s/$token'
     | '/api/auth/$'
     | '/api/photos/$'
+    | '/api/v1/$'
     | '/$handle'
     | '/ingredients'
     | '/kitchen'
@@ -373,6 +395,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_app'
+    | '/_app/device'
     | '/_app/groceries'
     | '/_app/home'
     | '/_app/privacy'
@@ -397,6 +420,7 @@ export interface FileRouteTypes {
     | '/_app/s/$token'
     | '/api/auth/$'
     | '/api/photos/$'
+    | '/api/v1/$'
     | '/_app/$handle/'
     | '/_app/ingredients/'
     | '/_app/kitchen/'
@@ -415,6 +439,7 @@ export interface RootRouteChildren {
   AuthSignupRoute: typeof AuthSignupRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiPhotosSplatRoute: typeof ApiPhotosSplatRoute
+  ApiV1SplatRoute: typeof ApiV1SplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -431,6 +456,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/device': {
+      id: '/_app/device'
+      path: '/device'
+      fullPath: '/device'
+      preLoaderRoute: typeof AppDeviceRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/groceries': {
@@ -629,6 +661,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPhotosSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/$': {
+      id: '/api/v1/$'
+      path: '/api/v1/$'
+      fullPath: '/api/v1/$'
+      preLoaderRoute: typeof ApiV1SplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_app/$handle/groceries/$token': {
       id: '/_app/$handle/groceries/$token'
       path: '/$handle/groceries/$token'
@@ -659,6 +698,7 @@ const AppProfileRouteWithChildren = AppProfileRoute._addFileChildren(
 )
 
 interface AppRouteChildren {
+  AppDeviceRoute: typeof AppDeviceRoute
   AppGroceriesRoute: typeof AppGroceriesRoute
   AppHomeRoute: typeof AppHomeRoute
   AppPrivacyRoute: typeof AppPrivacyRoute
@@ -685,6 +725,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppDeviceRoute: AppDeviceRoute,
   AppGroceriesRoute: AppGroceriesRoute,
   AppHomeRoute: AppHomeRoute,
   AppPrivacyRoute: AppPrivacyRoute,
@@ -721,6 +762,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthSignupRoute: AuthSignupRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiPhotosSplatRoute: ApiPhotosSplatRoute,
+  ApiV1SplatRoute: ApiV1SplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

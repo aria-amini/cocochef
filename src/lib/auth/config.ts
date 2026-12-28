@@ -1,11 +1,12 @@
 import { drizzleAdapter } from '@better-auth/drizzle-adapter'
 import { betterAuth } from 'better-auth'
-import { oAuthProxy } from 'better-auth/plugins'
+import { bearer, deviceAuthorization, oAuthProxy } from 'better-auth/plugins'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
 
 import { getDb } from '@/db/connection'
-import { account, session, user, verification } from '@/db/schema'
+import { account, deviceCode, session, user, verification } from '@/db/schema'
 import { serverEnv as env } from '@/env.server'
+import { phoneClientId } from '@/lib/phone/contract'
 
 import { proxyCredentials, proxyUrls } from './proxy-config'
 
@@ -76,7 +77,7 @@ function createAuth() {
 		advanced: { ipAddress: { ipAddressHeaders: ['x-real-ip'] } },
 		database: drizzleAdapter(getDb(), {
 			provider: 'pg',
-			schema: { account, session, user, verification },
+			schema: { account, deviceCode, session, user, verification },
 		}),
 		emailAndPassword: { enabled: true, autoSignIn: true },
 		session: {
@@ -111,6 +112,15 @@ function createAuth() {
 				}),
 				secret: proxySecret,
 			}),
+			// The phone app signs in by opening /device in the browser, where the
+			// cook approves it with whatever sign-in they use, and then keeps its
+			// session as a token rather than a cookie.
+			deviceAuthorization({
+				expiresIn: '10m',
+				interval: '2s',
+				validateClient: (clientId) => clientId === phoneClientId,
+			}),
+			bearer(),
 			tanstackStartCookies(),
 		],
 	})
