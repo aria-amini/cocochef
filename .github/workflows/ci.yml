@@ -21,6 +21,7 @@ jobs:
           cache: true
       - run: vp check
       - run: vp test run --project unit --passWithNoTests
+        working-directory: apps/web
 
   test-db:
     runs-on: ubuntu-24.04
@@ -34,6 +35,7 @@ jobs:
           cache: true
       - name: Run Tests
         run: vp test run --project server --passWithNoTests
+        working-directory: apps/web
 
   test-visual:
     runs-on: ubuntu-24.04
@@ -47,13 +49,15 @@ jobs:
           cache: true
       - name: Install Playwright Browsers
         run: vp exec playwright install chromium --with-deps --no-shell
+        working-directory: apps/web
       - name: Run Tests
         run: vp test run --project browser
+        working-directory: apps/web
       - name: Upload screenshot diff report
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: visual-test-report
-          path: .vitest/attachments/
+          path: apps/web/.vitest/attachments/
           include-hidden-files: true
           retention-days: 14

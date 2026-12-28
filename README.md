@@ -38,13 +38,13 @@ cd cocochef
 mise run bootstrap
 
 # dev server
-vp dev
+vp run dev
 ```
 
 ## Environment Variables
 
-Managed by [varlock](https://varlock.dev); `.env.schema` defines what is
-required per environment. Deployed environments (`.env.preview`,
+Managed by [varlock](https://varlock.dev); `apps/web/.env.schema` defines what
+is required per environment. Deployed environments (`.env.preview`,
 `.env.production`) read secrets from OpenBao at build time (`vaultSecret()`) and
 freeze them with `varlock freeze`. Railway needs `OPENBAO_ADDR`, `VAULT_ROLE_ID`
 and `VAULT_SECRET_ID` (from `mise run onboard cocochef` in
@@ -53,7 +53,9 @@ and `VAULT_SECRET_ID` (from `mise run onboard cocochef` in
 from OpenBao: run `mise run dev-token` in infra to write
 `~/.config/openbao/.env.dev`; bootstrap stops if it is missing. Everything else
 points at the docker services via `.env.development.local`, regenerated per jj
-workspace by `mise-tasks/setup.ts`.
+workspace by `mise-tasks/bootstrap.ts`. Put your own overrides in
+`apps/web/.env.development.local`: the one at the root, which bootstrap writes,
+does not win over `.env.development`.
 
 ## Services
 

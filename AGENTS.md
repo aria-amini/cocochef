@@ -4,6 +4,17 @@ Full-stack TanStack Start app: React 19, Vite+, Drizzle, Postgres, Better Auth,
 Tailwind v4, shadcn, Varlock. Docker Compose runs Postgres and MinIO. Errors go
 to Sentry.
 
+- `apps/web`: the website and its server, with its database schema, scripts and
+  tests.
+- `packages/shared`: rules and types that need neither a server nor the DOM.
+  Import it as `@cocochef/shared/<path>`.
+- The root holds what belongs to the machine and the repo: Docker, bootstrap,
+  daemons, linting and the deploy.
+
+Paths below without a folder are in `apps/web`. Run `vp check` and the scripts
+in the root `package.json` from the root, and other `vp` commands, such as
+`vp test run`, from `apps/web`.
+
 ## Environment
 
 Varlock resolves the env from `.env.schema`, whose comments say where each
@@ -26,10 +37,11 @@ Rerun `mise run bootstrap` after a checkout moves, to repair its proxy URL.
 Never run `pitchfork proxy setup`: it would take port 443 from the Caddy TLS
 edge. `pitchfork logs dev` shows the dev server's output.
 
-Use pnpm through Vite+ (`vp i`, `vp run <script>`). Add packages as
-devDependencies: Nitro bundles the app into `.output`, and Railway prunes
-devDependencies after the build. `dependencies` holds only what runs outside the
-bundle: Varlock, `drizzle-orm` and `pg` for migrations, and `sharp`.
+Use pnpm through Vite+ (`vp i`, `vp run <script>`). Add packages to `apps/web`,
+and to `packages/shared` too when shared code imports them, as devDependencies:
+Nitro bundles the app into `.output`, and Railway prunes devDependencies after
+the build. `dependencies` holds only what runs outside the bundle: Varlock,
+`drizzle-orm` and `pg` for migrations, and `sharp`.
 
 Pushes run `vp check` through `.vite-hooks/pre-push`; no hook runs tests. `vp i`
 installs the hook only when it installs packages, so in a worktree that already
