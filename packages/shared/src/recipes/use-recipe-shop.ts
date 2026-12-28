@@ -1,18 +1,13 @@
-import { buyingAmount, stepShopping } from '@cocochef/shared/groceries/amounts'
-import { groceryLine } from '@cocochef/shared/groceries/list'
-import { findInPantry, keptOnHand } from '@cocochef/shared/pantry/foods'
-import { foodsOf } from '@cocochef/shared/pantry/readiness'
-import { lineStatus } from '@cocochef/shared/pantry/status'
-import { ingredientCategory } from '@cocochef/shared/recipes/ingredient-groups'
-import {
-	amountOf,
-	ingredientSubject,
-	withAmount,
-} from '@cocochef/shared/recipes/ingredient-line'
-import { MinusIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react'
-
-import { useGroceryLines, usePantry } from '@/components/use-pantry'
 import { authClient } from '@/lib/auth/client'
+
+import { buyingAmount, stepShopping } from '../groceries/amounts'
+import { groceryLine } from '../groceries/list'
+import { findInPantry, keptOnHand } from '../pantry/foods'
+import { foodsOf } from '../pantry/readiness'
+import { lineStatus } from '../pantry/status'
+import { useGroceryLines, usePantry } from '../pantry/use-pantry'
+import { ingredientCategory } from './ingredient-groups'
+import { amountOf, ingredientSubject, withAmount } from './ingredient-line'
 
 // What the kitchen and the list say of a recipe's food: each food, and
 // whether it's home, on the list for this recipe, or on it for another.
@@ -120,56 +115,4 @@ export function together(onList: string, more: string) {
 		return withAmount(a.quantity + b.quantity, a.unit, a.rest)
 
 	return stepShopping(withAmountSaid(onList), 1)
-}
-
-// How much of a food is in the cart, on a yolk pill to change in store
-// steps: less, the amount, more; at the least, a bin takes it out.
-export function CartStepper({
-	name,
-	text,
-	disabled = false,
-	onStep,
-	onTakeOff,
-}: {
-	name: string
-	text: string
-	disabled?: boolean
-	onStep: (by: 1 | -1) => void
-	onTakeOff: () => void
-}) {
-	const said = withAmountSaid(text)
-	const least = stepShopping(said, -1) === said
-
-	return (
-		<span className="bg-kitchen-yolk/40 flex min-h-9 shrink-0 items-center rounded-md">
-			<button
-				type="button"
-				aria-label={least ? `take ${name} out of your cart` : `less ${name}`}
-				disabled={disabled}
-				onClick={() => (least ? onTakeOff() : onStep(-1))}
-				className="grid size-9 place-items-center rounded-md disabled:opacity-50"
-			>
-				{least ? (
-					<TrashIcon size={15} weight="bold" aria-hidden />
-				) : (
-					<MinusIcon size={15} weight="bold" aria-hidden />
-				)}
-			</button>
-			<span
-				aria-live="polite"
-				className="min-w-16 text-center text-sm font-bold tabular-nums"
-			>
-				{amountShown(text)}
-			</span>
-			<button
-				type="button"
-				aria-label={`more ${name}`}
-				disabled={disabled}
-				onClick={() => onStep(1)}
-				className="grid size-9 place-items-center rounded-md disabled:opacity-50"
-			>
-				<PlusIcon size={15} weight="bold" aria-hidden />
-			</button>
-		</span>
-	)
 }

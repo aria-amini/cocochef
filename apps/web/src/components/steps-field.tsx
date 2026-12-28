@@ -1,6 +1,15 @@
 import { blocksOf, moveBlock } from '@cocochef/shared/recipes/blocks'
 import { pastedStepLines } from '@cocochef/shared/recipes/paste'
-import { formatSubStep, isSubStep } from '@cocochef/shared/recipes/step-groups'
+import {
+	isStep,
+	isSub,
+	type NewStepRow,
+	rowsFromSteps,
+	stepLabels,
+	type StepRow,
+	storedSteps,
+	toStepRows,
+} from '@cocochef/shared/recipes/step-rows'
 import { arrayMove } from '@dnd-kit/sortable'
 import { TextIndent, TextOutdent, X } from '@phosphor-icons/react'
 import { Fragment, useEffect, useRef, useState } from 'react'
@@ -17,52 +26,6 @@ import {
 import { SortableList, SortableRow } from '@/components/sortable-list'
 import { placeholderClassName } from '@/components/ui/input'
 import { cn } from '@/lib/utils/ui'
-
-// A sub-step is stored as "- text" under its step; in the editor it is a row
-// with `nested` set, and the marker is written back by `stepsFrom`.
-type Row = { id: string; text: string; nested: boolean }
-
-type NewRow = { text: string; nested: boolean }
-
-// The first row has nothing above it to nest under.
-const isSub = (row: Row, index: number) => row.nested && index > 0
-
-const isStep = (row: Row, index: number) => !isSub(row, index)
-
-function toRows(lines: NewRow[]): Row[] {
-	return (lines.length ? lines : [{ text: '', nested: false }]).map((line) => ({
-		id: crypto.randomUUID(),
-		...line,
-	}))
-}
-
-function rowsFromSteps(steps: string[]) {
-	return toRows(
-		steps.map((step, index) => ({
-			text: isSubStep(step) ? step.trim().replace(/^-\s+/, '') : step,
-			nested: index > 0 && isSubStep(step),
-		})),
-	)
-}
-
-// "3" for a step and "3.2" for the second sub-step of step 3, as on the page.
-function labels(rows: Row[]) {
-	let number = 0
-	let sub = 0
-
-	return rows.map((row, index) => {
-		if (isSub(row, index)) {
-			sub += 1
-
-			return `${number}.${sub}`
-		}
-
-		number += 1
-		sub = 0
-
-		return String(number)
-	})
-}
 
 const numberClassName =
 	'text-muted-foreground w-9 shrink-0 text-right text-sm font-semibold tabular-nums'
@@ -100,7 +63,7 @@ export function StepsField({
 	}, [rows, onCountChange])
 
 	useEffect(() => {
-		onStepsChange?.(stored(rows))
+		onStepsChange?.(storedSteps(rows))
 	}, [rows, onStepsChange])
 
 	function update(id: string, text: string) {
@@ -115,8 +78,8 @@ export function StepsField({
 		)
 	}
 
-	function insertAfter(index: number, lines: NewRow[]) {
-		const added = toRows(lines)
+	function insertAfter(index: number, lines: NewStepRow[]) {
+		const added = toStepRows(lines)
 		focusNext.current = added.at(-1)?.id
 		setRows((current) => [
 			...current.slice(0, index + 1),
@@ -130,13 +93,13 @@ export function StepsField({
 
 		setRows((current) =>
 			current.length === 1
-				? toRows([])
+				? toStepRows([])
 				: current.filter((_, position) => position !== index),
 		)
 	}
 
 	// A step left blank goes when the cook moves on, unless it is all there is.
-	function leave(row: Row) {
+	function leave(row: StepRow) {
 		if (row.text.trim()) return
 		window.setTimeout(() => {
 			setRows((current) =>
@@ -151,13 +114,13 @@ export function StepsField({
 		})
 	}
 
-	const numbered = labels(rows)
+	const numbered = stepLabels(rows)
 	const blocks = blocksOf(rows, isStep)
 	const steps = rows.filter(isStep)
 	// While a step is carried, the list folds to steps.
 	const sortable = carrying ? steps : rows
 
-	const count = (step: Row) =>
+	const count = (step: StepRow) =>
 		blocks.find((block) => block.head === step)?.rows.length ?? 0
 
 	function describe(id: string) {
@@ -167,7 +130,7 @@ export function StepsField({
 	}
 
 	// A step as it reads, for the one in hand and the folded list under it.
-	const face = (row: Row) => {
+	const face = (row: StepRow) => {
 		const index = rows.indexOf(row)
 
 		return (
@@ -185,7 +148,7 @@ export function StepsField({
 		)
 	}
 
-	const field = (row: Row, index: number) => (
+	const field = (row: StepRow, index: number) => (
 		<textarea
 			ref={(node) => {
 				if (node) inputs.current.set(row.id, node)
@@ -393,28 +356,13 @@ export function StepsField({
 	)
 }
 
-// The rows as they are saved: blank ones dropped, sub-steps marked.
-function stored(rows: Row[]) {
-	return rows.flatMap((row, index) => {
-		const text = row.text.trim()
-
-		if (!text) return []
-
-		return isSub(row, index) ? [formatSubStep(text)] : [text]
-	})
-}
-
 export function stepsFrom(form: FormData) {
 	const levels = form.getAll('step-level').map(String)
 
-	return form
-		.getAll('step')
-		.map(String)
-		.flatMap((value, index) => {
-			const text = value.trim()
-
-			if (!text) return []
-
-			return levels[index] === '1' ? [formatSubStep(text)] : [text]
-		})
+	return storedSteps(
+		form
+			.getAll('step')
+			.map(String)
+			.map((text, index) => ({ text, nested: levels[index] === '1' })),
+	)
 }

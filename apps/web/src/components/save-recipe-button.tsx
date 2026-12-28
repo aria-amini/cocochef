@@ -1,21 +1,15 @@
+import { useSaveRecipe } from '@cocochef/shared/recipes/use-save'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter, useRouterState } from '@tanstack/react-router'
-import {
-	useEffect,
-	useEffectEvent,
-	useOptimistic,
-	useState,
-	useTransition,
-} from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { toast } from 'sonner'
 
 import { AuthDialog } from '@/components/auth-dialog'
 import { DeleteRecipeDialog } from '@/components/delete-recipe-dialog'
-import { groceryCountKey } from '@/components/grocery-badge'
 import { SaveChip } from '@/components/save-chip'
 import { rememberAfterSignIn, takeAfterSignIn } from '@/lib/auth/after-sign-in'
 import { authClient } from '@/lib/auth/client'
-import { getRecipe, removeSavedRecipe, saveRecipe } from '@/lib/recipes/server'
+import { getRecipe, saveRecipe } from '@/lib/recipes/server'
 
 export function SaveRecipeButton({
 	recipe,
@@ -46,11 +40,6 @@ export function SaveRecipeButton({
 		enabled: recipe.saved === undefined && !!account,
 	})
 
-	const known = query.data?.saved ?? recipe.saved ?? false
-	// Saving shows at the tap, and stays until the recipe is read again; a
-	// failure shows what the server still has.
-	const [saved, showSaved] = useOptimistic(known)
-	const [updating, startUpdate] = useTransition()
 	const owned = query.data?.owned ?? false
 	const signedIn = !!account
 
@@ -60,46 +49,17 @@ export function SaveRecipeButton({
 		//
 		// Sync: resolves once the page is read again, not as the read starts,
 		// so a save shown at the tap stays shown until the page agrees.
-		return Promise.all([
+		await Promise.all([
 			router.invalidate({ sync: true }),
 			client.invalidateQueries({ queryKey: ['shelf'] }),
 			client.invalidateQueries({ queryKey: ['recipe', recipe.id] }),
 		])
 	}
 
-	function update(groceries = false) {
-		if (owned) return
-
-		setConfirming(false)
-		startUpdate(async () => {
-			showSaved(!saved)
-
-			try {
-				if (saved) {
-					const removed = await removeSavedRecipe({
-						data: { id: recipe.id, groceries },
-					})
-
-					if (!removed) throw new Error('recipe could not be removed')
-
-					// The list and what's in progress may have changed with it.
-					void Promise.all([
-						client.invalidateQueries({ queryKey: ['groceries'] }),
-						client.invalidateQueries({ queryKey: groceryCountKey }),
-						client.invalidateQueries({ queryKey: ['plans'] }),
-					])
-				} else await saveRecipe({ data: { id: recipe.id } })
-				toast.success(
-					saved ? 'removed from your recipes' : 'saved to your recipes',
-				)
-			} catch {
-				toast.error("couldn't update your recipes — try again")
-			}
-
-			// The change is made; a failed read only leaves the page as it was.
-			await refresh().catch(() => undefined)
-		})
-	}
+	const { saved, updating, toggle } = useSaveRecipe(
+		{ id: recipe.id, saved: query.data?.saved ?? recipe.saved ?? false },
+		refresh,
+	)
 
 	// Finishes the save a visitor asked for before signing in. The account they
 	// signed into may already have it, or may be its author, so ask again
@@ -146,7 +106,7 @@ export function SaveRecipeButton({
 			rememberAfterSignIn({ action: 'save', recipeId: recipe.id })
 			setAuthOpen(true)
 		} else if (saved) setConfirming(true)
-		else update()
+		else toggle()
 	}
 
 	return (
@@ -175,7 +135,10 @@ export function SaveRecipeButton({
 				title={recipe.title}
 				shared
 				pending={false}
-				onConfirm={update}
+				onConfirm={(groceries) => {
+					setConfirming(false)
+					toggle(groceries)
+				}}
 			/>
 		</>
 	)

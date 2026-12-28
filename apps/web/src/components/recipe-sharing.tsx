@@ -1,4 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+	useRecipeShare,
+	visibilities,
+} from '@cocochef/shared/sharing/use-recipe-share'
+import { useMutation } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 
@@ -12,12 +16,7 @@ import {
 	DialogTitle,
 } from '@/components/ui/dialog'
 import { authClient } from '@/lib/auth/client'
-import {
-	createWebSharingLink,
-	getMyRecipeShare,
-	getMySharingProfile,
-	updateRecipeShare,
-} from '@/lib/sharing/server'
+import { createWebSharingLink } from '@/lib/sharing/server'
 import { cn } from '@/lib/utils/ui'
 
 // The one place for getting a recipe out of the app: a link to it, or a file.
@@ -70,31 +69,13 @@ function SharingOptions({
 }) {
 	const session = authClient.useSession()
 	const account = session.data?.user
-	const client = useQueryClient()
 
-	const profile = useQuery({
-		queryKey: ['sharing-profile', account?.id],
-		queryFn: () => getMySharingProfile(),
-	})
-
-	const shareKey = ['recipe-share', account?.id, recipeId]
-
-	const share = useQuery({
-		queryKey: shareKey,
-		queryFn: () => getMyRecipeShare({ data: { id: recipeId } }),
-	})
+	const { profile, share, update, visibility, setVisibility, path } =
+		useRecipeShare(recipeId)
 
 	const [webPath, setWebPath] = useState<string>()
 	const [copied, setCopied] = useState(false)
 	const [copyError, setCopyError] = useState(false)
-
-	const update = useMutation({
-		mutationFn: updateRecipeShare,
-		onSuccess: (value) => {
-			client.setQueryData(shareKey, value)
-			setCopied(false)
-		},
-	})
 
 	const web = useMutation({
 		mutationFn: () => createWebSharingLink({ data: { id: recipeId } }),
@@ -103,12 +84,9 @@ function SharingOptions({
 		},
 	})
 
-	const visibility = share.data?.visibility === 'public' ? 'public' : 'private'
-
-	const path =
-		visibility === 'public' && profile.data && share.data
-			? `/${profile.data.handle}/${share.data.slug}`
-			: undefined
+	// Cleared once it's saved: until then the old link can still be copied.
+	const change = (next: 'private' | 'public') =>
+		setVisibility(next, () => setCopied(false))
 
 	const copy = async (value: string) => {
 		try {
@@ -181,8 +159,7 @@ function SharingOptions({
 						event.preventDefault()
 						const value = new FormData(event.currentTarget).get('visibility')
 
-						if (value === 'private' || value === 'public')
-							update.mutate({ data: { recipeId, visibility: value } })
+						if (value === 'private' || value === 'public') change(value)
 					}}
 				>
 					<fieldset className="space-y-3">
@@ -191,19 +168,10 @@ function SharingOptions({
 								? 'on your public profile'
 								: 'who can read this recipe?'}
 						</legend>
-						{(
-							[
-								['private', 'private', 'only you; no working sharing link'],
-								[
-									'public',
-									'public',
-									'listed on your profile; search engines may index it',
-								],
-							] as const
-						).map(([value, label, description]) => (
+						{visibilities.map(({ value, says }) => (
 							<label
 								key={value}
-								aria-label={label}
+								aria-label={value}
 								htmlFor={`visibility-${value}`}
 								className={cn(
 									'flex cursor-pointer items-start gap-3 rounded-md border p-3',
@@ -219,16 +187,15 @@ function SharingOptions({
 									value={value}
 									checked={visibility === value}
 									onChange={() => {
-										if (!update.isPending)
-											update.mutate({ data: { recipeId, visibility: value } })
+										if (!update.isPending) change(value)
 									}}
 									aria-disabled={update.isPending || undefined}
 									className="accent-kitchen-basil mt-1 size-4 shrink-0"
 								/>
 								<span>
-									<span className="block text-sm font-semibold">{label}</span>
+									<span className="block text-sm font-semibold">{value}</span>
 									<span className="text-muted-foreground block text-sm">
-										{description}
+										{says}
 									</span>
 								</span>
 							</label>

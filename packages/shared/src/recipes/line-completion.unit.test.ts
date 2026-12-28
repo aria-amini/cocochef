@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test'
 
-import { lineCompletion } from './amount-bar'
+import { lineCompletion } from './line-completion'
 
 describe('lineCompletion', () => {
 	test('finishes a food typed with no amount', () => {

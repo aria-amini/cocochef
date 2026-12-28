@@ -1,14 +1,9 @@
 import { Autocomplete } from '@base-ui/react/autocomplete'
-import { commonBrands } from '@cocochef/shared/pantry/brands'
-import { findInPantry } from '@cocochef/shared/pantry/foods'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useBrands } from '@cocochef/shared/pantry/use-brands'
 import { useRef, useState } from 'react'
 
 import { fieldClassName, placeholderClassName } from '@/components/ui/input'
-import { listBrands } from '@/lib/pantry/server'
 import { cn } from '@/lib/utils/ui'
-
-const brandsKey = ['brands'] as const
 
 // The brand a cook buys, typed in their own words or picked from those
 // offered for the food: the ones they have named for it first, then the
@@ -30,22 +25,7 @@ export function BrandField({
 	const cancelled = useRef(false)
 	const kept = useRef(brand)
 
-	const client = useQueryClient()
-
-	const used = useQuery({
-		queryKey: brandsKey,
-		queryFn: () => listBrands(),
-		staleTime: 60_000,
-	}).data
-
-	const offered = [
-		...new Set([
-			...(used ?? [])
-				.filter((each) => findInPantry(each.text, [{ name: food }]))
-				.map((each) => each.brand),
-			...commonBrands(food),
-		]),
-	]
+	const { offered, use } = useBrands(food)
 
 	function commit(value = draft) {
 		if (cancelled.current) {
@@ -61,12 +41,7 @@ export function BrandField({
 		kept.current = next
 		onBrand(next)
 
-		// Offered from now on, without waiting for the save.
-		if (next)
-			client.setQueryData<{ text: string; brand: string }[]>(
-				brandsKey,
-				(now = []) => [{ text: food, brand: next }, ...now],
-			)
+		if (next) use(next)
 	}
 
 	return (

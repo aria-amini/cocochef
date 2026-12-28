@@ -7,34 +7,12 @@ import {
 	amountOf,
 	amountUnits,
 	formatQuantity,
-	parseIngredientLine,
 	setAmountUnit,
-	settledAmount,
 	stepAmount,
 } from '@cocochef/shared/recipes/ingredient-line'
 import { MinusIcon, Plus } from '@phosphor-icons/react'
 
-import type { LineCompletion } from '@/components/ingredient-combobox'
 import { cn } from '@/lib/utils/ui'
-
-// Suggestions finish the food's name in a whole ingredient line, with or
-// without an amount: "salm" and "2 lb salm" both offer salmon. A line that
-// starts with a number waits for a space to finish its amount, so "1" on its
-// way to "12 g" offers nothing yet.
-export const lineCompletion: LineCompletion = {
-	query: (line) =>
-		settledAmount(line) || !/^\s*\p{N}/u.test(line)
-			? parseIngredientLine(line).name
-			: '',
-	// The name is the line's last words, however they were spaced; the amount
-	// stays as typed.
-	apply: (line, suggestion) => {
-		const words = parseIngredientLine(line).name.split(/\s+/).filter(Boolean)
-		const name = new RegExp(`(?:\\S+\\s*){${words.length}}$`)
-
-		return line.replace(name, '') + suggestion
-	},
-}
 
 // Quick changes to the amount of the line in use, under it: a step up or
 // down in the unit's own sizes, and the unit itself. Each tap rewrites the

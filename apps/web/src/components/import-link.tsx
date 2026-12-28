@@ -1,4 +1,6 @@
 import { Dialog } from '@base-ui/react/dialog'
+import { linkFrom } from '@cocochef/shared/import/link'
+import { useRecipeImport } from '@cocochef/shared/import/use-recipe-import'
 import { XIcon } from '@phosphor-icons/react'
 import { useNavigate, useRouter } from '@tanstack/react-router'
 import { useId, useRef, useState } from 'react'
@@ -6,24 +8,10 @@ import { toast } from 'sonner'
 
 import { AuthDialog } from '@/components/auth-dialog'
 import { FieldError, primaryActionClassName } from '@/components/recipe-form'
-import { asRecipeUrl, useRecipeImport } from '@/components/recipe-online'
 import { fieldClassName, placeholderClassName } from '@/components/ui/input'
 import { authClient } from '@/lib/auth/client'
 import { importSiteLogo, importSites } from '@/lib/import/sites'
 import { cn } from '@/lib/utils/ui'
-
-// A link as people copy it, with or without its https://.
-// A link as a cook types it, with or without its https://.
-export function linkFrom(value: string) {
-	const trimmed = value.trim()
-
-	return (
-		asRecipeUrl(trimmed) ??
-		(/^[\w-]+(\.[\w-]+)+\/\S*$/.test(trimmed)
-			? `https://${trimmed}`
-			: undefined)
-	)
-}
 
 // The sites the importer is checked against, and most others.
 function ImportSites() {

@@ -1,7 +1,6 @@
-import {
-	pantrySprites,
-	resolveSpriteLook,
-} from '@cocochef/shared/pantry/sprites'
+import { resolveSpriteLook } from '@cocochef/shared/pantry/sprites'
+import { suggestFoods } from '@cocochef/shared/pantry/suggest'
+import type { LineCompletion } from '@cocochef/shared/recipes/line-completion'
 /* oxlint-disable jsx-a11y/no-noninteractive-element-to-interactive-role, jsx-a11y/prefer-tag-over-role, jsx-a11y/click-events-have-key-events --
    APG combobox popup: listbox/option roles on ul/li are the correct pattern;
    a native datalist cannot style or fully control the suggestion list. Focus
@@ -11,28 +10,6 @@ import { useId, useRef, useState } from 'react'
 import { PantrySprite } from '@/components/pantry-sprite'
 import { placeholderClassName } from '@/components/ui/input'
 import { cn } from '@/lib/utils/ui'
-
-const ingredients = [
-	...new Set(pantrySprites.flatMap((entry) => entry.aliases)),
-]
-
-function suggest(query: string): string[] {
-	const normalized = query.trim().toLowerCase()
-
-	if (!normalized) return []
-
-	return ingredients
-		.filter((ingredient) => ingredient.startsWith(normalized))
-		.slice(0, 6)
-}
-
-// A whole ingredient line ("2 cloves garlic") is completed by its name alone.
-export type LineCompletion = {
-	// The part of the value suggestions match against.
-	query: (value: string) => string
-	// The value with that part swapped for the picked suggestion.
-	apply: (value: string, suggestion: string) => string
-}
 
 export function IngredientCombobox({
 	id,
@@ -79,7 +56,7 @@ export function IngredientCombobox({
 	const [open, setOpen] = useState(false)
 	const [activeIndex, setActiveIndex] = useState(-1)
 	const query = completion ? completion.query(value) : value
-	const suggestions = suggest(query)
+	const suggestions = suggestFoods(query)
 
 	// A lone suggestion the field already spells out has nothing left to offer.
 	const settled =

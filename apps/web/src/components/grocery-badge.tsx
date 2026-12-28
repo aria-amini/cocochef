@@ -1,3 +1,8 @@
+import {
+	groceryCountKey,
+	readAdded,
+	subscribeAdded,
+} from '@cocochef/shared/groceries/added'
 import type { Icon } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
@@ -5,8 +10,6 @@ import { useSyncExternalStore } from 'react'
 
 import { authClient } from '@/lib/auth/client'
 import { countWaitingGroceries } from '@/lib/groceries/server'
-
-export const groceryCountKey = ['grocery-count'] as const
 
 // Kept per account, so signing in or out never shows another's count. Asked
 // only once the session says who it is: signed out, there is no list.
@@ -28,34 +31,6 @@ export function GroceryCount() {
 	return waiting ? <span className="sr-only">({waiting} to buy)</span> : null
 }
 
-// Foods just put on the list from somewhere else, such as a recipe: the
-// groceries tab says so for a moment, so the cook sees where they went.
-let added: { count: number; at: number } | undefined
-
-const addedListeners = new Set<() => void>()
-
-function subscribeAdded(listener: () => void) {
-	addedListeners.add(listener)
-
-	return () => {
-		addedListeners.delete(listener)
-	}
-}
-
-export function showAdded(count: number) {
-	const at = Date.now()
-
-	added = { count, at }
-	addedListeners.forEach((listener) => listener())
-
-	setTimeout(() => {
-		if (added?.at !== at) return
-
-		added = undefined
-		addedListeners.forEach((listener) => listener())
-	}, 1800)
-}
-
 // The groceries tab's cart: it tips, and "+4" shows over it, when foods
 // were just added. The toast says it in words.
 export function GroceryTabIcon({
@@ -69,11 +44,7 @@ export function GroceryTabIcon({
 }) {
 	const reduceMotion = useReducedMotion()
 
-	const now = useSyncExternalStore(
-		subscribeAdded,
-		() => added,
-		() => undefined,
-	)
+	const now = useSyncExternalStore(subscribeAdded, readAdded, () => undefined)
 
 	return (
 		<span className="relative inline-grid place-items-center">

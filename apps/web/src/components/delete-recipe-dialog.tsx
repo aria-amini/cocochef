@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { goingWords, useLinesGoing } from '@cocochef/shared/recipes/use-save'
 import { useState } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -10,7 +10,6 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from '@/components/ui/dialog'
-import { recipeLinesGoing } from '@/lib/groceries/server'
 
 // The one way a recipe leaves the shelf: from the saved bookmark and from the
 // editor's delete. A recipe from the web only comes off this cook's shelf; one
@@ -43,15 +42,8 @@ export function DeleteRecipeDialog({
 		if (open) setGroceries(true)
 	}
 
-	// Only the lines it would take: ones it made that no other recipe or the
-	// cook's own typing has a claim on.
-	const going = useQuery({
-		queryKey: ['groceries', 'going', recipeId],
-		queryFn: () => recipeLinesGoing({ data: { recipeId: recipeId ?? '' } }),
-		enabled: open && !!recipeId,
-		staleTime: 0,
-	})
-
+	const going = useLinesGoing(recipeId, open)
+	const { verb, says } = goingWords(shared)
 	const listed = going.data ?? 0
 
 	return (
@@ -59,13 +51,9 @@ export function DeleteRecipeDialog({
 			<DialogContent showCloseButton={false}>
 				<DialogHeader>
 					<DialogTitle>
-						{shared ? 'remove' : 'delete'} {title || 'this recipe'}?
+						{verb} {title || 'this recipe'}?
 					</DialogTitle>
-					<DialogDescription>
-						{shared
-							? 'it comes off your shelf, along with your notes. the recipe stays up for everyone else, and you can save it again.'
-							: 'this deletes the recipe and your notes for good. there is no undo.'}
-					</DialogDescription>
+					<DialogDescription>{says}</DialogDescription>
 				</DialogHeader>
 				{listed ? (
 					<label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-semibold">
@@ -93,13 +81,7 @@ export function DeleteRecipeDialog({
 						disabled={pending || going.isFetching}
 						onClick={() => onConfirm(!!listed && groceries)}
 					>
-						{pending
-							? shared
-								? 'removing…'
-								: 'deleting…'
-							: shared
-								? 'remove'
-								: 'delete'}
+						{pending ? (shared ? 'removing…' : 'deleting…') : verb}
 					</Button>
 				</DialogFooter>
 			</DialogContent>

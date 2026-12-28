@@ -1,0 +1,32 @@
+// What the nav's badge counts, asked again whenever the list changes.
+export const groceryCountKey = ['grocery-count'] as const
+
+// Foods just put on the list from somewhere else, such as a recipe: the
+// groceries tab says so for a moment, so the cook sees where they went.
+let added: { count: number; at: number } | undefined
+
+const addedListeners = new Set<() => void>()
+
+export function subscribeAdded(listener: () => void) {
+	addedListeners.add(listener)
+
+	return () => {
+		addedListeners.delete(listener)
+	}
+}
+
+export function showAdded(count: number) {
+	const at = Date.now()
+
+	added = { count, at }
+	addedListeners.forEach((listener) => listener())
+
+	setTimeout(() => {
+		if (added?.at !== at) return
+
+		added = undefined
+		addedListeners.forEach((listener) => listener())
+	}, 1800)
+}
+
+export const readAdded = () => added

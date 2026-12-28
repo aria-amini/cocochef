@@ -11,6 +11,7 @@ import {
 	stepRows,
 } from '@cocochef/shared/recipes/step-groups'
 import { tileColorFor, tileColors } from '@cocochef/shared/recipes/tile-color'
+import { useRecipeShop } from '@cocochef/shared/recipes/use-recipe-shop'
 import {
 	ArrowsOutSimpleIcon,
 	BookmarkSimpleIcon,
@@ -30,7 +31,6 @@ import { DoneCooking } from '@/components/recipe-cook'
 import { RecipeGlyph } from '@/components/recipe-glyph'
 import { RecipeRating } from '@/components/recipe-rating'
 import { ReadinessPill } from '@/components/recipe-ready'
-import { useRecipeShop } from '@/components/recipe-shop'
 import { importSiteForUrl, importSiteLogo } from '@/lib/import/sites'
 import { cn } from '@/lib/utils/ui'
 

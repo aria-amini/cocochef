@@ -1,15 +1,27 @@
-import { stepShopping } from '@cocochef/shared/groceries/amounts'
+import type { GroceryItem } from '@cocochef/shared/groceries/use-grocery-list'
 import { categorySprites } from '@cocochef/shared/pantry/catalog'
-import { findInPantry, foodOf } from '@cocochef/shared/pantry/foods'
-import { keepsAWhile } from '@cocochef/shared/pantry/kinds'
 import {
 	pantryCategoryLabels,
-	pantryQuantityMax,
 	type PantryCategory,
-	type PantryLevel,
 } from '@cocochef/shared/pantry/model'
 import { resolveSpriteLook } from '@cocochef/shared/pantry/sprites'
 import { standardLook } from '@cocochef/shared/pantry/tinted-sprites'
+import {
+	packsOf,
+	useKitchen,
+	useSettledCount,
+	type Kitchen,
+	type PantryItem,
+} from '@cocochef/shared/pantry/use-kitchen'
+import {
+	boughtAgo,
+	byShortness,
+	datesOf,
+	daysWord,
+	getsMore,
+	leftOf,
+	timelineOf,
+} from '@cocochef/shared/pantry/words'
 import {
 	CaretDownIcon,
 	CaretRightIcon,
@@ -20,51 +32,25 @@ import {
 	SnowflakeIcon,
 	TrashIcon,
 } from '@phosphor-icons/react'
-import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { motion } from 'framer-motion'
-import {
-	useEffect,
-	useOptimistic,
-	useRef,
-	useState,
-	useTransition,
-} from 'react'
-import { toast } from 'sonner'
+import { useRef, useState } from 'react'
 import { z } from 'zod'
 
 import { BrandField, WithBrand } from '@/components/brand-field'
+import { CartStepper } from '@/components/cart-stepper'
 import { FoodPicture } from '@/components/food-picture'
-import { groceryCountKey } from '@/components/grocery-badge'
-import { GroceryList, type GroceryItem } from '@/components/grocery-list'
+import { GroceryList } from '@/components/grocery-list'
 import { ItemSheet, ItemSheetDone } from '@/components/item-sheet'
 import { PendingPage } from '@/components/page-pending'
 import { PantryNeed } from '@/components/pantry-need'
 import { PantrySprite } from '@/components/pantry-sprite'
 import { RecipeMenu } from '@/components/recipe-menu'
-import { CartStepper, withAmountSaid } from '@/components/recipe-shop'
 import { SignUpToKeep } from '@/components/sign-up-to-keep'
 import { buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { undoToast } from '@/components/undo-toast'
-import { groceryLinesKey } from '@/components/use-pantry'
-import {
-	addGroceries,
-	deleteGrocery,
-	listGroceries,
-	renameGrocery,
-} from '@/lib/groceries/server'
-import {
-	deletePantryItem,
-	listPantry,
-	keepPantryItem,
-	restockPantryItem,
-	restorePantryItem,
-	setPantryItemBrand,
-	setPantryItemCount,
-	setPantryItemFrozen,
-	setPantryItemLevel,
-} from '@/lib/pantry/server'
+import { listGroceries } from '@/lib/groceries/server'
+import { listPantry } from '@/lib/pantry/server'
 import { cn } from '@/lib/utils/ui'
 
 // A kitchen page's place: the item whose details are open.
@@ -86,8 +72,6 @@ export async function loadKitchen() {
 
 	return pantry && groceries ? { pantry, groceries } : null
 }
-
-type PantryItem = NonNullable<Awaited<ReturnType<typeof listPantry>>>[number]
 
 // The kitchen on its way: a line for its heading over rows of food.
 export function KitchenPending({ view }: { view: KitchenView }) {
@@ -147,11 +131,6 @@ export function KitchenPage({
 	)
 }
 
-const dateFormat = new Intl.DateTimeFormat('en', {
-	month: 'short',
-	day: 'numeric',
-})
-
 const emptyPreview: PantryCategory[] = [
 	'spices',
 	'meat',
@@ -176,12 +155,6 @@ function PantryPreview() {
 	)
 }
 
-// Food going off within the week is worth using first; the week after is
-// worth knowing about.
-const weekDays = 7
-
-const horizonDays = 14
-
 function Pantry({
 	view,
 	search,
@@ -197,171 +170,21 @@ function Pantry({
 	const router = useRouter()
 	const { item: selectedId } = search
 	const here = pathOf[view]
+	const waiting = list.filter((line) => !line.checkedAt)
 
-	// A removed item leaves the list at once, and the pantry only once its
-	// undo has passed.
-	const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set())
+	const kitchen = useKitchen({
+		saved: loaded,
+		waiting,
+		// Drops any read already on its way, and waits for the fresh one
+		// (sync), so a change shown stays until it lands.
+		refresh: () => router.invalidate({ sync: true }),
+	})
 
-	// A level or count changed shows at the tap, until the kitchen is read
-	// again.
-	const [shown, patch] = useOptimistic(
-		loaded,
-		(now, change: { id: string; fields: Partial<PantryItem> }) =>
-			now.map((item) =>
-				item.id === change.id ? { ...item, ...change.fields } : item,
-			),
-	)
-
-	const items = shown.filter((item) => !hidden.has(item.id))
-
-	function show(id: string, on: boolean) {
-		setHidden((now) => {
-			const next = new Set(now)
-
-			if (on) next.delete(id)
-			else next.add(id)
-
-			return next
-		})
-	}
-
-	// Removed at once, on the server too, so it never comes back on its own;
-	// undo puts it back as it was, dates and count and all.
-	function remove(item: PantryItem) {
-		show(item.id, false)
-		// Back to the view it was removed from, so undo shows it there.
-		void navigate({ to: here, search: {}, resetScroll: false })
-
-		// The deletion alone, so undo still runs if only the refresh fails.
-		const removed = deletePantryItem({ data: { id: item.id } })
-
-		removed.then(
-			() => router.invalidate(),
-			() => {
-				show(item.id, true)
-				toast.error("couldn't remove that ingredient — try again")
-			},
-		)
-
-		async function restore() {
-			const back = {
-				id: item.id,
-				name: item.name,
-				category: item.category,
-				brand: item.brand,
-				level: item.level,
-				quantity: item.quantity,
-				createdAt: item.createdAt,
-				confirmedAt: item.confirmedAt,
-				boughtAt: item.boughtAt,
-				frozenAt: item.frozenAt,
-			}
-
-			try {
-				await removed
-				await restorePantryItem({
-					data: item.spriteKey ? { ...back, spriteKey: item.spriteKey } : back,
-				})
-				await router.invalidate()
-				show(item.id, true)
-			} catch {
-				toast.error(`couldn't bring back ${item.name} — try again`)
-			}
-		}
-
-		undoToast(`removed ${item.name}`, () => void restore())
-	}
-
-	// Food whose days are up is not counted on anywhere, but it is not
-	// dropped either: it waits at the top for the cook to say.
-	const kept = items.filter((item) => !item.expired)
-	const toCheck = items.filter((item) => item.expired)
-
+	const { items, kept } = kitchen
 	const selected = items.find((i) => i.id === selectedId) ?? null
 
-	// Whether a line for the food waits on the grocery list, or is on its
-	// way there.
-	const waiting = list.filter((line) => !line.checkedAt)
-	const [adding, setAdding] = useState<ReadonlySet<string>>(() => new Set())
-
-	const lineOf = (item: PantryItem) =>
-		waiting.find((line) => findInPantry(line.text, [item]))
-
-	const isListed = (item: PantryItem) => adding.has(item.id) || !!lineOf(item)
-
-	const client = useQueryClient()
-	// While a line changes, its stepper waits, so a quick second tap
-	// doesn't step from the same amount again.
-	const [changing, startChange] = useTransition()
-
-	// A line changed from a row: how much, or off the list.
-	function changeLine(work: () => Promise<void>) {
-		startChange(async () => {
-			try {
-				await work()
-				await router.invalidate()
-			} catch {
-				toast.error("couldn't change your list — try again")
-			}
-		})
-	}
-
-	// Low or out food: onto the list, back to enough, or no longer kept.
-	const actions: ShortActions = {
-		lineOf,
-		adding: (item) => adding.has(item.id),
-		changing,
-		step(line, by) {
-			changeLine(async () => {
-				await renameGrocery({
-					data: {
-						id: line.id,
-						text: stepShopping(withAmountSaid(line.text), by).slice(0, 200),
-					},
-				})
-			})
-		},
-		takeOff(line) {
-			changeLine(async () => {
-				await deleteGrocery({ data: { id: line.id } })
-				void client.invalidateQueries({ queryKey: groceryCountKey })
-			})
-		},
-		add(item) {
-			setAdding((now) => new Set(now).add(item.id))
-
-			void (async () => {
-				try {
-					await addGroceries({ data: [{ text: item.name }] })
-					void client.invalidateQueries({ queryKey: groceryCountKey })
-					toast(`added ${item.name} to your list`)
-					await router.invalidate()
-				} catch {
-					toast.error(`couldn't add ${item.name} — try again`)
-				}
-
-				setAdding((now) => {
-					const next = new Set(now)
-					next.delete(item.id)
-
-					return next
-				})
-			})()
-		},
-		haveEnough(item) {
-			startChange(async () => {
-				patch({ id: item.id, fields: { level: 'plenty' } })
-
-				try {
-					await setPantryItemLevel({ data: { id: item.id, level: 'plenty' } })
-					await router.invalidate()
-				} catch {
-					toast.error(`couldn't change ${item.name} — try again`)
-				}
-			})
-		},
-		remove,
-	}
+	const close = () =>
+		void navigate({ to: here, search: {}, resetScroll: false })
 
 	return (
 		<main className="flex-1">
@@ -371,10 +194,10 @@ function Pantry({
 				{view === 'groceries' ? (
 					<Need
 						list={list}
-						short={byShortness(
-							kept.filter((item) => getsMore(item) && !isListed(item)),
+						short={byShortness(kept).filter(
+							(item) => !kitchen.isListing(item) && !kitchen.lineOf(item),
 						)}
-						actions={actions}
+						kitchen={kitchen}
 					/>
 				) : items.length === 0 ? (
 					<>
@@ -397,12 +220,7 @@ function Pantry({
 						</section>
 					</>
 				) : (
-					<Timeline
-						kept={kept}
-						toCheck={toCheck}
-						onRemove={remove}
-						actions={actions}
-					/>
+					<Timeline kitchen={kitchen} />
 				)}
 			</div>
 
@@ -418,16 +236,18 @@ function Pantry({
 					initialFocus={() =>
 						document.querySelector<HTMLElement>('[data-sheet-done]')
 					}
-					onClose={() =>
-						void navigate({ to: here, search: {}, resetScroll: false })
-					}
+					onClose={close}
 				>
 					<DetailPanel
 						key={selected.id}
 						item={selected}
-						line={lineOf(selected)}
-						onPatch={(fields) => patch({ id: selected.id, fields })}
-						onRemove={() => remove(selected)}
+						kitchen={kitchen}
+						onRemove={() => {
+							// Back to the view it was removed from, so undo shows it
+							// there.
+							close()
+							kitchen.remove(selected)
+						}}
 					/>
 				</ItemSheet>
 			) : null}
@@ -435,21 +255,16 @@ function Pantry({
 	)
 }
 
-// How long food has left, in a cook's words, short enough for a pill.
-function daysWord(days: number) {
-	return days <= 0 ? 'today' : days === 1 ? 'tomorrow' : `${days} days`
-}
-
 // What the kitchen needs: the grocery list itself, to tick, change and add
 // to, and under it what the pantry says is low or out that isn't on it yet.
 function Need({
 	list,
 	short,
-	actions,
+	kitchen,
 }: {
 	list: GroceryItem[]
 	short: PantryItem[]
-	actions: ShortActions
+	kitchen: Kitchen
 }) {
 	return (
 		<GroceryList saved={list}>
@@ -464,33 +279,11 @@ function Need({
 					>
 						running low at home
 					</h3>
-					<ShortList items={short} actions={actions} />
+					<ShortList items={short} kitchen={kitchen} />
 				</section>
 			) : null}
 		</GroceryList>
 	)
-}
-
-// Out first, then low, each by name.
-const byShortness = (items: PantryItem[]) =>
-	[...items].sort(
-		(a, b) =>
-			Number(b.level === 'out') - Number(a.level === 'out') ||
-			a.name.localeCompare(b.name),
-	)
-
-// What can be done to food that's low or out, the same wherever it shows.
-type ListLine = { id: string; text: string }
-
-type ShortActions = {
-	lineOf: (item: PantryItem) => ListLine | undefined
-	adding: (item: PantryItem) => boolean
-	changing: boolean
-	add: (item: PantryItem) => void
-	step: (line: ListLine, by: 1 | -1) => void
-	takeOff: (line: ListLine) => void
-	haveEnough: (item: PantryItem) => void
-	remove: (item: PantryItem) => void
 }
 
 // Food that's low or out, as rows in one box as the list's aisles are: its
@@ -499,18 +292,18 @@ type ShortActions = {
 // details, which hold the other answers; on the list a menu holds them.
 function ShortList({
 	items,
-	actions,
+	kitchen,
 	opens = false,
 }: {
 	items: PantryItem[]
-	actions: ShortActions
+	kitchen: Kitchen
 	opens?: boolean
 }) {
 	return (
 		<ul className="bg-card border-border divide-border divide-y overflow-hidden rounded-xl border">
 			{items.map((item) => {
 				const out = item.level === 'out'
-				const line = actions.lineOf(item)
+				const line = kitchen.lineOf(item)
 
 				const body = (
 					<>
@@ -549,16 +342,16 @@ function ShortList({
 							<CartStepper
 								name={item.name}
 								text={line.text}
-								disabled={actions.changing}
-								onStep={(by) => actions.step(line, by)}
-								onTakeOff={() => actions.takeOff(line)}
+								disabled={kitchen.changing}
+								onStep={(by) => kitchen.step(line, by)}
+								onTakeOff={() => kitchen.unlist(line)}
 							/>
 						) : (
 							<button
 								type="button"
 								aria-label={`add ${item.name} to your list`}
-								disabled={actions.adding(item)}
-								onClick={() => actions.add(item)}
+								disabled={kitchen.isListing(item)}
+								onClick={() => kitchen.list(item)}
 								className="hover:bg-muted/60 border-input grid size-10 shrink-0 place-items-center rounded-md border transition-colors disabled:opacity-50"
 							>
 								<Plus size={16} weight="bold" aria-hidden />
@@ -573,13 +366,13 @@ function ShortList({
 										key: 'enough',
 										label: 'i have enough',
 										icon: CheckIcon,
-										onSelect: () => actions.haveEnough(item),
+										onSelect: () => kitchen.setLevel(item, 'plenty'),
 									},
 									{
 										key: 'remove',
 										label: 'don’t keep this',
 										icon: TrashIcon,
-										onSelect: () => actions.remove(item),
+										onSelect: () => kitchen.remove(item),
 									},
 								]}
 							/>
@@ -609,35 +402,10 @@ function Sprite({ item, className }: { item: PantryItem; className?: string }) {
 // What the kitchen holds, as a timeline of how long it has: what to use now,
 // this week and next, what it isn't sure is still there, what keeps, and
 // what to get more of. Each line opens its details.
-function Timeline({
-	kept,
-	toCheck,
-	onRemove,
-	actions,
-}: {
-	kept: PantryItem[]
-	actions: ShortActions
-	// Food bought for a meal whose days are up: probably eaten, maybe not.
-	toCheck: PantryItem[]
-	onRemove: (item: PantryItem) => void
-}) {
-	// Food to get more of sits in one place; what keeps a while, had or
-	// not, sits on its shelf, off the timeline.
-	const short = byShortness(kept.filter(getsMore))
-
-	const left = kept
-		.filter((item) => !keepsAWhile(item) && !getsMore(item))
-		.sort((a, b) => a.daysLeft - b.daysLeft || a.name.localeCompare(b.name))
-
-	const now = left.filter((item) => item.daysLeft <= 1)
-
-	const week = left.filter(
-		(item) => item.daysLeft > 1 && item.daysLeft <= weekDays,
-	)
-
-	const next = left.filter(
-		(item) => item.daysLeft > weekDays && item.daysLeft <= horizonDays,
-	)
+function Timeline({ kitchen }: { kitchen: Kitchen }) {
+	const { kept, toCheck, remove } = kitchen
+	const short = byShortness(kept)
+	const stretches = timelineOf(kept)
 
 	return (
 		<>
@@ -645,31 +413,17 @@ function Timeline({
 			{/* What's low or out, staple or fresh, as one line up top: the
 			    grocery list offers the same food, so here it waits folded
 			    and the fresh food stays first on screen. */}
-			{short.length ? <RunningLow items={short} actions={actions} /> : null}
-			{now.length ? (
-				<Stretch label="use now">
-					{now.map((item) => (
-						<FoodRow key={item.id} item={item} days onRemove={onRemove} />
+			{short.length ? <RunningLow items={short} kitchen={kitchen} /> : null}
+			{stretches.map((stretch) => (
+				<Stretch key={stretch.label} label={stretch.label}>
+					{stretch.items.map((item) => (
+						<FoodRow key={item.id} item={item} days onRemove={remove} />
 					))}
 				</Stretch>
-			) : null}
-			{week.length ? (
-				<Stretch label="this week">
-					{week.map((item) => (
-						<FoodRow key={item.id} item={item} days onRemove={onRemove} />
-					))}
-				</Stretch>
-			) : null}
-			{next.length ? (
-				<Stretch label="next week">
-					{next.map((item) => (
-						<FoodRow key={item.id} item={item} days onRemove={onRemove} />
-					))}
-				</Stretch>
-			) : null}
-			{toCheck.length ? <NotSure items={toCheck} onRemove={onRemove} /> : null}
+			))}
+			{toCheck.length ? <NotSure items={toCheck} kitchen={kitchen} /> : null}
 			{/* No fresh food yet: where it comes from, in its place. */}
-			{!left.length && !toCheck.length ? (
+			{!stretches.length && !toCheck.length ? (
 				<div className="border-foreground/30 flex items-center gap-3 rounded-xl border border-dashed p-4">
 					{/* Faded, as food not yet real is drawn. */}
 					<PantrySprite
@@ -710,13 +464,13 @@ function PantryTitle() {
 // and how many are on the list. Opened, it's the rows themselves.
 function RunningLow({
 	items,
-	actions,
+	kitchen,
 }: {
 	items: PantryItem[]
-	actions: ShortActions
+	kitchen: Kitchen
 }) {
 	const [open, setOpen] = useState(false)
-	const listed = items.filter((item) => actions.lineOf(item)).length
+	const listed = items.filter((item) => kitchen.lineOf(item)).length
 
 	return (
 		<section aria-label="running low" className="flex flex-col gap-1">
@@ -760,7 +514,7 @@ function RunningLow({
 					id="running-low-rows"
 					className="-mt-1 [&>ul]:rounded-t-none [&>ul]:border-t-0"
 				>
-					<ShortList items={items} actions={actions} opens />
+					<ShortList items={items} kitchen={kitchen} opens />
 				</div>
 			) : null}
 		</section>
@@ -929,27 +683,11 @@ function FoodRow({
 // is not counted on anywhere until the cook says it is still there.
 function NotSure({
 	items,
-	onRemove,
+	kitchen,
 }: {
 	items: PantryItem[]
-	onRemove: (item: PantryItem) => void
+	kitchen: Kitchen
 }) {
-	const router = useRouter()
-	const [pending, setPending] = useState<string>()
-
-	async function keep(item: PantryItem) {
-		setPending(item.id)
-
-		try {
-			await keepPantryItem({ data: { id: item.id } })
-			await router.invalidate()
-		} catch {
-			toast.error("couldn't keep that ingredient — try again")
-		} finally {
-			setPending(undefined)
-		}
-	}
-
 	return (
 		<Stretch label="still have these?">
 			{items.map((item) => (
@@ -966,8 +704,8 @@ function NotSure({
 					</span>
 					<button
 						type="button"
-						disabled={pending === item.id}
-						onClick={() => void keep(item)}
+						disabled={kitchen.changing}
+						onClick={() => kitchen.stillThere(item)}
 						className={buttonVariants({
 							variant: 'outline',
 							size: 'sm',
@@ -977,7 +715,7 @@ function NotSure({
 					</button>
 					<button
 						type="button"
-						onClick={() => onRemove(item)}
+						onClick={() => kitchen.remove(item)}
 						className={buttonVariants({
 							variant: 'ghost',
 							size: 'sm',
@@ -991,93 +729,17 @@ function NotSure({
 	)
 }
 
-// How long ago food came in, in days.
-function boughtAgo(days: number) {
-	return days === 0
-		? 'bought today'
-		: days === 1
-			? 'bought yesterday'
-			: `bought ${days} days ago`
-}
-
-// How long food has left, as a cook would say it.
-function keepsFor(days: number) {
-	if (days <= 0) return 'use today'
-
-	if (days === 1) return '1 day left'
-
-	if (days < 14) return `${days} days left`
-
-	if (days <= 60) return `~${Math.round(days / 7)} wks`
-
-	if (days <= 365) return `~${Math.max(1, Math.round(days / 30))} mo`
-
-	return 'keeps'
-}
-
-// Two states, not three: a food is had, or wanted. Low and out, kept apart
-// in the pantry's records, both mean get more, and a recipe still counts
-// low food as home.
-const getsMore = (item: { level: PantryLevel }) => item.level !== 'plenty'
-
-// How much is left, in words: a count when the cook keeps one, else whether
-// to get more.
-function leftOf(item: PantryItem) {
-	if (getsMore(item)) return 'get more'
-
-	return item.quantity === null ? 'enough' : `${item.quantity} left`
-}
-
 export function DetailPanel({
 	item,
-	line,
-	onPatch,
+	kitchen,
 	onRemove,
 }: {
 	item: PantryItem
-	// Its line waiting on the grocery list, if there is one.
-	line: { id: string; text: string } | undefined
-	// Shows a change on the page before the server has it.
-	onPatch: (fields: Partial<PantryItem>) => void
+	kitchen: Kitchen
 	onRemove: () => void
 }) {
-	const router = useRouter()
-	const client = useQueryClient()
-	const [pending, startSave] = useTransition()
-
-	// Low or out is only said; the list takes it when the cook asks.
-	function addToList(text: string) {
-		save(async () => {
-			await addGroceries({ data: [{ text: text.slice(0, 200) }] })
-			void client.invalidateQueries({ queryKey: groceryCountKey })
-			toast(`added ${item.name} to your list`)
-		})
-	}
-
-	// Sends a change, then reads the kitchen again. Given what it changes, the
-	// page shows it at once; a failure shows the kitchen as the server has it.
-	function save(send: () => Promise<void>, fields?: Partial<PantryItem>) {
-		startSave(async () => {
-			if (fields) onPatch(fields)
-
-			try {
-				await send()
-			} catch {
-				toast.error("couldn't update how much is left — try again")
-			}
-
-			// Waits for the fresh read itself (sync), so the change shown stays
-			// until it lands. The change is made; a failed read leaves the page.
-			await router.invalidate({ sync: true }).catch(() => undefined)
-			// Pages that read the list apart from their loader read it again.
-			void client.invalidateQueries({ queryKey: groceryLinesKey })
-		})
-	}
-
-	const food = foodOf(item.name)
-	// Food kept one by one can also say how many, under its level.
-	const counted = food?.kind === 'count'
-	const packs = counted ? food.packs : []
+	const pending = kitchen.changing || kitchen.isListing(item)
+	const { counted, packs } = packsOf(item)
 
 	return (
 		<div className="flex flex-col gap-4">
@@ -1093,65 +755,23 @@ export function DetailPanel({
 			<BrandField
 				food={item.name}
 				brand={item.brand}
-				onBrand={(brand) =>
-					save(
-						async () => {
-							await setPantryItemBrand({
-								data: { id: item.id, brand: brand ?? '' },
-							})
-						},
-						{ brand },
-					)
-				}
+				onBrand={(brand) => kitchen.setBrand(item, brand)}
 			/>
 			<PantryNeed
 				name={item.name}
 				level={item.level}
-				line={line}
+				line={kitchen.lineOf(item)}
 				disabled={pending}
-				onLevel={(level) =>
-					save(
-						async () => {
-							await setPantryItemLevel({ data: { id: item.id, level } })
-						},
-						{ level },
-					)
-				}
-				onAdd={addToList}
-				onStep={(listed, by) =>
-					save(async () => {
-						await renameGrocery({
-							data: {
-								id: listed.id,
-								text: stepShopping(withAmountSaid(listed.text), by).slice(
-									0,
-									200,
-								),
-							},
-						})
-					})
-				}
-				onTakeOff={(listed) =>
-					save(async () => {
-						await deleteGrocery({ data: { id: listed.id } })
-						void client.invalidateQueries({ queryKey: groceryCountKey })
-					})
-				}
+				onLevel={(level) => kitchen.setLevel(item, level)}
+				onAdd={(text) => kitchen.list(item, text)}
+				onStep={kitchen.step}
+				onTakeOff={kitchen.unlist}
 			/>
 			{counted && !getsMore(item) ? (
 				<Counter
 					key={item.quantity ?? 'none'}
 					count={item.quantity}
-					onCount={(count) =>
-						save(
-							async () => {
-								await setPantryItemCount({
-									data: { id: item.id, count },
-								})
-							},
-							{ quantity: count },
-						)
-					}
+					onCount={(count) => kitchen.setCount(item, count)}
 				/>
 			) : null}
 			{/* Bought more: a pack's worth onto the count, or just plenty. */}
@@ -1161,13 +781,7 @@ export function DetailPanel({
 						key={pack ?? 'more'}
 						type="button"
 						disabled={pending}
-						onClick={() =>
-							save(async () => {
-								await restockPantryItem({
-									data: pack ? { id: item.id, added: pack } : { id: item.id },
-								})
-							})
-						}
+						onClick={() => kitchen.restock(item, pack)}
 						className={buttonVariants({
 							variant: 'outline',
 							size: 'lg',
@@ -1183,18 +797,7 @@ export function DetailPanel({
 					<button
 						type="button"
 						disabled={pending}
-						onClick={() => {
-							const frozen = !item.frozenAt
-
-							save(async () => {
-								await setPantryItemFrozen({ data: { id: item.id, frozen } })
-								toast(
-									frozen
-										? `${item.name} is in the freezer`
-										: `${item.name} is out of the freezer`,
-								)
-							})
-						}}
+						onClick={() => kitchen.freeze(item, !item.frozenAt)}
 						className={buttonVariants({
 							variant: 'outline',
 							size: 'lg',
@@ -1212,30 +815,12 @@ export function DetailPanel({
 						{pantryCategoryLabels[item.category]}
 					</dd>
 				</div>
-				<div className="flex justify-between py-0.5">
-					<dt>bought</dt>
-					<dd className="text-foreground font-semibold">
-						{item.boughtDaysAgo < 7
-							? boughtAgo(item.boughtDaysAgo).replace(/^bought /, '')
-							: dateFormat.format(item.boughtAt).toLowerCase()}
-					</dd>
-				</div>
-				{item.frozenAt ? (
-					<div className="flex justify-between py-0.5">
-						<dt>frozen</dt>
-						<dd className="text-foreground font-semibold">
-							{dateFormat.format(item.frozenAt).toLowerCase()}
-						</dd>
+				{datesOf(item).map(({ label, value }) => (
+					<div key={label} className="flex justify-between py-0.5">
+						<dt>{label}</dt>
+						<dd className="text-foreground font-semibold">{value}</dd>
 					</div>
-				) : null}
-				{item.level === 'out' || item.daysLeft > 365 ? null : (
-					<div className="flex justify-between py-0.5">
-						<dt>keeps</dt>
-						<dd className="text-foreground font-semibold">
-							{keepsFor(item.daysLeft)}
-						</dd>
-					</div>
-				)}
+				))}
 			</dl>
 			<div className="flex w-full items-center justify-between gap-2">
 				<button
@@ -1254,8 +839,7 @@ export function DetailPanel({
 	)
 }
 
-// A count for food kept one by one, if the cook keeps one. Taps show at once
-// and only the count they settle on is saved, so quick taps all land.
+// A count for food kept one by one, if the cook keeps one.
 function Counter({
 	count,
 	onCount,
@@ -1263,37 +847,7 @@ function Counter({
 	count: number | null
 	onCount: (count: number) => void
 }) {
-	const [shown, setShown] = useState(count)
-	const now = shown ?? 0
-	const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-	const waiting = useRef<number>(undefined)
-	const send = useRef(onCount)
-
-	useEffect(() => {
-		send.current = onCount
-	})
-
-	// A count still waiting when the sheet closes is saved, not lost.
-	useEffect(
-		() => () => {
-			clearTimeout(timer.current)
-
-			if (waiting.current !== undefined) send.current(waiting.current)
-		},
-		[],
-	)
-
-	function set(next: number) {
-		const bounded = Math.min(pantryQuantityMax, Math.max(0, next))
-
-		setShown(bounded)
-		waiting.current = bounded
-		clearTimeout(timer.current)
-		timer.current = setTimeout(() => {
-			waiting.current = undefined
-			send.current(bounded)
-		}, 500)
-	}
+	const { shown, step, none, most } = useSettledCount(count, onCount)
 
 	const stepClassName =
 		'border-border bg-background hover:bg-kitchen-yolk/40 flex size-11 items-center justify-center rounded-md border disabled:opacity-40'
@@ -1304,8 +858,8 @@ function Counter({
 				<button
 					type="button"
 					aria-label="one fewer"
-					disabled={now <= 0}
-					onClick={() => set(now - 1)}
+					disabled={none}
+					onClick={() => step(-1)}
 					className={stepClassName}
 				>
 					<Minus size={16} weight="bold" aria-hidden />
@@ -1319,8 +873,8 @@ function Counter({
 				<button
 					type="button"
 					aria-label="one more"
-					disabled={now >= pantryQuantityMax}
-					onClick={() => set(now + 1)}
+					disabled={most}
+					onClick={() => step(1)}
 					className={stepClassName}
 				>
 					<Plus size={16} weight="bold" aria-hidden />

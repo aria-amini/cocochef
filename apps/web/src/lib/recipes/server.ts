@@ -48,7 +48,7 @@ async function withSignedImage<T extends { imageUrl: string | null }>(
 	}
 }
 
-export const listShelf = createServerFn({ method: 'GET' }).handler(async () => {
+export const readShelf = createServerOnlyFn(async () => {
 	const viewer = await getViewerId()
 
 	const [shelf, inProgress] = await Promise.all([
@@ -70,6 +70,10 @@ export const listShelf = createServerFn({ method: 'GET' }).handler(async () => {
 		recipes: await Promise.all(shelf.recipes.map(withSignedImage)),
 	}
 })
+
+export const listShelf = createServerFn({ method: 'GET' }).handler(() =>
+	readShelf(),
+)
 
 // How ready each recipe on the shelf is to cook. Read apart from the shelf,
 // so the page never waits on the kitchen to draw.

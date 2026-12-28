@@ -17,6 +17,7 @@ const outsideShell = [
 	'api/img.ts',
 	'api/oven.ts',
 	'api/photos.$.ts',
+	'api/v1.$.ts',
 ]
 
 function routeFiles(dir: string, prefix = ''): string[] {

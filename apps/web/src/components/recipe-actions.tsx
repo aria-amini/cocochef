@@ -1,3 +1,4 @@
+import type { StartingPoint } from '@cocochef/shared/recipes/editing'
 import { useNavigate } from '@tanstack/react-router'
 import {
 	createContext,
@@ -9,7 +10,6 @@ import {
 } from 'react'
 
 import { ImportDialog } from '@/components/import-link'
-import type { StartingPoint } from '@/components/start-from'
 
 type RecipeActions = {
 	// Opens the one box, optionally already holding a query. Given `onUse`, it

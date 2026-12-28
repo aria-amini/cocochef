@@ -1,22 +1,23 @@
-import { stepShopping } from '@cocochef/shared/groceries/amounts'
 import type { PantryLevel } from '@cocochef/shared/pantry/model'
-import { Minus, Plus, ShoppingCartIcon } from '@phosphor-icons/react'
-import { useState } from 'react'
-
 import {
-	amountShown,
-	CartStepper,
-	withAmountSaid,
-} from '@/components/recipe-shop'
+	needs,
+	useNeed,
+	type ListLine,
+} from '@cocochef/shared/pantry/use-kitchen'
+import { amountShown } from '@cocochef/shared/recipes/use-recipe-shop'
+import { Minus, Plus, ShoppingCartIcon } from '@phosphor-icons/react'
+
+import { CartStepper } from '@/components/cart-stepper'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils/ui'
 
-type Need = 'low' | 'out' | 'extra'
+const picked = {
+	low: 'bg-kitchen-yolk/30',
+	out: 'bg-kitchen-tomato/15',
+	extra: 'bg-kitchen-basil/20',
+}
 
-// Why a kept food might be bought: it's low, it's out, or there's enough
-// but more is wanted. None picked means there's enough. Low and out are the
-// pantry's to say; extra is having it and listing it anyway, so picking it
-// lists the food, and unpicking it takes it off.
+// Why a kept food might be bought, and how much of it once it's wanted.
 export function PantryNeed({
 	name,
 	level,
@@ -30,56 +31,27 @@ export function PantryNeed({
 	name: string
 	level: PantryLevel
 	// The food's line waiting on the grocery list, if there is one.
-	line: { id: string; text: string } | undefined
+	line: ListLine | undefined
 	disabled?: boolean
 	onLevel: (level: PantryLevel) => void
 	onAdd: (text: string) => void
-	onStep: (line: { id: string; text: string }, by: 1 | -1) => void
-	onTakeOff: (line: { id: string; text: string }) => void
+	onStep: (line: ListLine, by: 1 | -1) => void
+	onTakeOff: (line: ListLine) => void
 }) {
-	const [text, setText] = useState(() => withAmountSaid(name))
-	const least = stepShopping(text, -1) === text
-
-	const need: Need | undefined =
-		level === 'low'
-			? 'low'
-			: level === 'out'
-				? 'out'
-				: line
-					? 'extra'
-					: undefined
-
-	function pick(next: Need) {
-		if (need === next) {
-			if (next === 'extra') {
-				if (line) onTakeOff(line)
-			} else onLevel('plenty')
-
-			return
-		}
-
-		if (next === 'extra') {
-			if (level !== 'plenty') onLevel('plenty')
-
-			if (!line) onAdd(text)
-		} else onLevel(next)
-	}
+	const { need, pick, text, least, step } = useNeed({
+		name,
+		level,
+		line,
+		onLevel,
+		onAdd,
+		onTakeOff,
+	})
 
 	return (
 		<div className="flex flex-col gap-3">
 			<fieldset className="border-input grid w-full grid-cols-3 overflow-hidden rounded-md border">
 				<legend className="sr-only">need more?</legend>
-				{(
-					[
-						{ need: 'low', label: 'low', picked: 'bg-kitchen-yolk/30' },
-						{ need: 'out', label: 'out', picked: 'bg-kitchen-tomato/15' },
-						{
-							need: 'extra',
-							label: 'want more',
-							picked: 'bg-kitchen-basil/20',
-						},
-					] as const
-				).map((option) => {
+				{needs.map((option) => {
 					const on = need === option.need
 
 					return (
@@ -91,7 +63,7 @@ export function PantryNeed({
 							onClick={() => pick(option.need)}
 							className={cn(
 								'border-input flex min-h-11 items-center justify-center px-2 text-sm font-semibold transition-colors not-first:border-l disabled:opacity-60',
-								on ? option.picked : 'hover:bg-muted/60',
+								on ? picked[option.need] : 'hover:bg-muted/60',
 							)}
 						>
 							{option.label}
@@ -127,7 +99,7 @@ export function PantryNeed({
 							type="button"
 							aria-label={`less ${name}`}
 							disabled={least}
-							onClick={() => setText((now) => stepShopping(now, -1))}
+							onClick={() => step(-1)}
 							className="grid size-10 place-items-center rounded-full disabled:opacity-30"
 						>
 							<Minus size={16} weight="bold" aria-hidden />
@@ -138,7 +110,7 @@ export function PantryNeed({
 						<button
 							type="button"
 							aria-label={`more ${name}`}
-							onClick={() => setText((now) => stepShopping(now, 1))}
+							onClick={() => step(1)}
 							className="grid size-10 place-items-center rounded-full"
 						>
 							<Plus size={16} weight="bold" aria-hidden />

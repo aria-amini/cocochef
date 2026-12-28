@@ -1,18 +1,10 @@
+import { useOnlineRecipes } from '@cocochef/shared/discover/use-online-recipes'
+import type { StartingPoint } from '@cocochef/shared/recipes/editing'
 import { useSettled } from '@cocochef/shared/utils/use-settled'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react'
 import { useEffect } from 'react'
 
 import { useRecipeActions } from '@/components/recipe-actions'
-import { useOnlineRecipes } from '@/components/recipe-online'
-
-// What a recipe found online gives one being written: its lines, and where it
-// came from, to credit.
-export type StartingPoint = {
-	title: string
-	sourceUrl: string | undefined
-	ingredients: string[]
-	steps: string[]
-}
 
 // A name this short says nothing about the dish yet.
 const nameMin = 3
