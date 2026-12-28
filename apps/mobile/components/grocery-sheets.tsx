@@ -1,4 +1,5 @@
 import { shoppingUnitsFor } from '@cocochef/shared/groceries/amounts'
+import { groceryTextMax } from '@cocochef/shared/groceries/model'
 import type { GroceryItem } from '@cocochef/shared/groceries/use-grocery-list'
 import { useGroceryShare } from '@cocochef/shared/groceries/use-grocery-share'
 import { ingredientItemLook } from '@cocochef/shared/pantry/sprites'
@@ -13,9 +14,6 @@ import { Sheet } from '~/components/sheet'
 import { Sprite } from '~/components/sprite'
 import { Broken, Button, Field, Loading, Text } from '~/components/ui'
 import { serverUrl } from '~/lib/server'
-
-// The longest a line on the list can be.
-const nameMax = 200
 
 // One item up close: its name, brand and amount, and the recipes it is for.
 // Changes are kept as it closes.
@@ -83,7 +81,7 @@ export function GroceryDetails({
 					value={text}
 					onChangeText={setText}
 					onSubmitEditing={finish}
-					maxLength={nameMax}
+					maxLength={groceryTextMax}
 					autoCapitalize="none"
 					returnKeyType="done"
 					className="flex-1"
@@ -93,7 +91,7 @@ export function GroceryDetails({
 				<AmountBar
 					line={text}
 					onChange={(next) => {
-						if (next.length <= nameMax) setText(next)
+						if (next.length <= groceryTextMax) setText(next)
 					}}
 					units={shoppingUnitsFor(text)}
 				/>

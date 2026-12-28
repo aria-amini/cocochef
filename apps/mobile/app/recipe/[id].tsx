@@ -64,14 +64,7 @@ export default function RecipeScreen() {
 	if (recipe.data?.owned && !recipe.data.finalizedAt)
 		return <Redirect href={{ pathname: '/edit/[id]', params: { id } }} />
 
-	// What's ticked is told by its place, so new lines start unticked.
-	if (recipe.data) {
-		const { ingredients, steps } = recipe.data
-
-		return (
-			<Reader key={JSON.stringify([ingredients, steps])} recipe={recipe.data} />
-		)
-	}
+	if (recipe.data) return <Reader recipe={recipe.data} />
 
 	if (recipe.error)
 		return <Broken error={recipe.error} retry={() => void recipe.refetch()} />
@@ -79,8 +72,13 @@ export default function RecipeScreen() {
 	return <Notice>you can’t open this recipe. it may be private or gone.</Notice>
 }
 
+const nothing: ReadonlySet<string> = new Set()
+
 function Reader({ recipe }: { recipe: Recipe }) {
-	const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
+	// What's ticked is told by its place, so new lines start unticked.
+	const lines = JSON.stringify([recipe.ingredients, recipe.steps])
+	const [ticked, setTicked] = useState({ lines, items: nothing })
+	const checked = ticked.lines === lines ? ticked.items : nothing
 	const shop = useRecipeShop(recipe.id, recipe.ingredients)
 	const router = useRouter()
 	const refresh = useRecipeRefresh()
@@ -90,12 +88,12 @@ function Reader({ recipe }: { recipe: Recipe }) {
 	const shareable = recipe.owned && !!recipe.finalizedAt
 
 	const toggle = (item: string) =>
-		setChecked((current) => {
-			const next = new Set(current)
+		setTicked((current) => {
+			const next = new Set(current.lines === lines ? current.items : nothing)
 
 			if (!next.delete(item)) next.add(item)
 
-			return next
+			return { lines, items: next }
 		})
 
 	// Every step ticked off: the cook is most likely done.

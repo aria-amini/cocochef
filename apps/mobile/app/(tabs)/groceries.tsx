@@ -1,5 +1,6 @@
 import { shelved } from '@cocochef/shared/groceries/aisles'
 import { stepShopping } from '@cocochef/shared/groceries/amounts'
+import { groceryTextMax } from '@cocochef/shared/groceries/model'
 import {
 	byRecipe,
 	useGroceryList,
@@ -328,6 +329,12 @@ function EditRow({
 	const amount = amountOf(item.text)
 	const name = amount ? amount.rest : item.text
 
+	const step = (by: 1 | -1) => {
+		const next = stepShopping(item.text, by)
+
+		if (next.length <= groceryTextMax) onChange(next)
+	}
+
 	return (
 		<View
 			className={twMerge(
@@ -360,7 +367,7 @@ function EditRow({
 					size={14}
 					label={`less ${name}`}
 					disabled={!amount}
-					onPress={() => onChange(stepShopping(item.text, -1))}
+					onPress={() => step(-1)}
 				/>
 				<Text className="min-w-9 text-center text-sm font-bold tabular-nums">
 					{amount ? withAmount(amount.quantity, amount.unit, '').trim() : '–'}
@@ -369,7 +376,7 @@ function EditRow({
 					icon={PlusIcon}
 					size={14}
 					label={`more ${name}`}
-					onPress={() => onChange(stepShopping(item.text, 1))}
+					onPress={() => step(1)}
 				/>
 			</View>
 			<IconButton

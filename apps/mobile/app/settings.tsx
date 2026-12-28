@@ -377,6 +377,7 @@ function ProfileForm({
 			<Field
 				accessibilityLabel="name on your page"
 				value={displayName}
+				editable={!update.isPending}
 				onChangeText={setDisplayName}
 				maxLength={80}
 			/>
@@ -384,6 +385,7 @@ function ProfileForm({
 			<Field
 				accessibilityLabel="your link"
 				value={handle}
+				editable={!update.isPending}
 				onChangeText={(text) => setHandle(text.toLowerCase())}
 				autoCapitalize="none"
 				autoCorrect={false}
