@@ -31,9 +31,17 @@ export default defineToolkit({
 	tests: { unit: false, server: false, browser: false },
 	config: {
 		fmt: {
-			ignorePatterns: (preset) => [...preset, 'apps/web/src/db/migrations/**'],
+			ignorePatterns: (preset) => [
+				...preset,
+				'apps/web/src/db/migrations/**',
+				// Metro writes this one in its own style.
+				'apps/mobile/uniwind-types.d.ts',
+			],
 		},
 		lint: {
+			// The phone app has no DOM, Tailwind or shadcn, which most of these
+			// rules are about. Its own `check` type-checks it.
+			ignorePatterns: (preset) => [...preset, 'apps/mobile/**'],
 			rules: {
 				// The theme declares leading-poster in @theme inline, but the rule
 				// cannot resolve values declared that way, so it is allow-listed by

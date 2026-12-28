@@ -7,6 +7,8 @@
 		// shadcn component library: reachable only from each other until an app route imports them
 		"apps/web/src/components/ui/**",
 	],
+	// Its own workspace, which `check` covers there.
+	"ignorePatterns": ["apps/mobile/**"],
 	"ignoreDependencies": [
 		// Build tooling: mise-tasks/ imports execa, styles.css imports shadcn CSS
 		"execa",
@@ -15,6 +17,9 @@
 		"country-flag-icons",
 	],
 	"rules": {
+		// Shared code calls the website's server functions through `@/`, which the
+		// phone app swaps for its own (AGENTS.md, "Phone app").
+		"package-cycles": "off",
 		// Nitro bundles app code into .output, so packages the app imports are
 		// devDependencies. dependencies holds only what runs outside the bundle:
 		// varlock for `start`, and drizzle-orm and pg for migrations.
