@@ -1,3 +1,5 @@
+import { randomInt } from 'node:crypto'
+
 import { drizzleAdapter } from '@better-auth/drizzle-adapter'
 import { phoneClientId } from '@cocochef/shared/phone/contract'
 import { betterAuth } from 'better-auth'
@@ -9,6 +11,16 @@ import { account, deviceCode, session, user, verification } from '@/db/schema'
 import { serverEnv as env } from '@/env.server'
 
 import { proxyCredentials, proxyUrls } from './proxy-config'
+
+// Letters alone, without the two that look like digits: the code travels in a
+// link, where one such as 23456789 or 2E234567 would be read as a number.
+const codeLetters = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
+
+const makeUserCode = () =>
+	Array.from(
+		{ length: 8 },
+		() => codeLetters[randomInt(codeLetters.length)],
+	).join('')
 
 const appUrl = new URL(env.BETTER_AUTH_URL)
 
@@ -119,6 +131,7 @@ function createAuth() {
 				verificationUri: '/settings/phone',
 				expiresIn: '10m',
 				interval: '2s',
+				generateUserCode: makeUserCode,
 				validateClient: (clientId) => clientId === phoneClientId,
 			}),
 			bearer(),
