@@ -32,6 +32,7 @@ import { RecipePicture } from '~/components/recipe-picture'
 import { SaveChip } from '~/components/save-chip'
 import { Text } from '~/components/ui'
 import { usePull, useRefresh } from '~/lib/kitchen'
+import { useMounted } from '~/lib/mounted'
 import { color } from '~/lib/theme'
 import { toast } from '~/shims/toast'
 
@@ -69,6 +70,9 @@ export function Finder({
 	const open = (id: string) =>
 		router.push({ pathname: '/recipe/[id]', params: { id } })
 
+	const refreshShelf = useRefresh('shelf', 'recipe', 'pantry')
+	const mounted = useMounted()
+
 	const finder = useFinder({
 		value,
 		filters,
@@ -78,11 +82,11 @@ export function Finder({
 		},
 		shown,
 		canWrite: !onUse,
+		onShelfChange: refreshShelf,
 		onOpen: open,
 	})
 
 	const { options, sections, busy, run } = finder
-	const refreshShelf = useRefresh('shelf', 'recipe')
 	const pull = usePull(refresh ?? (async () => {}))
 
 	const items: Item[] = sections.flatMap(({ label, from, to }) => [
@@ -99,6 +103,9 @@ export function Finder({
 				case 'recipe': {
 					const id = await finder.recipeIdFor(option.recipe)
 
+					// Closed before the page was read: nothing was picked.
+					if (!mounted()) return
+
 					if (onUse) await onUse({ id, url: option.recipe.url })
 					else open(id)
 
@@ -110,13 +117,16 @@ export function Finder({
 						data: { url: option.url, keep: !onUse },
 					})
 
+					if (!onUse) void refreshShelf()
+
+					if (!mounted()) return
+
 					if (onUse) {
 						await onUse({ id: recipe.id, url: option.url })
 
 						return
 					}
 
-					void refreshShelf()
 					toast(`${recipe.title} is on your shelf`)
 					setValue('')
 					open(recipe.id)

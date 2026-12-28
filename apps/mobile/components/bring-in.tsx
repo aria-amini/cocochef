@@ -16,6 +16,7 @@ import { Finder } from '~/components/finder'
 import { Sheet } from '~/components/sheet'
 import { Button, Field, Text } from '~/components/ui'
 import { useRefresh } from '~/lib/kitchen'
+import { useMounted } from '~/lib/mounted'
 import { color } from '~/lib/theme'
 
 type Way = 'link' | 'paste' | 'find'
@@ -113,25 +114,50 @@ export function BringIn({
 				/>
 			) : null}
 			{way === 'find' ? (
-				<Sheet title="start from a recipe" onClose={close} scrolls={false}>
-					<Finder
-						initial={named}
-						onUse={async ({ id, url }) => {
-							const recipe = await getRecipe({ data: { id } })
-
-							if (!recipe) throw new Error("couldn't read this recipe")
-							close()
-							onStart({
-								title: recipe.title,
-								sourceUrl: recipe.sourceUrl ?? url,
-								ingredients: recipe.ingredients,
-								steps: recipe.steps,
-							})
-						}}
-					/>
-				</Sheet>
+				<FindSheet
+					named={named}
+					onClose={close}
+					onStart={(start) => {
+						close()
+						onStart(start)
+					}}
+				/>
 			) : null}
 		</>
+	)
+}
+
+function FindSheet({
+	named,
+	onClose,
+	onStart,
+}: {
+	named: string
+	onClose: () => void
+	onStart: (start: StartingPoint) => void
+}) {
+	const mounted = useMounted()
+
+	return (
+		<Sheet title="start from a recipe" onClose={onClose} scrolls={false}>
+			<Finder
+				initial={named}
+				onUse={async ({ id, url }) => {
+					const recipe = await getRecipe({ data: { id } })
+
+					// Closed while it was read, it must not write over what came after.
+					if (!mounted()) return
+
+					if (!recipe) throw new Error("couldn't read this recipe")
+					onStart({
+						title: recipe.title,
+						sourceUrl: recipe.sourceUrl ?? url,
+						ingredients: recipe.ingredients,
+						steps: recipe.steps,
+					})
+				}}
+			/>
+		</Sheet>
 	)
 }
 

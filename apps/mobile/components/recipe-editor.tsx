@@ -358,6 +358,10 @@ export function RecipeEditor({
 							onImported={async (imported) => {
 								await refresh().catch(() => undefined)
 								toast(`${imported.title} is on your shelf`)
+
+								// Notes or a photo already here aren't part of it: they stay
+								// until they're saved or thrown away.
+								if (worthKeeping(changes, !!recipe)) return
 								leaveTo(imported.id)
 							}}
 							onPaste={sortPasted}
