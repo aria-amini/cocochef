@@ -31,7 +31,10 @@ export function GroceryDetails({
 	onClose: () => void
 }) {
 	const router = useRouter()
-	const [text, setText] = useState(item.text)
+	// Until it's typed over, the name is the list's own, which may change.
+	const [typed, setText] = useState<string>()
+	const text = typed ?? item.text
+
 	function finish() {
 		const name = text.trim()
 
