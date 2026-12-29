@@ -154,7 +154,9 @@ describe('groceries', () => {
 			['2 tbsp butter', 'dairy'],
 			['milk', 'dairy'],
 		])
-		expect(items[1]?.recipes).toEqual([{ id: pasta, title: 'pasta' }])
+		expect(items[1]?.recipes).toEqual([
+			{ id: pasta, title: 'pasta', made: true },
+		])
 		expect(items[0]?.recipes).toEqual([])
 	})
 
@@ -219,7 +221,7 @@ describe('groceries', () => {
 		)
 
 		expect((await listGroceriesForUser(userId, db))[0]?.recipes).toEqual([
-			{ id: pasta, title: 'pasta' },
+			{ id: pasta, title: 'pasta', made: true },
 		])
 	})
 
@@ -242,7 +244,7 @@ describe('groceries', () => {
 
 		const [left] = await listGroceriesForUser(userId, db)
 		expect(left?.text).toBe('1 onion')
-		expect(left?.recipes).toEqual([{ id: pasta, title: 'pasta' }])
+		expect(left?.recipes).toEqual([{ id: pasta, title: 'pasta', made: true }])
 	})
 
 	test('keeps the id a list gave an item, so a tick right away lands', async ({
