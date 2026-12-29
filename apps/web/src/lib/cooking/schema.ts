@@ -82,6 +82,8 @@ const usedUpItem = createSelectSchema(pantryItems).pick({
 export const unfinishCookInput = cookingId.extend({
 	// When the cook was finished, so only food it left as it was comes back.
 	finishedAt: z.coerce.date(),
+	// The meal it was kept as.
+	mealId: z.string().min(1).optional(),
 	plan: cookPlanInput.omit({ recipeId: true, groceries: true }).nullable(),
 	groceries: letGo.optional(),
 	items: z

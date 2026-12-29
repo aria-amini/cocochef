@@ -181,7 +181,7 @@ export async function setGroceryCheckedForUser(
 	checked: boolean,
 	database: Database = getDb(),
 ) {
-	const done = await database.transaction(async (tx) => {
+	return database.transaction(async (tx) => {
 		// Locked, so two ticks at once cannot both stock the food.
 		const [line] = await tx
 			.select()
@@ -243,19 +243,19 @@ export async function setGroceryCheckedForUser(
 			.where(eq(groceryItems.id, id))
 			.returning()
 
+		// While the line is still held: a cart cleared next takes it, and what it
+		// was for, with it.
+		await planWhatFor(userId, id, tx)
+
 		return { item: item ?? line }
 	})
-
-	if (checked && done) await planWhatFor(userId, id, database)
-
-	return done
 }
 
 // Food bought for a recipe is a meal on its way: the recipe goes in progress,
 // or back in it when it was cooked or dropped before its food was bought. Only
 // once all of it is home or listed, though: one food added on its own doesn't
 // start a recipe. What a kitchen keeps on hand, as salt, is taken as home.
-async function planWhatFor(userId: string, id: string, database: Database) {
+async function planWhatFor(userId: string, id: string, database: Queryable) {
 	const wanted = await database
 		.select({ recipeId: groceryItemRecipes.recipeId })
 		.from(groceryItemRecipes)

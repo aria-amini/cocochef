@@ -201,18 +201,24 @@ export async function dropPlanForUser(
 	database: Database = getDb(),
 	withGroceries = false,
 ) {
-	await clearTicks(database, userId, recipeId)
+	return database.transaction(async (tx) => {
+		await clearTicks(tx, userId, recipeId)
 
-	const groceries = withGroceries
-		? await letGoOfRecipeForUser(userId, recipeId, database)
-		: undefined
+		const [plan] = await tx
+			.delete(cookPlans)
+			.where(planOf(userId, recipeId))
+			.returning({ skipped: cookPlans.skipped, plannedAt: cookPlans.plannedAt })
 
-	const [plan] = await database
-		.delete(cookPlans)
-		.where(planOf(userId, recipeId))
-		.returning({ skipped: cookPlans.skipped, plannedAt: cookPlans.plannedAt })
+		// Not in progress, its groceries were listed on their own, and stay.
+		if (!plan) return null
 
-	return plan ? { ...plan, groceries } : null
+		return {
+			...plan,
+			groceries: withGroceries
+				? await letGoOfRecipeForUser(userId, recipeId, tx)
+				: undefined,
+		}
+	})
 }
 
 // Cooked: off what's in progress, the fresh food it used up marked out, and
@@ -275,14 +281,16 @@ export async function finishCookForUser(
 				})
 				.where(and(eq(pantryItems.id, item.id), eq(pantryItems.userId, userId)))
 
+		const mealId = randomUUID()
+
 		await tx.insert(cookedMeals).values({
-			id: randomUUID(),
+			id: mealId,
 			userId,
 			recipeId: data.recipeId,
 			cookedAt: finishedAt,
 		})
 
-		return { plan: plan ?? null, items, finishedAt, groceries }
+		return { plan: plan ?? null, items, finishedAt, groceries, mealId }
 	})
 }
 
@@ -369,15 +377,16 @@ export async function unfinishCookForUser(
 		if (data.groceries)
 			await takeUpRecipeForUser(userId, data.recipeId, data.groceries, tx)
 
-		await tx
-			.delete(cookedMeals)
-			.where(
-				and(
-					eq(cookedMeals.userId, userId),
-					eq(cookedMeals.recipeId, data.recipeId),
-					eq(cookedMeals.cookedAt, data.finishedAt),
-				),
-			)
+		await tx.delete(cookedMeals).where(
+			and(
+				eq(cookedMeals.userId, userId),
+				eq(cookedMeals.recipeId, data.recipeId),
+				// An app from before finishing named its meal knows only when.
+				data.mealId
+					? eq(cookedMeals.id, data.mealId)
+					: eq(cookedMeals.cookedAt, data.finishedAt),
+			),
+		)
 
 		// Saved again since, the newer plan stands.
 		if (plan)
