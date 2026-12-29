@@ -11,6 +11,7 @@ import { PageFrame } from '@/components/page-frame'
 import { FinderPanel } from '@/components/recipe-finder'
 import { RecipeGlyph } from '@/components/recipe-glyph'
 import { buttonVariants } from '@/components/ui/button'
+import { signInFirst } from '@/lib/auth/functions'
 import { popularRecipes } from '@/lib/discover/server'
 import { homeNow } from '@/lib/home/server'
 import { useKeptMatch } from '@/lib/kept-match'
@@ -28,7 +29,7 @@ export const Route = createFileRoute('/_app/')({
 	// On a first load the list home opens on comes with the page, drawn by the
 	// server. In the app, home opens without waiting for it: the finder reads
 	// it as it always has. A search asked for reads its own results instead.
-	loader: async ({ deps }) => {
+	loader: async ({ deps, location }) => {
 		const [now, popular] = await Promise.all([
 			homeNow(),
 			deps.q || typeof window !== 'undefined'
@@ -36,6 +37,8 @@ export const Route = createFileRoute('/_app/')({
 				: // Only a head start: if it fails, the finder asks for it again.
 					popularRecipes().catch(() => undefined),
 		])
+
+		if (!now.signedIn) throw signInFirst(location)
 
 		return { now, popular }
 	},
@@ -81,7 +84,7 @@ function Home() {
 			) : shopping ? (
 				<Shopping shopping={shopping} />
 			) : null}
-			{now.signedIn ? <InProgress /> : null}
+			<InProgress />
 			<section aria-label="find a recipe" className="flex flex-col gap-3">
 				<Finder filters={filters} onFilters={setFilters} />
 			</section>

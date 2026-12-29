@@ -42,9 +42,9 @@ import { PendingPage } from '@/components/page-pending'
 import { PantryNeed } from '@/components/pantry-need'
 import { PantrySprite } from '@/components/pantry-sprite'
 import { RecipeMenu } from '@/components/recipe-menu'
-import { SignUpToKeep } from '@/components/sign-up-to-keep'
 import { buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { signInFirst } from '@/lib/auth/functions'
 import { listGroceries } from '@/lib/groceries/server'
 import { listPantry } from '@/lib/pantry/server'
 import { cn } from '@/lib/utils/ui'
@@ -62,11 +62,17 @@ export type KitchenView = 'groceries' | 'pantry'
 const pathOf = { groceries: '/groceries', pantry: '/pantry' } as const
 
 // What both pages read: what is in the kitchen, and the list of what it
-// needs; null for a visitor, who keeps neither until they sign up.
-export async function loadKitchen() {
+// needs. Both are kept by an account.
+export async function loadKitchen({
+	location,
+}: {
+	location: { href: string }
+}) {
 	const [pantry, groceries] = await Promise.all([listPantry(), listGroceries()])
 
-	return pantry && groceries ? { pantry, groceries } : null
+	if (!pantry || !groceries) throw signInFirst(location)
+
+	return { pantry, groceries }
 }
 
 // The kitchen on its way: a line for its heading over rows of food.
@@ -82,7 +88,6 @@ export function KitchenPending({ view }: { view: KitchenView }) {
 	)
 }
 
-// A pantry and a list are kept by an account; signed out, the page says so.
 export function KitchenPage({
 	view,
 	loaded,
@@ -92,24 +97,13 @@ export function KitchenPage({
 	loaded: Awaited<ReturnType<typeof loadKitchen>>
 	search: KitchenSearch
 }) {
-	if (loaded)
-		return (
-			<Pantry
-				view={view}
-				search={search}
-				loaded={loaded.pantry}
-				list={loaded.groceries}
-			/>
-		)
-
 	return (
-		<PageFrame title={view}>
-			<SignUpToKeep
-				picture={<PantryPreview />}
-				title="keep track of your kitchen"
-				body="sign up to note what you have, so recipes and groceries know it too"
-			/>
-		</PageFrame>
+		<Pantry
+			view={view}
+			search={search}
+			loaded={loaded.pantry}
+			list={loaded.groceries}
+		/>
 	)
 }
 

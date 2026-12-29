@@ -6,7 +6,6 @@ import {
 } from '@cocochef/shared/recipes/shelf'
 import {
 	tileColorFor,
-	tileColors,
 	type TileColor,
 } from '@cocochef/shared/recipes/tile-color'
 import { count } from '@cocochef/shared/utils/count'
@@ -42,10 +41,8 @@ import { useTabBarVisible } from '@/components/app-nav'
 import { PageFrame } from '@/components/page-frame'
 import { PendingPage } from '@/components/page-pending'
 import { dockActionClassName, FormActions } from '@/components/recipe-form'
-import { RecipeGlyph } from '@/components/recipe-glyph'
 import { RecipeTileFace, recipeTileClassName } from '@/components/recipe-tile'
 import { SaveChip } from '@/components/save-chip'
-import { SignUpToKeep } from '@/components/sign-up-to-keep'
 import { Button, buttonVariants } from '@/components/ui/button'
 import {
 	Dialog,
@@ -57,6 +54,7 @@ import {
 } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { authClient } from '@/lib/auth/client'
+import { signInFirst } from '@/lib/auth/functions'
 import { useKeptMatch } from '@/lib/kept-match'
 import {
 	deleteRecipes,
@@ -70,10 +68,16 @@ import { cn } from '@/lib/utils/ui'
 export const Route = createFileRoute('/_app/recipes/')({
 	// The shelf floats its own add button once its add tile scrolls away.
 	staticData: { tabBar: 'own-fab', header: 'none' },
-	loader: () => listShelf(),
+	loader: async ({ location }) => {
+		const shelf = await listShelf()
+
+		if (!shelf.signedIn) throw signInFirst(location)
+
+		return shelf
+	},
 	head: () => ({ meta: [{ title: 'my recipes · cocochef' }] }),
 	pendingComponent: ShelfPending,
-	component: ShelfPage,
+	component: Shelf,
 })
 
 const ease = [0.16, 1, 0.3, 1] as const
@@ -124,48 +128,6 @@ function ShelfPending() {
 
 // Your recipes: the ones you wrote, the ones you saved, and drafts still
 // being written, each saying who can see it. Finding new ones is home's job.
-// The shelf is kept by an account; signed out, the page says so.
-function ShelfPage() {
-	const { signedIn } = useKeptMatch(Route.id).loaderData
-
-	if (signedIn) return <Shelf />
-
-	return (
-		<PageFrame title="my recipes" end={<PhoneAccount />}>
-			<SignUpToKeep
-				picture={<ShelfPreview />}
-				title="keep your recipes in one place"
-				body="sign up to save recipes you find and write your own"
-			/>
-		</PageFrame>
-	)
-}
-
-const previewTiles = [
-	{ title: 'tomato soup', color: 'tomato' },
-	{ title: 'lemon cake', color: 'yolk' },
-	{ title: 'pesto pasta', color: 'basil' },
-] as const
-
-// A few blank tiles, for a shelf with nothing on it yet.
-function ShelfPreview() {
-	return (
-		<div aria-hidden className="flex gap-3">
-			{previewTiles.map(({ title, color }) => (
-				<span
-					key={title}
-					className={cn(
-						'border-border grid size-14 place-items-center rounded-xl border',
-						tileColors[color],
-					)}
-				>
-					<RecipeGlyph title={title} size={26} />
-				</span>
-			))}
-		</div>
-	)
-}
-
 function Shelf() {
 	const { recipes: loaded } = useKeptMatch(Route.id).loaderData
 

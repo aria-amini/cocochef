@@ -5,15 +5,17 @@ import { toast } from 'sonner'
 import { AuthField, AuthShell } from '@/components/auth-form'
 import { Button } from '@/components/ui/button'
 import { authClient } from '@/lib/auth/client'
-import { redirectAuthenticatedUsers } from '@/lib/auth/functions'
+import { redirectAuthenticatedUsers, signInSearch } from '@/lib/auth/functions'
 
 export const Route = createFileRoute('/auth/signup')({
 	beforeLoad: redirectAuthenticatedUsers,
+	validateSearch: signInSearch,
 	component: Signup,
 })
 
 function Signup() {
 	const navigate = useNavigate()
+	const search = Route.useSearch()
 	const [name, setName] = useState('')
 	const [email, setEmail] = useState('')
 	const [password, setPassword] = useState('')
@@ -29,7 +31,7 @@ function Signup() {
 			const { error } = await authClient.signUp.email({ name, email, password })
 
 			if (error) toast.error(error.message)
-			else await navigate({ to: '/' })
+			else await navigate({ href: search.redirect ?? '/' })
 		} catch {
 			toast.error("couldn't create your account — try again")
 		} finally {
@@ -40,10 +42,16 @@ function Signup() {
 	return (
 		<AuthShell
 			title="create an account"
+			intro="for your recipes, groceries and pantry"
+			redirect={search.redirect}
 			footer={
 				<>
 					already have an account?{' '}
-					<Link to="/auth/login" className="font-semibold underline">
+					<Link
+						to="/auth/login"
+						search={search}
+						className="font-semibold underline"
+					>
 						sign in
 					</Link>
 				</>

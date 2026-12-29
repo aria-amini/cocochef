@@ -22,7 +22,7 @@ import {
 	SnowflakeIcon,
 	X,
 } from '@phosphor-icons/react'
-import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
+import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
 
@@ -32,6 +32,7 @@ import { DetailPanel } from '@/components/kitchen-page'
 import { BackLink } from '@/components/page'
 import { PantrySprite } from '@/components/pantry-sprite'
 import { buttonVariants } from '@/components/ui/button'
+import { signInFirst } from '@/lib/auth/functions'
 import { listPantry } from '@/lib/pantry/server'
 import { cn } from '@/lib/utils/ui'
 
@@ -42,11 +43,10 @@ export const Route = createFileRoute('/_app/pantry/staples')({
 		// Opened to add a food: the search box takes it.
 		find: z.boolean().optional().catch(undefined),
 	}),
-	// Signed out, there is no pantry: its page says how to get one.
-	loader: async () => {
+	loader: async ({ location }) => {
 		const items = await listPantry()
 
-		if (!items) throw redirect({ to: '/pantry' })
+		if (!items) throw signInFirst(location)
 
 		return items
 	},
