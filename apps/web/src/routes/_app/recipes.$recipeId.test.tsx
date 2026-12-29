@@ -1295,10 +1295,12 @@ describe('recipe detail', () => {
 		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
 
 		await openEditor(screen)
+		// The page stays put: focus would glide it to the handle, and a card
+		// picked up on the way sits a little off its place.
 		screen
 			.getByRole('button', { name: 'Move group 6, to serve' })
 			.element()
-			.focus()
+			.focus({ preventScroll: true })
 		await userEvent.keyboard('[Space]')
 
 		// Carried, the cards fold to their names, and drops land between cards.

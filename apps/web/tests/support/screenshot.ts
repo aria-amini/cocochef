@@ -5,6 +5,16 @@ import {
 import { expect } from 'vite-plus/test'
 import type { Locator, LocatorSelectors } from 'vitest/browser'
 
+// Vitest draws the frame a test runs in as an inline box, which leaves the page
+// around it 4px too tall. Once anything scrolls into view that page moves, and
+// every capture after it loses its top edge. As a block, the frame just fits.
+const frame = window.frameElement
+
+frame?.setAttribute(
+	'style',
+	`${frame.getAttribute('style') ?? ''}; display: block`,
+)
+
 // Hides everything on the page but the target: each sibling of the target and
 // of every element above it. `visibility` keeps their boxes, so the target lays
 // out as it does in the app, and ancestors still paint their backgrounds. Fixed
