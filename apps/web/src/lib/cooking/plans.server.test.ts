@@ -6,7 +6,7 @@ import {
 } from '@tests/support/fixtures/db'
 import { eq } from 'drizzle-orm'
 
-import { pantryItems, user } from '@/db/schema'
+import { cookedMeals, pantryItems, user } from '@/db/schema'
 import {
 	addGroceriesForUser,
 	listGroceriesForUser,
@@ -426,6 +426,39 @@ describe('a recipe and its groceries', () => {
 
 		expect(await texts(db, userId)).toEqual(['1 box salt', 'milk'])
 		expect(await getPlanForUser(userId, recipeId, db)).not.toBeNull()
+	})
+
+	test('not in progress, taking it off leaves its groceries on the list', async ({
+		db,
+	}) => {
+		const { userId, recipeId } = await seedShop(db)
+		await dropPlanForUser(userId, recipeId, db)
+
+		expect(await dropPlanForUser(userId, recipeId, db, true)).toBeNull()
+		expect(await texts(db, userId)).toEqual([
+			'1 box salt',
+			'1 bunch cilantro',
+			'milk',
+		])
+	})
+
+	test('undo takes back its own meal, not another finished at the same moment', async ({
+		db,
+	}) => {
+		const { userId, recipeId } = await seedShop(db)
+		const first = await finishCookForUser(userId, { recipeId, usedUp: [] }, db)
+		const second = await finishCookForUser(userId, { recipeId, usedUp: [] }, db)
+
+		await db.update(cookedMeals).set({ cookedAt: first.finishedAt })
+		await unfinishCookForUser(
+			userId,
+			{ recipeId, ...second, finishedAt: first.finishedAt },
+			db,
+		)
+
+		expect(await listCookedForUser(userId, db)).toMatchObject([
+			{ id: first.mealId },
+		])
 	})
 
 	test('removed, food already in the cart stays and no longer brings it back', async ({

@@ -24,12 +24,14 @@ export function toRestock(
 ): Restock[] {
 	const home = pantry.filter((item) => !item.expired)
 
+	const short = byShortness(pantry).flatMap(({ name, brand, level }) =>
+		level === 'plenty' ? [] : [{ name, brand, level }],
+	)
+
 	return [
-		...byShortness(pantry).flatMap(({ name, brand, level }) =>
-			level === 'plenty' ? [] : [{ name, brand, level }],
-		),
+		...short,
 		...fridgeUsuals
-			.filter((name) => !findInPantry(name, home))
+			.filter((name) => !findInPantry(name, [...home, ...short]))
 			.map((name) => ({ name, brand: null, level: null })),
 	].slice(0, limit)
 }

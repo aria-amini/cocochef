@@ -124,7 +124,7 @@ export async function listShelfForUser(
 // Each recipe's ingredient lines, in order.
 export async function ingredientLinesFor(
 	recipeIds: string[],
-	database: Database = getDb(),
+	database: Queryable = getDb(),
 ) {
 	const lines = new Map<string, string[]>()
 
