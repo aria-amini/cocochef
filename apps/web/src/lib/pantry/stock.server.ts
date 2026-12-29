@@ -1,3 +1,4 @@
+import { groceryLine } from '@cocochef/shared/groceries/list'
 import { findInPantry, shelfState } from '@cocochef/shared/pantry/foods'
 import { type Readiness, readinessOf } from '@cocochef/shared/pantry/readiness'
 import { lineStatus } from '@cocochef/shared/pantry/status'
@@ -55,7 +56,26 @@ export async function recipeReadiness(recipeIds: string[]) {
 			item.recipes.some((recipe) => recipe.id === id),
 		)
 
-		const readiness = readinessOf(recipeLines, kept, forIt, skips.get(id))
+		// In the cart, it's as good as home: there's nothing left to buy.
+		const bought = forIt.flatMap((item) =>
+			item.checkedAt
+				? [
+						{
+							name: ingredientSubject(groceryLine(item.text)),
+							level: 'plenty' as const,
+							stale: false,
+							confirmedAt: item.checkedAt,
+						},
+					]
+				: [],
+		)
+
+		const readiness = readinessOf(
+			recipeLines,
+			[...bought, ...kept],
+			forIt.filter((item) => !item.checkedAt),
+			skips.get(id),
+		)
 
 		if (readiness) ready.set(id, readiness)
 	}
