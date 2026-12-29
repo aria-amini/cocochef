@@ -21,6 +21,8 @@ import {
 	importRecipesForUser,
 } from './transfer-repository'
 
+const origin = 'https://cocochef.example'
+
 async function seedUser(db: Database) {
 	const id = crypto.randomUUID()
 	await db.insert(user).values({
@@ -37,7 +39,7 @@ async function seedUser(db: Database) {
 // What travels is the file's text, as it would between two deployments.
 async function carry(db: Database, from: string) {
 	const parsed = parseTransferDocument(
-		JSON.stringify(await exportRecipesForUser(from, undefined, db)),
+		JSON.stringify(await exportRecipesForUser(from, origin, undefined, db)),
 	)
 
 	if (!parsed.ok) throw new Error(parsed.error)
@@ -90,8 +92,8 @@ describe('moving recipes between kitchens', () => {
 			notes: 'less salt',
 			sourceNotes: 'Publisher tip\nKeep chilled.',
 			sourceUrl: 'https://example.com/resteh',
-			// A photo stored on the other deployment cannot come along.
-			imageUrl: null,
+			// The photo stays where it was uploaded, so its full address comes.
+			imageUrl: `${origin}/api/photos/recipes/${preview}-photo`,
 			ingredients: ['## sauce', '2 large eggs'],
 			ingredientCategories: { '2 large eggs': 'other' },
 			steps: ['simmer'],
@@ -176,10 +178,10 @@ describe('moving recipes between kitchens', () => {
 		const mine = await createRecipeForUser(cook, { title: 'mine' }, db)
 		const theirs = await createRecipeForUser(other, { title: 'theirs' }, db)
 
-		const one = await exportRecipesForUser(cook, mine?.id, db)
+		const one = await exportRecipesForUser(cook, origin, mine?.id, db)
 		expect(one.recipes.map((recipe) => recipe.title)).toEqual(['mine'])
 
-		const hidden = await exportRecipesForUser(cook, theirs?.id, db)
+		const hidden = await exportRecipesForUser(cook, origin, theirs?.id, db)
 		expect(hidden.recipes).toEqual([])
 	})
 })
