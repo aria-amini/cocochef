@@ -32,13 +32,21 @@ import { useKeptMatch } from '@/lib/kept-match'
 import { entryMemory, useEntryState } from '@/lib/use-entry-state'
 import { cn } from '@/lib/utils/ui'
 
+// The words a search was asked for with. Digits come off the address as a number;
+// anything else was never a search.
+const askedFor = z
+	.union([z.string(), z.number().transform(String)])
+	.transform((words) => words.slice(0, 200))
+	.optional()
+	.catch(undefined)
+
 export const Route = createFileRoute('/_app/')({
 	// The cat and the account sit by the search box: no bar to say it twice.
-	staticData: { header: 'none' },
+	staticData: { header: 'none', ownSearch: true },
 	// A search asked for elsewhere ("back to results", "find a recipe") lands
 	// here holding its words.
 	validateSearch: z.object({
-		q: z.string().max(200).optional().catch(undefined),
+		q: askedFor,
 	}),
 	// On a first load the dinners home offers come with the page, drawn by the
 	// server, and the list its search opens on. In the app, home opens without
@@ -74,11 +82,7 @@ function useAskedHome() {
 	})
 
 	const q = useRouterState({
-		select: ({ location }) => {
-			const { q: words } = location.search
-
-			return words === undefined ? undefined : String(words).slice(0, 200)
-		},
+		select: ({ location }) => askedFor.parse(location.search.q),
 	})
 
 	const [asked, setAsked] = useState({ start, q })

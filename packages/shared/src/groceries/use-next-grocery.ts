@@ -16,6 +16,22 @@ import { groceryCountKey } from './added'
 import { shelved } from './aisles'
 import { sameItem } from './model'
 
+// Every change to the list, from any page, reaches the server in the order made:
+// a tick right after an add finds it there, and one made on home doesn't land
+// after its untick in the shop.
+let last: Promise<unknown> = Promise.resolve()
+
+export function inTurn<T>(send: () => Promise<T>): Promise<T> {
+	const sent = last.then(send)
+
+	last = sent.catch(() => undefined)
+
+	return sent
+}
+
+// Once every change so far has landed.
+export const groceriesSettled = () => last
+
 type Lines = NonNullable<ReturnType<typeof useGroceryLines>['data']>
 
 // The list at a glance, wherever the cook is: what is on it, in the order the
@@ -31,11 +47,8 @@ export function useNextGrocery(
 		lines.map((line) => ({ ...line, category: ingredientCategory(line.text) })),
 	).flatMap((aisle) => aisle.items)
 
-	// Sent one after another, so a tick right after an add finds it there; the
-	// list is read again once the last has landed.
-	const sending = useRef<Promise<object | string | number | null | void>>(
-		Promise.resolve(),
-	)
+	// The list is read again once the last change has landed.
+	const sending = useRef<object>(undefined)
 
 	async function change(
 		next: (now: Lines) => Lines,
@@ -44,7 +57,7 @@ export function useNextGrocery(
 		await client.cancelQueries({ queryKey: groceryLinesKey })
 		client.setQueryData<Lines>(groceryLinesKey, (now) => next(now ?? []))
 
-		const sent = sending.current.then(send).catch(() => {
+		const sent = inTurn(send).catch(() => {
 			toast.error("couldn't update the list — try again")
 		})
 

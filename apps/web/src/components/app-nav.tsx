@@ -197,6 +197,9 @@ function TopBar() {
 
 	if (matches.some((match) => match.staticData?.header === 'never')) return null
 
+	// Under a page's own search box, the link is only there to hold its place.
+	const covered = matches.some((match) => match.staticData?.ownSearch)
+
 	return (
 		<header className="bg-frame text-frame-foreground sticky top-0 z-20 hidden md:block">
 			<div className={barClassName}>
@@ -231,6 +234,7 @@ function TopBar() {
 				<Link
 					to="/"
 					search={{ q: '' }}
+					inert={covered}
 					className={cn(
 						barSearchClassName,
 						'bg-card text-muted-foreground flex h-12 items-center gap-2.5 rounded-xl px-4 text-base',

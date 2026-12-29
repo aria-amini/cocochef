@@ -53,8 +53,15 @@ export function RecipeBody({
 	// while that is being read.
 	const marked = tracked && shopFor.signedIn && (!known || shopFor.stocked)
 
+	// Two lines of one food are each their own, but a line the shop left out as a
+	// repeat goes by the food's.
 	const foods = new Map(
-		known ? shopFor.rows.map((row) => [foodKey(row.line), row]) : [],
+		known
+			? [
+					...shopFor.rows.map((row) => [foodKey(row.line), row] as const),
+					...shopFor.rows.map((row) => [row.line, row] as const),
+				]
+			: [],
 	)
 
 	const rows = ingredientViewRows(
@@ -112,7 +119,9 @@ export function RecipeBody({
 
 											if (row.kind !== 'ingredient') return null
 											const look = ingredientItemLook(row.text)
-											const food = foods.get(foodKey(row.text))
+
+											const food =
+												foods.get(row.text) ?? foods.get(foodKey(row.text))
 
 											return (
 												<tr

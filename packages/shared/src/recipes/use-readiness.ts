@@ -19,9 +19,21 @@ import { groceryCountKey, showAdded } from '../groceries/added'
 import { stepShopping } from '../groceries/amounts'
 import { foodKey, type Readiness as ReadyCount } from '../pantry/readiness'
 import { undoToast } from '../utils/undo-toast'
+import { amountOf, withAmount } from './ingredient-line'
 import { type RecipeShop, together, withAmountSaid } from './use-recipe-shop'
 
 type Row = RecipeShop['rows'][number]
+
+// A list line with one recipe's share taken back out, when both say how much in
+// the same unit; else as it was.
+function apart(onList: string, share: string) {
+	const all = amountOf(onList)
+	const one = amountOf(share)
+
+	return all && one && all.unit === one.unit && all.quantity > one.quantity
+		? withAmount(all.quantity - one.quantity, all.unit, all.rest)
+		: onList
+}
 
 const count = (n: number, one: string, many: string) =>
 	`${n} ${n === 1 ? one : many}`
@@ -264,7 +276,10 @@ export function useFoodSays(recipeId: string, shop: RecipeShop) {
 
 	// Onto the list, and nothing more: whether that starts the recipe is asked.
 	async function buy(row: Row) {
-		const takeBacks = [await taps.send([row])]
+		const sent = await taps.send([row])
+
+		if (!sent) return
+		const takeBacks: (TakeBack | undefined)[] = [sent]
 
 		// Skipped before, it's wanted after all.
 		if (plan.data && skips.includes(row.line))
@@ -277,7 +292,7 @@ export function useFoodSays(recipeId: string, shop: RecipeShop) {
 
 		const landed = takeBacks.flatMap((takeBack) => (takeBack ? [takeBack] : []))
 
-		if (landed.length) taps.said(`added ${row.name} to your list`, landed)
+		taps.said(`added ${row.name} to your list`, landed)
 	}
 
 	// Off the list again. One another recipe wants stays, for that one.
@@ -288,7 +303,9 @@ export function useFoodSays(recipeId: string, shop: RecipeShop) {
 
 		try {
 			if (line.recipes.length > 1)
-				await leaveGrocery({ data: { id: line.id, recipeId, text: line.text } })
+				await leaveGrocery({
+					data: { id: line.id, recipeId, text: apart(line.text, row.adds) },
+				})
 			else await deleteGrocery({ data: { id: line.id } })
 			toast(`took ${row.name} off your list`)
 		} catch {

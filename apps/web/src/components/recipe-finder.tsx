@@ -67,7 +67,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import type { FoundRecipe, popularRecipes } from '@/lib/discover/server'
 import { importRecipe } from '@/lib/import/server'
 import { getRecipe } from '@/lib/recipes/server'
-import { entryMemory, useEntryState } from '@/lib/use-entry-state'
+import { entryMemory, useEntry, useEntryState } from '@/lib/use-entry-state'
 import { cn } from '@/lib/utils/ui'
 import { useKeyboardInset } from '@/lib/utils/viewport'
 
@@ -220,8 +220,8 @@ export function RecipeSearch({
 // How far down a list went, at each point in history.
 const keptShown = entryMemory<number>()
 
-// Where a search was scrolled to, and for which words.
-let lastScroll = { words: '', top: 0 }
+// Where a search was scrolled to at each point in history, and for which words.
+const keptScroll = entryMemory<{ words: string; top: number }>()
 
 export function FinderPanel({
 	inputRef,
@@ -292,6 +292,7 @@ export function FinderPanel({
 	const [panelOpen, setPanelOpen] = useState(false)
 	const [panelKey, setPanelKey] = useState<FilterKey>('type')
 
+	const entry = useEntry()
 	const [shown, setShown] = useEntryState(search && keptShown, foundLimit)
 
 	const finder = useFinder({
@@ -719,15 +720,17 @@ export function FinderPanel({
 				    into view. */}
 				<div
 					ref={(node) => {
-						if (node && search && lastScroll.words === search.words)
-							node.scrollTop = lastScroll.top
+						const last = search && keptScroll.get(entry)
+
+						if (node && last && last.words === search.words)
+							node.scrollTop = last.top
 					}}
 					onScroll={(event) => {
 						if (search)
-							lastScroll = {
+							keptScroll.set(entry, {
 								words: search.words,
 								top: event.currentTarget.scrollTop,
-							}
+							})
 					}}
 					className={cn(
 						// A grid item would grow to its longest row and push the

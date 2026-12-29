@@ -42,10 +42,10 @@ import {
 	removeSavedRecipe,
 	saveRecipe,
 } from '@/lib/recipes/server'
-import { entryMemory, useEntryState } from '@/lib/use-entry-state'
+import { entryMemory, useEntryOf, useEntryState } from '@/lib/use-entry-state'
 
 export const Route = createFileRoute('/_app/recipes/')({
-	staticData: { header: 'none' },
+	staticData: { header: 'none', ownSearch: true },
 	loader: async ({ location }) => {
 		const shelf = await listShelf()
 
@@ -100,10 +100,11 @@ function ShelfPending() {
 // Which of your recipes were showing at each point in history.
 const keptKind = entryMemory<ShelfKind | undefined>()
 
-// Your own recipes, under the box to find any.
+// Your own recipes, under the box to find any. Each way here starts them over,
+// but back finds them, and a search over them, as they were left.
 function Recipes() {
 	return (
-		<FinderPage>
+		<FinderPage key={useEntryOf('/recipes')}>
 			{() => (
 				<>
 					<h1 className="sr-only">recipes</h1>

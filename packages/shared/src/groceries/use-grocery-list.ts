@@ -26,6 +26,7 @@ import { count } from '../utils/count'
 import { undoToast } from '../utils/undo-toast'
 import { groceryCountKey } from './added'
 import { sameItem, type GroceryInput } from './model'
+import { inTurn } from './use-next-grocery'
 
 export type GroceryItem = NonNullable<
 	Awaited<ReturnType<typeof listGroceries>>
@@ -223,10 +224,6 @@ export function useGroceryList(saved: Item[], refresh: () => Promise<void>) {
 
 	const inCart = items.filter((item) => item.checkedAt)
 
-	// Changes reach the server one after another, so a tick sent right after
-	// an add waits for the add to land.
-	const sending = useRef<Promise<void>>(undefined)
-
 	// Settles once it is saved, with whether it was.
 	function change(next: Change, send: () => Promise<void>) {
 		let settle: (saved: boolean) => void = () => undefined
@@ -237,11 +234,8 @@ export function useGroceryList(saved: Item[], refresh: () => Promise<void>) {
 
 			apply(next)
 
-			const sent = (sending.current ?? Promise.resolve()).then(send)
-			sending.current = sent.catch(() => undefined)
-
 			try {
-				await sent
+				await inTurn(send)
 			} catch {
 				saved = false
 				toast.error("couldn't update the list — try again")

@@ -63,7 +63,7 @@ export function Cooking({
 			key={dish.id}
 			dish={dish}
 			onCooked={() => void next(dish.id)}
-			tabs={
+			tabs={(busy) =>
 				left.length > 1 ? (
 					<nav
 						aria-label="dishes"
@@ -74,6 +74,8 @@ export function Cooking({
 								key={each.id}
 								type="button"
 								aria-pressed={each.id === dish.id}
+								// Which dish is next is settled once this one is.
+								disabled={busy}
 								onClick={() => {
 									setAt(each.id)
 									window.scrollTo({ top: 0 })
@@ -101,7 +103,7 @@ function CookingOne({
 	onCooked,
 }: {
 	dish: CookingDish
-	tabs: React.ReactNode
+	tabs: (busy: boolean) => React.ReactNode
 	onCooked: () => void
 }) {
 	const { checked, toggle, settled } = useTicks(dish.id)
@@ -137,7 +139,7 @@ function CookingOne({
 			place={done ? `${done} of ${steps.length} steps` : ''}
 			done={done}
 			total={steps.length}
-			under={tabs}
+			under={tabs(finishing)}
 			footer={
 				<Button
 					ref={button}

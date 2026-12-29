@@ -306,8 +306,8 @@ async function tap(
 	)
 }
 
-// A cook's loop: the shelf, a recipe and back, the kitchen and its grocery
-// list, home, then the shelf and the same recipe again (pages already seen).
+// A cook's loop: the shelf, a recipe and back, the pantry, the grocery list,
+// home, then the shelf and the same recipe again (pages already seen).
 const tab = (name: string) => (page: Page) =>
 	page.getByRole('link', { name, exact: true }).locator('visible=true').first()
 
@@ -317,19 +317,14 @@ const lentilSoup = (page: Page) =>
 		.locator('visible=true')
 		.first()
 
-const groceries = (page: Page) =>
-	page
-		.getByRole('navigation', { name: 'kitchen' })
-		.getByRole('link', { name: /^groceries/ })
-
 const journey: [string, ((page: Page) => Locator) | 'back', RegExp][] = [
-	['→ my recipes', tab('my recipes'), /\/recipes$/],
+	['→ recipes', tab('recipes'), /\/recipes$/],
 	['→ a recipe', lentilSoup, /\/[^/]+\/lentil-soup$/],
 	['← back', 'back', /\/recipes$/],
-	['→ kitchen', tab('kitchen'), /\/kitchen$/],
-	['→ groceries', groceries, /\/kitchen\?view=groceries$/],
+	['→ pantry', tab('pantry'), /\/pantry$/],
+	['→ groceries', tab('groceries'), /\/groceries$/],
 	['→ home', tab('home'), /\/$/],
-	['→ my recipes again', tab('my recipes'), /\/recipes$/],
+	['→ recipes again', tab('recipes'), /\/recipes$/],
 	['→ recipe again', lentilSoup, /\/[^/]+\/lentil-soup$/],
 ]
 

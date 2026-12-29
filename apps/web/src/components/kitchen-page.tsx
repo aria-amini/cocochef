@@ -1,5 +1,6 @@
 import { useDinnerRows } from '@cocochef/shared/discover/use-dinner-rows'
 import type { GroceryItem } from '@cocochef/shared/groceries/use-grocery-list'
+import { groceriesSettled } from '@cocochef/shared/groceries/use-next-grocery'
 import { keepsAWhile } from '@cocochef/shared/pantry/kinds'
 import { pantryCategoryLabels } from '@cocochef/shared/pantry/model'
 import { staplesByShelf } from '@cocochef/shared/pantry/shelves'
@@ -71,6 +72,9 @@ export async function loadKitchen({
 }: {
 	location: { href: string }
 }) {
+	// What home has just added or ticked is in what's read.
+	await groceriesSettled()
+
 	const [pantry, groceries] = await Promise.all([listPantry(), listGroceries()])
 
 	if (!pantry || !groceries) throw signInFirst(location)

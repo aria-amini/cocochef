@@ -3,6 +3,7 @@ import { z } from 'zod'
 
 import { Cooking } from '@/components/cooking'
 import { signInFirst } from '@/lib/auth/functions'
+import { listActiveCooking } from '@/lib/cooking/server'
 import { homeNow } from '@/lib/home/server'
 import { getRecipe } from '@/lib/recipes/server'
 
@@ -19,9 +20,12 @@ export const Route = createFileRoute('/_app/cooking')({
 
 		if (!now.signedIn) throw signInFirst(location)
 
+		const active = await listActiveCooking()
+
 		const ids = new Set([
 			...(deps.recipe ? [deps.recipe] : []),
 			...(now.cooking ? [now.cooking.recipeId] : []),
+			...active.map((session) => session.recipeId),
 			...now.plans.filter((plan) => plan.cooking).map((plan) => plan.recipeId),
 		])
 

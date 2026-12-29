@@ -807,7 +807,7 @@ export function useFinder({
 					: online.failed
 						? "couldn't search recipes — try again"
 						: !trimmed
-							? hasPicks(picks)
+							? hasPicks(picks) || minutes !== undefined
 								? 'no recipes with these filters yet'
 								: 'no recipes rated that high yet'
 							: options.length === 0 || options[0]?.kind === 'write'

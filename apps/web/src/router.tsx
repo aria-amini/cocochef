@@ -48,6 +48,8 @@ declare module '@tanstack/react-router' {
 		// 'none' when the page leads with its own back bar on phones; 'never'
 		// when it has the whole screen, wide too.
 		header?: 'none' | 'never'
+		// Puts a search of its own over the one in the wide header.
+		ownSearch?: true
 	}
 
 	interface HistoryState {

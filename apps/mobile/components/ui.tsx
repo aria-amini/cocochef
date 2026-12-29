@@ -46,7 +46,7 @@ export function Button({
 	className?: string
 }) {
 	const off = busy || disabled
-	const ink = quiet || danger ? color.ink : color.background
+	const ink = quiet ? color.ink : color.background
 
 	return (
 		<Pressable
