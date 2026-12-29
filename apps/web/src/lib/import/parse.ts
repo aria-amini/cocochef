@@ -532,9 +532,23 @@ const aggregateRating = z
 
 const commentCount = pageCount.optional().catch(undefined)
 
+// A day that isn't on the calendar, as February 30, would be read as the one
+// it runs over to.
+function onCalendar(text: string) {
+	const [, year, month, day] = /^(\d{4})-(\d{2})-(\d{2})/.exec(text) ?? []
+
+	return (
+		!year ||
+		new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)))
+			.toISOString()
+			.startsWith(`${year}-${month}-${day}`)
+	)
+}
+
 // A day a page says it first ran: a real one, and not one to come.
 const published = z
 	.string()
+	.refine(onCalendar)
 	.transform((text) => new Date(text))
 	.refine((day) => day.getTime() > 0 && day.getTime() <= Date.now())
 	.optional()

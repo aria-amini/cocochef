@@ -686,6 +686,8 @@ describe('what readers said', () => {
 		)
 		expect(ran('soon')).toBeUndefined()
 		expect(ran('2999-01-01')).toBeUndefined()
+		expect(ran('2020-02-29')).toEqual(new Date('2020-02-29'))
+		expect(ran('2020-02-30')).toBeUndefined()
 	})
 
 	test('finds a rating the page gives in a block of its own', () => {

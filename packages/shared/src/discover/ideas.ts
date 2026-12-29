@@ -4,14 +4,16 @@ import {
 	coursesOf,
 	type MealTags,
 	type PartCount,
+	proteinGroupOf,
 } from '../assistant/meal-parts'
 import { toBuy } from './effort-choices'
 
 export type Dinner = FoundRecipe & { recipeId: string; imageUrl: string }
 
-// Goes beside dinner rather than being it.
+// Goes beside dinner rather than being it. A sauce or rice is that only by
+// itself: "chicken with peanut sauce" is dinner.
 const besideDinner =
-	/\b(?:bread|focaccia|pita bread|biscuits?|rolls|scones?|pancakes?|waffles?|torta|deviled eggs)\b|\b(?:hummus|dip|sauce|dressing|(?:basmati|jasmine|white|brown) rice)$/i
+	/\b(?:bread|focaccia|pita bread|biscuits?|rolls|scones?|pancakes?|waffles?|torta|deviled eggs)\b|^(?!.*\b(?:with|in)\b).*\b(?:hummus|dip|sauce|dressing|(?:basmati|jasmine|white|brown) rice)$/i
 
 // What makes a dish dinner on its own: what it is made of, or its kind. A
 // salad or a tray of vegetables with neither goes beside one.
@@ -29,9 +31,14 @@ const fillingForms = new Set([
 	'tacos',
 ])
 
+// A cut comes with its protein before it, bacon with pork, so a protein with a
+// cut named is judged by the cut.
 const isFilling = ({ proteins, forms }: MealTags) =>
-	proteins.some((protein) => !lightProteins.includes(protein)) ||
-	forms.some((form) => fillingForms.has(form))
+	proteins.some(
+		(protein) =>
+			!lightProteins.includes(protein) &&
+			!proteins.some((cut) => proteinGroupOf(cut) === protein),
+	) || forms.some((form) => fillingForms.has(form))
 
 // A dish worth putting in front of someone: a meal, with a photo to want it by.
 const isDinner = (recipe: FoundRecipe): recipe is Dinner =>
