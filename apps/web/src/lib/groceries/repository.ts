@@ -46,7 +46,8 @@ const {
 	...listed
 } = getTableColumns(groceryItems)
 
-// The list, each line with the recipes that are asking for it.
+// The list, each line with the recipes that are asking for it, and whether
+// each made the line or was added to one already there.
 export async function listGroceriesForUser(
 	userId: string,
 	database: Database = getDb(),
@@ -64,6 +65,7 @@ export async function listGroceriesForUser(
 			itemId: groceryItemRecipes.itemId,
 			id: recipes.id,
 			title: recipes.title,
+			made: groceryItemRecipes.made,
 		})
 		.from(groceryItemRecipes)
 		.innerJoin(recipes, eq(recipes.id, groceryItemRecipes.recipeId))
@@ -78,7 +80,7 @@ export async function listGroceriesForUser(
 		...item,
 		recipes: marks
 			.filter((mark) => mark.itemId === item.id)
-			.map(({ id, title }) => ({ id, title })),
+			.map(({ id, title, made }) => ({ id, title, made })),
 	}))
 }
 

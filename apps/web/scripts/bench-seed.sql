@@ -1,6 +1,7 @@
 -- A shelf for the benchmark's account (scripts/bench.ts creates it on its
 -- first run): twelve finished recipes, each with ten ingredients and six steps,
--- and thirty bare "spare" recipes for the benchmark to clear off, one a run.
+-- and thirty bare "spare" recipes, saved from the web, for the benchmark to
+-- clear off, one a run.
 -- Safe to run again, and running it again puts the spares back.
 do $$
 declare
@@ -47,8 +48,8 @@ begin
 		recipe := 'bench-spare-' || i;
 
 		insert into recipes (id, user_id, title, created_at, finalized_at)
-		values (recipe, uid, 'spare ' || i, now() - interval '1 year' - i * interval '1 day', now() - interval '1 year')
-		on conflict do nothing;
+		values (recipe, null, 'spare ' || i, now() - interval '1 year' - i * interval '1 day', now() - interval '1 year')
+		on conflict (id) do update set user_id = null;
 
 		insert into shelf_recipes (id, user_id, recipe_id, added_at)
 		values ('bench-spare-shelf-' || i, uid, recipe, now() - interval '1 year' - i * interval '1 day')
