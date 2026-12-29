@@ -1,9 +1,11 @@
 import { pantryCategories } from '@cocochef/shared/pantry/model'
 import { isNull } from 'drizzle-orm'
 import {
+	date,
 	foreignKey,
 	index,
 	integer,
+	primaryKey,
 	real,
 	snakeCase,
 	text,
@@ -69,6 +71,43 @@ export const recipes = snakeCase.table(
 			foreignColumns: [table.id],
 			name: 'recipes_forked_from_id_fk',
 		}).onDelete('set null'),
+	],
+)
+
+// What is known of the page a shared recipe came from: when it says it first
+// ran, and when its ratings were last read.
+export const recipePages = snakeCase.table(
+	'recipe_pages',
+	{
+		recipeId: text().primaryKey(),
+		publishedAt: timestamp({ withTimezone: true }),
+		ratingsReadAt: timestamp({ withTimezone: true }),
+	},
+	(table) => [
+		foreignKey({
+			columns: [table.recipeId],
+			foreignColumns: [recipes.id],
+			name: 'recipe_pages_recipe_id_fk',
+		}).onDelete('cascade'),
+	],
+)
+
+// How many had rated a shared recipe on each day its page was read, so what is
+// growing now can be told from what has long been popular.
+export const recipeRatingCounts = snakeCase.table(
+	'recipe_rating_counts',
+	{
+		recipeId: text().notNull(),
+		readOn: date().notNull(),
+		count: integer().notNull(),
+	},
+	(table) => [
+		primaryKey({ columns: [table.recipeId, table.readOn] }),
+		foreignKey({
+			columns: [table.recipeId],
+			foreignColumns: [recipes.id],
+			name: 'recipe_rating_counts_recipe_id_fk',
+		}).onDelete('cascade'),
 	],
 )
 

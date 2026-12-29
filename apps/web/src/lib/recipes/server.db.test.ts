@@ -6,7 +6,7 @@ import {
 	type Database,
 } from '@tests/support/fixtures/db'
 
-import { user } from '@/db/schema'
+import { recipeRatingCounts, user } from '@/db/schema'
 import {
 	getOwnedRecipeAtAddress,
 	getRecipeShare,
@@ -23,6 +23,9 @@ import {
 	listShelfForUser,
 	removeSavedRecipeForUser,
 	popularSharedRecipes,
+	ratingsToRead,
+	risingSharedRecipes,
+	saveRatings,
 	saveRecipeForUser,
 	createSharedRecipe,
 	findSharedRecipeByUrl,
@@ -606,6 +609,78 @@ describe('shared recipes', () => {
 
 		expect(popular.map((recipe) => recipe.id)).toEqual([loved.id, liked.id])
 		await expect(popularSharedRecipes(userId, 1, db)).resolves.toHaveLength(1)
+	})
+
+	test('ranks by ratings gained a month: lately, or since it first ran', async ({
+		db,
+	}) => {
+		const userId = await seedUser(db)
+		const tag = crypto.randomUUID().slice(0, 8)
+		const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000)
+
+		const shared = async (name: string, count: number, value = 4.5) => {
+			const recipe = await createSharedRecipe(
+				{
+					title: `${tag} ${name}`,
+					sourceUrl: `https://example.com/${tag}-${name}`,
+					rating: { value, count },
+					publishedAt: daysAgo(3000),
+				},
+				db,
+			)
+
+			if (!recipe) throw new Error('recipe was not created')
+
+			return recipe.id
+		}
+
+		const old = await shared('old', 1000)
+		const young = await shared('young', 1)
+		const revived = await shared('revived', 1000)
+		await shared('disliked', 9000, 3)
+
+		// Put out again last week, with the ratings it has had for years.
+		const republished = await shared('republished', 1)
+
+		await saveRatings(
+			republished,
+			{ rating: { value: 4.6, count: 900 }, publishedAt: daysAgo(7) },
+			db,
+		)
+
+		// Read today: most of a year old, with 600 ratings.
+		await saveRatings(
+			young,
+			{ rating: { value: 4.6, count: 600 }, publishedAt: daysAgo(300) },
+			db,
+		)
+
+		// As old as the first, but 100 of its ratings came in the last ten days.
+		await db.insert(recipeRatingCounts).values({
+			recipeId: revived,
+			readOn: daysAgo(10).toISOString().slice(0, 10),
+			count: 900,
+		})
+
+		// Other tests share the database; only these recipes are compared.
+		const rising = (await risingSharedRecipes(userId, 10_000, db)).filter(
+			(recipe) => recipe.title.startsWith(tag),
+		)
+
+		// One not known to be rising still follows, so there is always a list.
+		expect(rising.map((recipe) => recipe.id)).toEqual([
+			revived,
+			young,
+			old,
+			republished,
+		])
+		expect(rising[0]?.ratingsAMonth).toBeCloseTo(300, 0)
+		expect(rising[1]?.ratingsAMonth).toBeCloseTo(61, 0)
+
+		// What was just read goes to the back of the line.
+		const due = (await ratingsToRead(10_000, db)).map((recipe) => recipe.id)
+
+		expect(due.indexOf(young)).toBeGreaterThan(due.indexOf(old))
 	})
 
 	test('finds recipes by name or ingredient, with every word', async ({

@@ -677,6 +677,17 @@ describe('what readers said', () => {
 		expect(recipe?.commentCount).toBe(337)
 	})
 
+	test('reads the day it first ran, unless that is no day', () => {
+		const ran = (datePublished: string) =>
+			page([{ ...dal, datePublished }])?.publishedAt
+
+		expect(ran('2020-02-28T17:00:00.000Z')).toEqual(
+			new Date('2020-02-28T17:00:00.000Z'),
+		)
+		expect(ran('soon')).toBeUndefined()
+		expect(ran('2999-01-01')).toBeUndefined()
+	})
+
 	test('finds a rating the page gives in a block of its own', () => {
 		const recipe = parseRecipe(
 			[

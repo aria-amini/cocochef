@@ -56,6 +56,7 @@ async function findOrFetch(url: string, sourceUrl: string) {
 		servings: page.recipe.servings,
 		rating: page.recipe.rating,
 		commentCount: page.recipe.commentCount,
+		publishedAt: page.recipe.publishedAt,
 	})
 
 	if (!recipe) throw new Error("couldn't save that — try again")
