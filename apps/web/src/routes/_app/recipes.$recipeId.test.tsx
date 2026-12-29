@@ -225,6 +225,8 @@ const planState = vi.hoisted(() => {
 })
 
 vi.mock('@/lib/cooking/server', () => ({
+	getCooking: async () => null,
+	updateCooking: vi.fn(),
 	getPlan: ({ data }: { data: { recipeId: string } }) =>
 		Promise.resolve(planState.plans.get(data.recipeId) ?? null),
 	planCook: ({
