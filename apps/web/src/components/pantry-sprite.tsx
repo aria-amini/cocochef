@@ -1,14 +1,11 @@
-import {
-	isTintedSprite,
-	type SpriteLook,
-} from '@cocochef/shared/pantry/tinted-sprites'
-import type { CSSProperties } from 'react'
+import type { SpriteLook } from '@cocochef/shared/pantry/tinted-sprites'
+import { BowlFoodIcon } from '@phosphor-icons/react'
+import { useState } from 'react'
 
 import { cn } from '@/lib/utils/ui'
 
-// The picture for a food. A recolourable sprite is its fill mask painted in the
-// food's colour, with the outline and shading drawn over it; any other sprite
-// is a plain image. The size comes from className.
+// The picture for a food: its photo, or a plain bowl where there is none, or
+// none that loads. The size comes from className.
 export function PantrySprite({
 	look,
 	className,
@@ -16,34 +13,32 @@ export function PantrySprite({
 	look: SpriteLook
 	className?: string
 }) {
-	if (!look.tint || !isTintedSprite(look.key)) {
+	const [missing, setMissing] = useState<string>()
+
+	if (look.photo && look.photo !== missing)
 		return (
 			<img
-				src={`/sprites/pantry/${look.key}.png`}
+				// One that failed before the page's code ran says so only here.
+				ref={(photo) => {
+					if (photo?.complete && !photo.naturalWidth) setMissing(look.photo)
+				}}
+				src={`/foods/${look.photo}.webp`}
 				alt=""
-				className={cn('object-contain [image-rendering:pixelated]', className)}
+				draggable={false}
+				onError={() => setMissing(look.photo)}
+				className={cn('object-contain', className)}
 			/>
 		)
-	}
-
-	// The fill mask is smoothed when it scales, but it sits wholly under the
-	// opaque outline, so no soft edge shows.
-	const vars: CSSProperties & Record<`--${string}`, string> = {
-		'--tint': look.tint,
-		'--fill': `url(/sprites/pantry/tint/${look.key}.fill.png)`,
-	}
 
 	return (
-		<span className={cn('relative inline-block', className)}>
-			<span
-				className="absolute inset-0 bg-(--tint) [mask-image:var(--fill)] [mask-size:100%_100%] [-webkit-mask-image:var(--fill)] [-webkit-mask-size:100%_100%]"
-				style={vars}
-			/>
-			<img
-				src={`/sprites/pantry/tint/${look.key}.png`}
-				alt=""
-				className="absolute inset-0 size-full object-contain [image-rendering:pixelated]"
-			/>
+		<span
+			aria-hidden
+			className={cn(
+				'bg-secondary text-secondary-foreground inline-grid place-items-center rounded-full',
+				className,
+			)}
+		>
+			<BowlFoodIcon weight="fill" className="size-3/5" />
 		</span>
 	)
 }

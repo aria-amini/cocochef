@@ -2,10 +2,12 @@ import { useInProgress } from '@cocochef/shared/cooking/use-plans'
 import type { FinderFilters } from '@cocochef/shared/discover/use-finder'
 import { ArrowRightIcon, ShoppingCartIcon } from '@phosphor-icons/react'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { z } from 'zod'
 
+import { PhoneAccount } from '@/components/account-menu'
 import { InProgress } from '@/components/in-progress'
+import { PageFrame } from '@/components/page-frame'
 import { FinderPanel } from '@/components/recipe-finder'
 import { RecipeGlyph } from '@/components/recipe-glyph'
 import { buttonVariants } from '@/components/ui/button'
@@ -16,6 +18,7 @@ import { entryMemory, useEntryState } from '@/lib/use-entry-state'
 import { cn } from '@/lib/utils/ui'
 
 export const Route = createFileRoute('/_app/')({
+	staticData: { header: 'none' },
 	// A search asked for elsewhere ("back to results", "find a recipe") lands
 	// here holding its words.
 	validateSearch: z.object({
@@ -44,19 +47,10 @@ type Now = Awaited<ReturnType<typeof homeNow>>
 // The filters home had on at each point in history.
 const keptFilters = entryMemory<FinderFilters>()
 
-const weekday = new Intl.DateTimeFormat('en', { weekday: 'long' })
-
-// The part of the day, as a cook says it.
-function partOfDay(hour: number) {
-	return hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'
-}
-
 // What the cook is in the middle of leads: a recipe still cooking, then a
 // shop under way. Finding something to cook is below.
 function Home() {
 	const { now } = useKeptMatch(Route.id).loaderData
-	// The cook's own clock, read once.
-	const [today] = useState(() => new Date())
 
 	// What narrows the search: a rating, parts of a meal, a site.
 	// Kept for this point in history, so back from a recipe finds them on.
@@ -68,7 +62,7 @@ function Home() {
 	const planned = useInProgress(now.signedIn)
 	const inProgress = planned.data?.length ?? now.inProgress
 
-	// The shop under way, as the cat and the bar both say it.
+	// The shop under way, as the title and the bar both say it.
 	const shopping =
 		now.shopping && (!inProgress || now.loose > 0 || now.shopping.inCart > 0)
 			? now.shopping
@@ -81,47 +75,17 @@ function Home() {
 			: 'what are you making?'
 
 	return (
-		<main className="min-w-0 flex-1">
-			<div className="flex w-full max-w-3xl min-w-0 flex-col gap-8 p-6 pb-28 md:p-10">
-				<header className="flex items-center gap-3">
-					{/* The cook, looking up; held still for those who'd rather
-					    nothing moved. */}
-					<picture className="shrink-0">
-						<source
-							srcSet="/icon-192.png"
-							media="(prefers-reduced-motion: reduce)"
-						/>
-						<img
-							src="/chef-cat.webp"
-							alt=""
-							width={186}
-							height={192}
-							className="h-16 w-auto [image-rendering:pixelated] md:h-24"
-						/>
-					</picture>
-					{/* The cat says it: the day, then what it asks. Mid-shop, it
-					    only says to finish. */}
-					<div className="bg-card border-border before:bg-card before:border-border relative flex min-w-0 flex-col gap-0.5 rounded-xl border px-4 py-3 before:absolute before:top-1/2 before:-left-1.5 before:size-3 before:-translate-y-1/2 before:rotate-45 before:border-b before:border-l">
-						{shopping && !now.cooking ? null : (
-							<p className="text-muted-foreground text-sm font-semibold">
-								it's {weekday.format(today).toLowerCase()}{' '}
-								{partOfDay(today.getHours())},
-							</p>
-						)}
-						<h1 className="text-xl font-bold md:text-3xl">{headline}</h1>
-					</div>
-				</header>
-				{now.cooking ? (
-					<StillCooking cooking={now.cooking} waiting={now.waiting} />
-				) : shopping ? (
-					<Shopping shopping={shopping} />
-				) : null}
-				{now.signedIn ? <InProgress /> : null}
-				<section aria-label="find a recipe" className="flex flex-col gap-3">
-					<Finder filters={filters} onFilters={setFilters} />
-				</section>
-			</div>
-		</main>
+		<PageFrame title={headline} end={<PhoneAccount />} className="gap-8">
+			{now.cooking ? (
+				<StillCooking cooking={now.cooking} waiting={now.waiting} />
+			) : shopping ? (
+				<Shopping shopping={shopping} />
+			) : null}
+			{now.signedIn ? <InProgress /> : null}
+			<section aria-label="find a recipe" className="flex flex-col gap-3">
+				<Finder filters={filters} onFilters={setFilters} />
+			</section>
+		</PageFrame>
 	)
 }
 

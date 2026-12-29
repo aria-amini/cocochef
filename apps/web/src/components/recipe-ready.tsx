@@ -42,7 +42,6 @@ import { AuthDialog } from '@/components/auth-dialog'
 import { WithBrand } from '@/components/brand-field'
 import { ItemSheet, ItemSheetDone } from '@/components/item-sheet'
 import { PantrySprite } from '@/components/pantry-sprite'
-import { ReadyBar } from '@/components/ready-bar'
 import { Button, buttonVariants } from '@/components/ui/button'
 import {
 	Dialog,
@@ -133,7 +132,6 @@ export function ReadinessPill({
 		label,
 		shown,
 		asking,
-		ready,
 		toBuy,
 		listed,
 		inPantry,
@@ -326,14 +324,6 @@ export function ReadinessPill({
 					</ItemSheet>
 				) : null}
 			</span>
-			{/* A line of its own, under the heading and the pill. */}
-			{ready ? (
-				<ReadyBar
-					ready={ready}
-					kind="track"
-					className="mt-1 mb-1.5 basis-full"
-				/>
-			) : null}
 		</>
 	)
 }

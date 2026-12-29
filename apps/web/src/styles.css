@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
-@import '@fontsource-variable/open-sans';
+@import '@fontsource-variable/figtree';
 @import '@fontsource-variable/jetbrains-mono';
 @import '@cocochef/shared/theme.css';
 
@@ -27,6 +27,19 @@
 	bottom: calc(4.5rem + env(safe-area-inset-bottom));
 }
 
+/* The blue behind a page's name runs up under the notch, which the body keeps
+   clear. */
+@utility pt-notch {
+	margin-top: calc(-1 * env(safe-area-inset-top));
+	padding-top: env(safe-area-inset-top);
+}
+
+/* A photo that opens a page runs up under the notch, past the page's own
+   padding. */
+@utility -mt-photo {
+	margin-top: calc(-1.5rem - env(safe-area-inset-top));
+}
+
 /* Room under page content for the tab bar, plus the round action's height. */
 @utility pb-tabbar-fab {
 	padding-bottom: calc(9rem + env(safe-area-inset-bottom));
@@ -39,7 +52,7 @@
 
 /* Floating panels (menus, listboxes, dialogs, toasts, a dragged row) are the
    only surfaces that carry both a border and a shadow, so they hold their edge
-   on the cream ground. Add the background at the call site. */
+   on the warm ground. Add the background at the call site. */
 @utility floating {
 	@apply border-foreground/30 rounded-xl border shadow-md;
 }
@@ -84,7 +97,7 @@
 		@apply border-border outline-ring/50;
 	}
 
-	/* One focus ring for every control: eggplant, 2px, offset. A component that
+	/* One focus ring for every control: blue, 2px, offset. A component that
 	   needs a different offset sets its own (utilities outrank this layer). */
 	:focus-visible {
 		outline: 2px solid var(--kitchen-eggplant);
@@ -111,8 +124,8 @@
 	h5,
 	h6 {
 		font-family: var(--font-heading);
-		font-weight: 600;
-		letter-spacing: -0.025em;
+		font-weight: 800;
+		letter-spacing: -0.02em;
 		line-height: 1.15;
 	}
 }

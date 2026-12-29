@@ -1,11 +1,8 @@
 import type { GroceryItem } from '@cocochef/shared/groceries/use-grocery-list'
-import { categorySprites } from '@cocochef/shared/pantry/catalog'
-import {
-	pantryCategoryLabels,
-	type PantryCategory,
-} from '@cocochef/shared/pantry/model'
+import { keepsAWhile } from '@cocochef/shared/pantry/kinds'
+import { pantryCategoryLabels } from '@cocochef/shared/pantry/model'
+import { staplesByShelf } from '@cocochef/shared/pantry/shelves'
 import { resolveSpriteLook } from '@cocochef/shared/pantry/sprites'
-import { standardLook } from '@cocochef/shared/pantry/tinted-sprites'
 import {
 	packsOf,
 	useKitchen,
@@ -23,12 +20,10 @@ import {
 	timelineOf,
 } from '@cocochef/shared/pantry/words'
 import {
-	CaretDownIcon,
-	CaretRightIcon,
 	CheckIcon,
-	JarLabelIcon,
 	Minus,
 	Plus,
+	ShoppingCartIcon,
 	SnowflakeIcon,
 	TrashIcon,
 } from '@phosphor-icons/react'
@@ -42,6 +37,7 @@ import { CartStepper } from '@/components/cart-stepper'
 import { FoodPicture } from '@/components/food-picture'
 import { GroceryList } from '@/components/grocery-list'
 import { ItemSheet, ItemSheetDone } from '@/components/item-sheet'
+import { PageFrame } from '@/components/page-frame'
 import { PendingPage } from '@/components/page-pending'
 import { PantryNeed } from '@/components/pantry-need'
 import { PantrySprite } from '@/components/pantry-sprite'
@@ -76,18 +72,7 @@ export async function loadKitchen() {
 // The kitchen on its way: a line for its heading over rows of food.
 export function KitchenPending({ view }: { view: KitchenView }) {
 	return (
-		<PendingPage className="max-w-3xl gap-4 p-6 pb-28 md:p-10">
-			<div className="flex min-h-10 items-center">
-				<Skeleton kind="line" className="h-5 w-32" />
-			</div>
-			{/* The grocery list's sort switch, held for, so the list doesn't
-			    drop when it lands. */}
-			{view === 'groceries' ? (
-				<div className="flex min-h-9 items-center justify-center gap-6">
-					<Skeleton kind="line" className="h-4 w-16" />
-					<Skeleton kind="line" className="h-4 w-18" />
-				</div>
-			) : null}
+		<PendingPage title={view} className="gap-4">
 			<div className="flex flex-col gap-2">
 				{Array.from({ length: view === 'groceries' ? 5 : 6 }, (_, i) => (
 					<Skeleton key={i} kind="line" className="h-13 w-full" />
@@ -118,37 +103,27 @@ export function KitchenPage({
 		)
 
 	return (
-		<main className="flex-1">
-			<div className="flex max-w-3xl flex-col gap-6 p-6 md:p-10">
-				<h1 className="sr-only">{view}</h1>
-				<SignUpToKeep
-					picture={<PantryPreview />}
-					title="keep track of your kitchen"
-					body="sign up to note what you have, so recipes and groceries know it too"
-				/>
-			</div>
-		</main>
+		<PageFrame title={view}>
+			<SignUpToKeep
+				picture={<PantryPreview />}
+				title="keep track of your kitchen"
+				body="sign up to note what you have, so recipes and groceries know it too"
+			/>
+		</PageFrame>
 	)
 }
 
-const emptyPreview: PantryCategory[] = [
-	'spices',
-	'meat',
-	'dairy',
-	'vegetables',
-	'fruit',
-	'grains',
-]
+const emptyPreview = ['milk', 'carrots', 'bread', 'eggs', 'lemons']
 
-// A few of the pantry's shelves, for a pantry with nothing on them yet.
+// A little of what goes in a pantry, for one with nothing in it yet.
 function PantryPreview() {
 	return (
-		<div aria-hidden className="flex gap-3">
-			{emptyPreview.map((category) => (
+		<div aria-hidden className="flex items-end gap-4">
+			{emptyPreview.map((food) => (
 				<PantrySprite
-					key={category}
-					look={standardLook({ key: categorySprites[category] })}
-					className="size-10"
+					key={food}
+					look={resolveSpriteLook(food)}
+					className="size-12"
 				/>
 			))}
 		</div>
@@ -187,42 +162,39 @@ function Pantry({
 		void navigate({ to: here, search: {}, resetScroll: false })
 
 	return (
-		<main className="flex-1">
-			<div className="flex max-w-3xl flex-col gap-4 p-6 pb-28 md:p-10">
-				{/* The sidebar says where you are; the page opens on its own controls. */}
-				<h1 className="sr-only">{view}</h1>
-				{view === 'groceries' ? (
-					<Need
-						list={list}
-						short={byShortness(kept).filter(
-							(item) => !kitchen.isListing(item) && !kitchen.lineOf(item),
-						)}
-						kitchen={kitchen}
-					/>
-				) : items.length === 0 ? (
-					<>
-						<PantryTitle />
-						<section className="border-foreground/30 flex flex-col items-center gap-4 rounded-xl border border-dashed p-10 text-center">
-							<PantryPreview />
-							<div className="flex flex-col gap-1">
-								<p className="text-lg font-bold">nothing here yet</p>
-								<p className="text-muted-foreground max-w-xs text-sm font-semibold">
-									recipes and groceries check here for what you already have
-								</p>
-							</div>
-							<Link
-								to="/pantry/staples"
-								className={buttonVariants({ size: 'lg' })}
-							>
-								<Plus size={14} weight="bold" aria-hidden />
-								stock up
-							</Link>
-						</section>
-					</>
-				) : (
+		<>
+			{view === 'groceries' ? (
+				<Need
+					list={list}
+					short={byShortness(kept).filter(
+						(item) => !kitchen.isListing(item) && !kitchen.lineOf(item),
+					)}
+					kitchen={kitchen}
+				/>
+			) : items.length === 0 ? (
+				<PageFrame title="pantry" end={<AddFood />}>
+					<section className="flex flex-col items-center gap-4 py-10 text-center">
+						<PantryPreview />
+						<div className="flex flex-col gap-1">
+							<h2 className="text-xl">nothing here yet</h2>
+							<p className="text-muted-foreground max-w-xs text-sm font-semibold">
+								recipes and groceries check here for what you already have
+							</p>
+						</div>
+						<Link
+							to="/pantry/staples"
+							className={buttonVariants({ size: 'lg' })}
+						>
+							<Plus size={14} weight="bold" aria-hidden />
+							stock up
+						</Link>
+					</section>
+				</PageFrame>
+			) : (
+				<PageFrame title="pantry" end={<AddFood />}>
 					<Timeline kitchen={kitchen} />
-				)}
-			</div>
+				</PageFrame>
+			)}
 
 			{/* An item's details open by its row: right under it on a wide
 			    screen, where the pointer already is; from the bottom on a phone. */}
@@ -251,7 +223,7 @@ function Pantry({
 					/>
 				</ItemSheet>
 			) : null}
-		</main>
+		</>
 	)
 }
 
@@ -271,14 +243,11 @@ function Need({
 			{short.length ? (
 				<section
 					aria-labelledby="running-low"
-					className="mt-3 flex flex-col gap-1"
+					className="mt-6 flex flex-col gap-1"
 				>
-					<h3
-						id="running-low"
-						className="text-muted-foreground flex min-h-8 items-center text-sm font-bold"
-					>
+					<h2 id="running-low" className="text-lg">
 						running low at home
-					</h3>
+					</h2>
 					<ShortList items={short} kitchen={kitchen} />
 				</section>
 			) : null}
@@ -307,8 +276,8 @@ function ShortList({
 
 				const body = (
 					<>
-						<Sprite item={item} className="size-7" />
-						<span className="min-w-0 truncate text-base">{item.name}</span>
+						<Sprite item={item} className="size-10" />
+						<span className="min-w-0 truncate text-lg">{item.name}</span>
 						<span
 							className={cn(
 								'shrink-0 rounded-md px-1.5 text-xs leading-5 font-bold',
@@ -321,7 +290,7 @@ function ShortList({
 				)
 
 				return (
-					<li key={item.id} className="flex min-h-13 items-center gap-1 pr-2">
+					<li key={item.id} className="flex min-h-15 items-center gap-1 pr-2">
 						{opens ? (
 							<Link
 								to="/pantry"
@@ -329,12 +298,12 @@ function ShortList({
 								resetScroll={false}
 								data-pantry={item.id}
 								aria-label={`${item.name}, ${out ? 'out' : 'running low'}`}
-								className="hover:bg-muted/40 flex min-h-13 min-w-0 flex-1 items-center gap-3 self-stretch pl-4 transition-colors"
+								className="hover:bg-muted/40 flex min-h-15 min-w-0 flex-1 items-center gap-3.5 self-stretch pl-4 transition-colors"
 							>
 								{body}
 							</Link>
 						) : (
-							<span className="flex min-w-0 flex-1 items-center gap-3 pl-4">
+							<span className="flex min-w-0 flex-1 items-center gap-3.5 pl-4">
 								{body}
 							</span>
 						)}
@@ -352,9 +321,9 @@ function ShortList({
 								aria-label={`add ${item.name} to your list`}
 								disabled={kitchen.isListing(item)}
 								onClick={() => kitchen.list(item)}
-								className="hover:bg-muted/60 border-input grid size-10 shrink-0 place-items-center rounded-md border transition-colors disabled:opacity-50"
+								className="bg-secondary text-secondary-foreground hover:bg-secondary/70 grid size-10 shrink-0 place-items-center rounded-md transition-colors disabled:opacity-50"
 							>
-								<Plus size={16} weight="bold" aria-hidden />
+								<Plus size={18} weight="bold" aria-hidden />
 							</button>
 						)}
 						{opens ? null : (
@@ -391,10 +360,7 @@ function Sprite({ item, className }: { item: PantryItem; className?: string }) {
 			food={item.name}
 			brand={item.brand}
 			look={resolveSpriteLook(item.name, item.spriteKey, item.category)}
-			className={cn(
-				'shrink-0 object-contain [image-rendering:pixelated]',
-				className,
-			)}
+			className={cn('shrink-0 object-contain', className)}
 		/>
 	)
 }
@@ -404,31 +370,37 @@ function Sprite({ item, className }: { item: PantryItem; className?: string }) {
 // what to get more of. Each line opens its details.
 function Timeline({ kitchen }: { kitchen: Kitchen }) {
 	const { kept, toCheck, remove } = kitchen
-	const short = byShortness(kept)
 	const stretches = timelineOf(kept)
+	const shelves = staplesByShelf(kept)
+	// Staples say so on their own shelf.
+	const freshShort = byShortness(kept).filter((item) => !keepsAWhile(item))
 
 	return (
 		<>
-			<PantryTitle />
-			{/* What's low or out, staple or fresh, as one line up top: the
-			    grocery list offers the same food, so here it waits folded
-			    and the fresh food stays first on screen. */}
-			{short.length ? <RunningLow items={short} kitchen={kitchen} /> : null}
-			{stretches.map((stretch) => (
-				<Stretch key={stretch.label} label={stretch.label}>
-					{stretch.items.map((item) => (
-						<FoodRow key={item.id} item={item} days onRemove={remove} />
-					))}
+			{/* One list, soonest first: each row says how long it has. */}
+			{stretches.length ? (
+				<Stretch label="use up first">
+					{stretches
+						.flatMap((stretch) => stretch.items)
+						.map((item) => (
+							<FoodRow key={item.id} item={item} days onRemove={remove} />
+						))}
 				</Stretch>
-			))}
+			) : null}
+			{freshShort.length ? (
+				<section aria-label="get more" className="flex flex-col gap-1">
+					<h2 className="text-lg">get more</h2>
+					<ShortList items={freshShort} kitchen={kitchen} opens />
+				</section>
+			) : null}
 			{toCheck.length ? <NotSure items={toCheck} kitchen={kitchen} /> : null}
 			{/* No fresh food yet: where it comes from, in its place. */}
 			{!stretches.length && !toCheck.length ? (
 				<div className="border-foreground/30 flex items-center gap-3 rounded-xl border border-dashed p-4">
 					{/* Faded, as food not yet real is drawn. */}
 					<PantrySprite
-						look={standardLook({ key: categorySprites.vegetables })}
-						className="size-10 shrink-0 opacity-40 grayscale [image-rendering:pixelated]"
+						look={resolveSpriteLook('carrots')}
+						className="size-10 shrink-0 opacity-40 grayscale"
 					/>
 					<div className="flex flex-col gap-0.5">
 						<p className="text-base font-semibold">
@@ -441,121 +413,104 @@ function Timeline({ kitchen }: { kitchen: Kitchen }) {
 					</div>
 				</div>
 			) : null}
-			{/* What keeps is looked up, not used up, and set up once: it sits
-			    on the shelves, one line away, and food that came some other
-			    way than the list is added there too. */}
-			<StaplesLink />
+			{/* What keeps is looked up, not used up: all of it in sight, shelf
+			    by shelf, speaking up only when it's low or out. */}
+			<section aria-label="staples" className="flex flex-col gap-5">
+				<h2 className="text-lg">staples</h2>
+				{shelves.map((shelf) => (
+					<section
+						key={shelf.id}
+						aria-label={shelf.label}
+						className="flex flex-col gap-3"
+					>
+						<h3 className="text-muted-foreground font-sans text-sm font-semibold">
+							{shelf.label}
+						</h3>
+						<ul className="grid grid-cols-4 gap-x-2 gap-y-4 md:grid-cols-6">
+							{shelf.items.map((item) => (
+								<Staple
+									key={item.id}
+									item={item}
+									listed={!!kitchen.lineOf(item)}
+								/>
+							))}
+						</ul>
+					</section>
+				))}
+				{shelves.length ? null : (
+					<p className="text-muted-foreground text-sm">
+						oils, rice, spices and what else keeps a while go here
+					</p>
+				)}
+			</section>
 		</>
 	)
 }
 
-// The page's name, as the grocery list and recipes have, the same gap
-// above what follows as theirs: the page's rows sit a little further apart.
-function PantryTitle() {
-	return (
-		<p className="-mb-1 flex min-h-10 items-center gap-2 text-lg font-bold">
-			<JarLabelIcon size={20} weight="bold" aria-hidden />
-			pantry
-		</p>
-	)
-}
-
-// Food that's low or out, folded to one line: a few pictures, how many,
-// and how many are on the list. Opened, it's the rows themselves.
-function RunningLow({
-	items,
-	kitchen,
-}: {
-	items: PantryItem[]
-	kitchen: Kitchen
-}) {
-	const [open, setOpen] = useState(false)
-	const listed = items.filter((item) => kitchen.lineOf(item)).length
-
-	return (
-		<section aria-label="running low" className="flex flex-col gap-1">
-			<button
-				type="button"
-				aria-expanded={open}
-				aria-controls="running-low-rows"
-				onClick={() => setOpen((now) => !now)}
-				className={cn(
-					'bg-card border-border hover:bg-muted/40 flex min-h-14 items-center gap-3 border px-4 text-left transition-colors',
-					open ? 'rounded-t-xl' : 'rounded-xl',
-				)}
-			>
-				<span aria-hidden className="flex -space-x-1.5">
-					{items.slice(0, 3).map((item) => (
-						<Sprite key={item.id} item={item} className="size-6" />
-					))}
-				</span>
-				<span className="flex min-w-0 flex-1 flex-col">
-					<span className="text-base font-bold">
-						{items.length} running low
-					</span>
-					{listed ? (
-						<span className="text-muted-foreground text-xs font-semibold">
-							{listed === items.length ? 'all' : listed} on your list
-						</span>
-					) : null}
-				</span>
-				<CaretDownIcon
-					size={14}
-					weight="bold"
-					aria-hidden
-					className={cn(
-						'text-muted-foreground transition-transform',
-						open && 'rotate-180',
-					)}
-				/>
-			</button>
-			{open ? (
-				<div
-					id="running-low-rows"
-					className="-mt-1 [&>ul]:rounded-t-none [&>ul]:border-t-0"
-				>
-					<ShortList items={items} kitchen={kitchen} opens />
-				</div>
-			) : null}
-		</section>
-	)
-}
-
-// The way to everything kept, as a quiet link at the foot of the page,
-// as a shelf's "more" is.
-function StaplesLink() {
+function AddFood() {
 	return (
 		<Link
 			to="/pantry/staples"
-			className="text-muted-foreground hover:text-foreground flex min-h-11 w-fit items-center gap-1.5 text-sm font-semibold transition-colors"
+			search={{ find: true }}
+			className={buttonVariants({ variant: 'frame', size: 'lg' })}
 		>
-			see all your food
-			<CaretRightIcon size={12} weight="bold" aria-hidden />
+			<Plus size={16} weight="bold" aria-hidden />
+			add
 		</Link>
 	)
 }
 
-// One stretch of the timeline: its name, then its food in one box of rows,
-// as the grocery list's aisles are.
+// A food that keeps: its picture over its name, faded once it's out.
+function Staple({ item, listed }: { item: PantryItem; listed: boolean }) {
+	const out = item.level === 'out'
+	const short = getsMore(item) ? (out ? 'out' : 'low') : undefined
+
+	return (
+		<li>
+			<Link
+				to="/pantry"
+				search={{ item: item.id }}
+				resetScroll={false}
+				data-pantry={item.id}
+				aria-label={[item.name, item.brand, short, listed && 'on your list']
+					.filter(Boolean)
+					.join(', ')}
+				className="hover:bg-muted/50 flex h-full flex-col items-center gap-1 rounded-md text-center text-sm leading-tight transition-colors"
+			>
+				<Sprite
+					item={item}
+					className={cn('size-15', out && 'opacity-40 grayscale')}
+				/>
+				<span className="line-clamp-2 max-w-full">{item.name}</span>
+				{short || listed ? (
+					<span
+						className={cn(
+							'flex items-center gap-1 text-xs font-semibold',
+							out ? 'text-kitchen-tomato' : 'text-muted-foreground',
+						)}
+					>
+						{short}
+						{listed ? (
+							<ShoppingCartIcon size={13} weight="bold" aria-hidden />
+						) : null}
+					</span>
+				) : null}
+			</Link>
+		</li>
+	)
+}
+
+// Some of the kitchen's food, by name: rows in one box, a hairline between.
 function Stretch({
 	label,
-	heading: Heading = 'h2',
 	children,
 }: {
 	label: string
-	heading?: 'h2' | 'h3'
 	children: React.ReactNode
 }) {
 	return (
 		<section aria-label={label} className="flex flex-col gap-1">
-			<Heading
-				className={cn(
-					'flex min-h-8 items-center text-sm font-bold',
-					Heading === 'h2' ? 'text-muted-foreground' : 'text-foreground',
-				)}
-			>
-				{label}
-			</Heading>
+			<h2 className="text-lg">{label}</h2>
 			<ul className="bg-card border-border divide-border divide-y overflow-hidden rounded-xl border">
 				{children}
 			</ul>
@@ -563,20 +518,20 @@ function Stretch({
 	)
 }
 
-// How long food has left, at the end of its row: plain words, with a
-// tomato tint only once it's down to today or tomorrow.
+// How long food has left, at the end of its row: plain words, in
+// red only once it's down to today or tomorrow.
 function DaysLeft({ days }: { days: number }) {
 	return days <= 1 ? (
 		<span
 			aria-hidden
-			className="bg-kitchen-tomato/15 shrink-0 rounded-md px-1.5 text-xs leading-5 font-bold"
+			className="text-kitchen-tomato shrink-0 text-sm font-semibold"
 		>
 			{daysWord(days)}
 		</span>
 	) : (
 		<span
 			aria-hidden
-			className="text-muted-foreground shrink-0 text-xs font-semibold tabular-nums"
+			className="text-muted-foreground shrink-0 text-sm tabular-nums"
 		>
 			{daysWord(days)}
 		</span>
@@ -614,7 +569,7 @@ function FoodRow({
 			{swiping ? (
 				<span
 					aria-hidden
-					className="bg-kitchen-tomato absolute inset-0 flex items-center justify-end gap-2 pr-5 text-sm font-bold"
+					className="bg-kitchen-tomato text-background absolute inset-0 flex items-center justify-end gap-2 pr-5 text-sm font-bold"
 				>
 					<TrashIcon size={18} weight="bold" />
 					gone
@@ -653,10 +608,10 @@ function FoodRow({
 					data-pantry={item.id}
 					draggable={false}
 					aria-label={`${item.name}${item.brand ? `, ${item.brand}` : ''}, ${leftOf(item)}${days ? `, ${daysWord(item.daysLeft)}` : ''}`}
-					className="hover:bg-muted/40 flex min-h-13 items-center gap-3 px-4 transition-colors"
+					className="hover:bg-muted/40 flex min-h-15 items-center gap-3.5 px-4 transition-colors"
 				>
-					<Sprite item={item} className="size-7" />
-					<span className="min-w-0 flex-1 truncate py-2 text-base">
+					<Sprite item={item} className="size-10" />
+					<span className="min-w-0 flex-1 truncate py-2 text-lg">
 						<WithBrand name={item.name} brand={item.brand} />
 					</span>
 					{item.frozenAt ? (
@@ -693,9 +648,9 @@ function NotSure({
 			{items.map((item) => (
 				<li
 					key={item.id}
-					className="flex min-h-13 items-center gap-3 px-4 py-1.5"
+					className="flex min-h-15 items-center gap-3 py-1.5 pr-2 pl-4"
 				>
-					<Sprite item={item} className="size-7 opacity-60" />
+					<Sprite item={item} className="size-10 opacity-60" />
 					<span className="flex min-w-0 flex-1 flex-col">
 						<span className="truncate text-base">{item.name}</span>
 						<span className="text-muted-foreground text-xs font-semibold">
@@ -748,7 +703,7 @@ export function DetailPanel({
 					food={item.name}
 					brand={item.brand}
 					look={resolveSpriteLook(item.name, item.spriteKey, item.category)}
-					className="size-7 shrink-0 object-contain [image-rendering:pixelated]"
+					className="size-12 shrink-0 object-contain"
 				/>
 				<p className="min-w-0 flex-1 truncate text-lg font-bold">{item.name}</p>
 			</div>

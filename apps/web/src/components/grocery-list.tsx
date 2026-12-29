@@ -20,7 +20,6 @@ import {
 	PencilSimpleIcon,
 	PlusIcon,
 	ShareNetworkIcon,
-	ShoppingCartIcon,
 	TrashIcon,
 	XIcon,
 } from '@phosphor-icons/react'
@@ -39,6 +38,7 @@ import { FoodPicture } from '@/components/food-picture'
 import { useGroceryComposer } from '@/components/grocery-entry'
 import { GrocerySharing } from '@/components/grocery-sharing'
 import { ItemSheet, ItemSheetDone } from '@/components/item-sheet'
+import { PageFrame } from '@/components/page-frame'
 import { PantrySprite } from '@/components/pantry-sprite'
 import { RecipeMenu } from '@/components/recipe-menu'
 import { TickBox } from '@/components/tick-box'
@@ -122,7 +122,19 @@ export function GroceryList({
 	)
 
 	// The aisles sit under the list's own heading.
-	const heading = 'h3'
+	const heading = 'h2'
+
+	// A short list is read at a glance: its aisles are only worth naming, and
+	// sorting, once it is long.
+	const long = items.length > 8
+
+	const left = items.length - inCart.length
+
+	const title = left
+		? `${left} to buy`
+		: inCart.length
+			? 'all in the cart'
+			: 'nothing to buy'
 
 	// Changing the list is folded behind "⋯"; while it's being changed, done
 	// takes its place.
@@ -131,7 +143,7 @@ export function GroceryList({
 			type="button"
 			onClick={() => setEditing(false)}
 			className={buttonVariants({
-				variant: 'ghost',
+				variant: 'frame',
 				size: 'lg',
 			})}
 		>
@@ -141,6 +153,7 @@ export function GroceryList({
 	) : (
 		<RecipeMenu
 			label="list options"
+			onFrame
 			items={[
 				{
 					key: 'edit',
@@ -170,17 +183,26 @@ export function GroceryList({
 		<LayoutGroup>
 			<div className="flex flex-col">
 				<AnimatePresence initial={false}>
-					{(sorting === 'recipe'
-						? byRecipe(toFind)
-						: shelved(toFind).map(({ category, items: aisle }) => ({
-								key: category,
-								label: pantryCategoryLabels[category],
-								items: aisle,
-							}))
+					{(!long
+						? [
+								{
+									key: 'all',
+									label: 'to buy',
+									items: shelved(toFind).flatMap((aisle) => aisle.items),
+								},
+							].filter((group) => group.items.length)
+						: sorting === 'recipe'
+							? byRecipe(toFind)
+							: shelved(toFind).map(({ category, items: aisle }) => ({
+									key: category,
+									label: pantryCategoryLabels[category],
+									items: aisle,
+								}))
 					).map((group) => (
 						<ListBox
 							key={group.key}
 							label={group.label}
+							bare={!long}
 							heading={heading}
 							items={group.items}
 							row={row}
@@ -210,12 +232,12 @@ export function GroceryList({
 				<button
 					type="button"
 					onClick={composer.start}
-					className="border-foreground/30 text-muted-foreground hover:text-foreground hover:border-input flex min-h-12 items-center gap-3 rounded-xl border border-dashed px-3 text-left text-base transition-colors"
+					className="text-muted-foreground hover:text-foreground border-foreground/30 flex min-h-15 items-center gap-3.5 rounded-xl border border-dashed px-4 text-left text-lg transition-colors"
 				>
-					<span className="border-foreground/40 grid size-6 shrink-0 place-items-center rounded-full border-2 border-dashed">
-						<PlusIcon size={12} weight="bold" aria-hidden />
+					<span className="grid size-6 shrink-0 place-items-center">
+						<PlusIcon size={20} weight="bold" aria-hidden />
 					</span>
-					add grocery item
+					add something
 				</button>
 			)}
 		</>
@@ -236,22 +258,12 @@ export function GroceryList({
 	) : null
 
 	return (
-		// The page is the list: its aisles sit straight on the paper, each one
-		// box of rows, with nothing boxed around them.
-		<section aria-labelledby="need" className="flex flex-col gap-3">
-			<div className="flex min-h-10 flex-wrap items-center gap-2">
-				{/* The kitchen's switch names the list; its name is said only. */}
-				<h2 id="need" className="sr-only">
-					groceries
-				</h2>
-				<GroceryProgress done={inCart.length} total={items.length} />
-				{/* Only once there's a list to edit. The row keeps its height
-				    either way: the button reaches past it, as tall as a touch
-				    target, without making it taller. */}
-				{items.length || editing ? (
-					<div className="-my-0.5">{editButton}</div>
-				) : null}
-			</div>
+		<PageFrame
+			title={title}
+			// Only once there's a list to edit.
+			end={items.length || editing ? editButton : null}
+			className="gap-3"
+		>
 			<GroceryBar done={inCart.length} total={items.length} />
 			{/* The sort switch and the aisles grow in under the title as the
 			    first item, or the first for a recipe, lands, rather than dropping in. They space themselves,
@@ -263,7 +275,7 @@ export function GroceryList({
 			<div className="flex flex-col">
 				<div className="flex flex-col">
 					<AnimatePresence initial={false}>
-						{sortable ? (
+						{sortable && long ? (
 							<motion.div
 								key="sort"
 								initial={reduceMotion ? false : { opacity: 0, height: 0 }}
@@ -301,7 +313,7 @@ export function GroceryList({
 					/>
 				) : null}
 			</AnimatePresence>
-		</section>
+		</PageFrame>
 	)
 }
 
@@ -340,22 +352,6 @@ function PutAwayBar({
 	)
 }
 
-// The list's name, with the tab's cart beside it. How far the shop is goes
-// unsaid but for the bar under it, and is said for screen readers.
-function GroceryProgress({ done, total }: { done: number; total: number }) {
-	return (
-		<p className="flex flex-1 items-center gap-2 text-lg font-bold">
-			<ShoppingCartIcon size={20} weight="bold" aria-hidden />
-			grocery list
-			{done ? (
-				<span className="sr-only">
-					, {done} of {total} in your cart
-				</span>
-			) : null}
-		</p>
-	)
-}
-
 // How far the shop is, across the list's width, once anything is ticked.
 function GroceryBar({ done, total }: { done: number; total: number }) {
 	if (!done || !total) return null
@@ -367,7 +363,7 @@ function GroceryBar({ done, total }: { done: number; total: number }) {
 	return (
 		<span
 			aria-hidden
-			className="bg-foreground/10 -mt-1 block h-1.5 w-full overflow-hidden rounded-full"
+			className="bg-foreground/10 block h-1.5 w-full overflow-hidden rounded-full"
 		>
 			<span
 				className="bg-kitchen-basil block h-full w-(--done) rounded-full transition-all duration-300"
@@ -427,8 +423,11 @@ function ListBox({
 	items,
 	row,
 	action,
+	bare = false,
 }: {
 	label: string
+	// The only list there is: its name goes unsaid.
+	bare?: boolean
 	heading: 'h2' | 'h3'
 	items: Item[]
 	row: (item: Item) => React.ReactNode
@@ -456,8 +455,13 @@ function ListBox({
 			exit={{ opacity: 0, height: 0, overflow: 'hidden' }}
 			transition={{ duration: reduceMotion ? 0 : 0.25, ease: 'easeOut' }}
 		>
-			<div className="pb-5">
-				<Heading className="text-muted-foreground flex items-center justify-between gap-2 pb-1 text-sm font-bold">
+			<div className={bare ? 'pb-3' : 'pb-5'}>
+				<Heading
+					className={cn(
+						'flex items-center justify-between gap-2 text-lg',
+						bare && 'sr-only',
+					)}
+				>
 					<button
 						type="button"
 						aria-expanded={open}
@@ -557,7 +561,7 @@ function GroceryRow({
 			{swiping ? (
 				<span
 					aria-hidden
-					className="bg-kitchen-tomato absolute inset-0 flex items-center justify-end gap-2 pr-5 text-sm font-bold"
+					className="bg-kitchen-tomato text-background absolute inset-0 flex items-center justify-end gap-2 pr-5 text-sm font-bold"
 				>
 					<TrashIcon size={18} weight="bold" />
 					remove
@@ -596,8 +600,7 @@ function GroceryRow({
 				<label
 					htmlFor={`tick-${item.id}`}
 					className={cn(
-						'hover:bg-muted/40 flex cursor-pointer items-center transition-colors',
-						'min-h-15 gap-3.5 px-4',
+						'hover:bg-muted/40 flex min-h-15 cursor-pointer items-center gap-3.5 px-4 transition-colors',
 					)}
 				>
 					<TickBox
@@ -609,7 +612,7 @@ function GroceryRow({
 					<span
 						aria-hidden
 						className={cn(
-							'grid size-7 shrink-0 place-items-center transition-opacity',
+							'grid size-10 shrink-0 place-items-center transition-opacity',
 							checked && 'opacity-50',
 						)}
 					>
@@ -618,7 +621,7 @@ function GroceryRow({
 								food={pantryNameOf(item.text)}
 								brand={item.brand}
 								look={look}
-								className="size-7"
+								className="size-10"
 							/>
 						) : null}
 					</span>
@@ -665,7 +668,7 @@ function PlanList({
 				<section key={group.key} aria-label={group.label} className="pb-5">
 					{/* As tall as the folding headings out of editing, so the list
 					    holds still between the two. */}
-					<Heading className="text-muted-foreground flex min-h-11 items-center pb-1 text-sm font-bold">
+					<Heading className="flex min-h-11 items-center text-lg">
 						{group.label}
 					</Heading>
 					<ul className="bg-card border-border divide-border divide-y rounded-xl border">

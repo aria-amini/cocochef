@@ -1,30 +1,28 @@
+import { resolveSpriteLook } from '@cocochef/shared/pantry/sprites'
 import * as Sentry from '@sentry/tanstackstart-react'
 import type { ErrorComponentProps } from '@tanstack/react-router'
 import { Link } from '@tanstack/react-router'
 import { useEffect } from 'react'
 
 import { PageTitle } from '@/components/page'
+import { PantrySprite } from '@/components/pantry-sprite'
 import { Button, buttonVariants } from '@/components/ui/button'
 
-// A missing or broken page: one sprite, one plain line, a way back.
+// A missing or broken page: one food, one plain line, a way back.
 function ErrorPage({
-	sprite,
+	food,
 	title,
 	children,
 	actions,
 }: {
-	sprite: string
+	food: string
 	title: string
 	children: React.ReactNode
 	actions: React.ReactNode
 }) {
 	return (
-		<main className="flex flex-1 flex-col items-start gap-5 p-6 md:p-10">
-			<img
-				src={`/sprites/pantry/${sprite}.png`}
-				alt=""
-				className="size-12 [image-rendering:pixelated]"
-			/>
+		<main className="mx-auto flex w-full max-w-3xl flex-1 flex-col items-start gap-5 p-6 md:p-10">
+			<PantrySprite look={resolveSpriteLook(food)} className="size-16" />
 			<PageTitle>{title}</PageTitle>
 			<p className="text-muted-foreground max-w-md">{children}</p>
 			<div className="flex flex-wrap gap-3">{actions}</div>
@@ -35,7 +33,7 @@ function ErrorPage({
 export function NotFoundComponent() {
 	return (
 		<ErrorPage
-			sprite="egg"
+			food="eggs"
 			title="nothing on this shelf"
 			actions={
 				<Link to="/" className={buttonVariants()}>
@@ -56,7 +54,7 @@ export function ServerErrorComponent({ error, reset }: ErrorComponentProps) {
 
 	return (
 		<ErrorPage
-			sprite="fallback-other"
+			food="broth"
 			title="something boiled over"
 			actions={
 				<>

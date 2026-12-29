@@ -5,7 +5,7 @@ import { BarAccount } from '@/components/page'
 import { RecipeActionsProvider } from '@/components/recipe-actions'
 import { cn } from '@/lib/utils/ui'
 
-// The sidebar, tab bar and the one recipe box around a page, so a shared
+// The header, tab bar and the one recipe box around a page, so a shared
 // recipe sits in the same app as the shelf.
 export function AppChrome({ children }: { children: React.ReactNode }) {
 	const tabBar = useTabBar()
@@ -14,15 +14,15 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
 		<RecipeActionsProvider>
 			<div
 				className={cn(
-					'bg-background text-foreground flex min-h-dvh flex-col md:flex-row md:pb-0',
+					'bg-background text-foreground flex min-h-dvh flex-col md:pb-0',
 					tabBar === 'bar' && 'pb-tabbar',
 					tabBar === 'bar-own-fab' && 'pb-tabbar-fab',
 				)}
 			>
 				<NavigationProgress />
 				<AppNav />
-				<BarAccount value={<AccountMenu variant="avatar" />}>
-					{children}
+				<BarAccount value={<AccountMenu />}>
+					<div className="flex min-w-0 flex-1 flex-col">{children}</div>
 				</BarAccount>
 			</div>
 		</RecipeActionsProvider>

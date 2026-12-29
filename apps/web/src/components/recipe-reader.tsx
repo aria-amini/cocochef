@@ -56,7 +56,7 @@ export type ReadableRecipe = {
 	steps: string[]
 }
 
-const sectionLabelClassName = 'text-lg font-semibold'
+const sectionLabelClassName = 'text-xl'
 
 export function RecipeReader({
 	recipe,
@@ -66,6 +66,7 @@ export function RecipeReader({
 	heading = 'h1',
 	corner,
 	shop = false,
+	cover = false,
 	ingredientsView,
 	ingredientsAction,
 }: {
@@ -81,6 +82,8 @@ export function RecipeReader({
 	corner?: React.ReactNode
 	// Whether the ingredients can be shopped for, as well as cooked.
 	shop?: boolean
+	// Whether, on a phone, its photo opens the page, from edge to edge.
+	cover?: boolean
 	// Another way to show the ingredients, in place of the list as written,
 	// and a control beside their heading.
 	ingredientsView?: React.ReactNode
@@ -92,6 +95,7 @@ export function RecipeReader({
 	// ingredients takes their place.
 	const tracked = shop && !ingredientsView
 	const ingredientsId = useId()
+	const covered = cover && !!recipe.imageUrl
 
 	const toggle = (item: string) =>
 		setChecked((current) => {
@@ -182,9 +186,19 @@ export function RecipeReader({
 						: 'items-start',
 				)}
 			>
-				<div className={cn('relative shrink-0', recipe.imageUrl && '@xl:w-72')}>
+				<div
+					className={cn(
+						'relative shrink-0',
+						recipe.imageUrl && '@xl:w-72',
+						covered && 'max-md:-mt-photo max-md:-mx-6',
+					)}
+				>
 					{recipe.imageUrl ? (
-						<PhotoFullScreen src={recipe.imageUrl} title={recipe.title} />
+						<PhotoFullScreen
+							src={recipe.imageUrl}
+							title={recipe.title}
+							covered={covered}
+						/>
 					) : (
 						<span
 							aria-hidden
@@ -239,7 +253,7 @@ export function RecipeReader({
 					) : null}
 				</div>
 				<div className="min-w-0">
-					<PageTitle as={heading} className="text-2xl md:text-4xl">
+					<PageTitle as={heading} className="text-3xl lowercase md:text-4xl">
 						{recipe.title}
 					</PageTitle>
 					{authorship ? (
@@ -316,13 +330,13 @@ export function RecipeReader({
 																className="accent-kitchen-basil mt-1 size-6 shrink-0"
 															/>
 															<span
-																className="mt-1 flex size-6 shrink-0 items-center justify-center"
+																className="-my-0.5 flex size-9 shrink-0 items-center justify-center"
 																aria-hidden
 															>
 																{look ? (
 																	<PantrySprite
 																		look={look}
-																		className="size-6"
+																		className="size-9"
 																	/>
 																) : null}
 															</span>
@@ -508,7 +522,15 @@ function RecipeFrom({
 
 // The recipe's photo, which opens to the whole screen on a tap, uncropped,
 // and closes on a tap, the cross, or escape.
-function PhotoFullScreen({ src, title }: { src: string; title: string }) {
+function PhotoFullScreen({
+	src,
+	title,
+	covered,
+}: {
+	src: string
+	title: string
+	covered: boolean
+}) {
 	return (
 		<Dialog.Root>
 			<Dialog.Trigger
@@ -518,11 +540,17 @@ function PhotoFullScreen({ src, title }: { src: string; title: string }) {
 				<img
 					src={sizedPhoto(src, 800)}
 					alt={title}
-					className="border-border aspect-[4/3] w-full rounded-xl border object-cover"
+					className={cn(
+						'aspect-[4/3] w-full rounded-xl object-cover',
+						covered && 'max-md:aspect-square max-md:rounded-none',
+					)}
 				/>
 				<span
 					aria-hidden
-					className="bg-card/90 border-border absolute right-2 bottom-2 grid size-8 place-items-center rounded-full border shadow-md transition-transform group-hover:scale-110"
+					className={cn(
+						'bg-card/90 border-border absolute right-2 bottom-2 grid size-8 place-items-center rounded-full border shadow-md transition-transform group-hover:scale-110',
+						covered && 'max-md:right-4 max-md:bottom-4',
+					)}
 				>
 					<ArrowsOutSimpleIcon size={16} weight="bold" />
 				</span>

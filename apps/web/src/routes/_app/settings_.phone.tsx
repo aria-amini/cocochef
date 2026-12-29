@@ -28,7 +28,7 @@ function Device() {
 	const { user_code: code } = Route.useSearch()
 
 	return (
-		<main className="flex w-full max-w-xl flex-col gap-6 p-6 md:p-10">
+		<main className="mx-auto flex w-full max-w-xl flex-col gap-6 p-6 md:p-10">
 			<PageTitle>sign in your phone</PageTitle>
 			{code ? (
 				<Approve key={code} code={code} />

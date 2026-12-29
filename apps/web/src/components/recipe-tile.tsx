@@ -2,7 +2,6 @@ import type { Readiness } from '@cocochef/shared/pantry/readiness'
 import { sizedPhoto } from '@cocochef/shared/photos/sized'
 import { tileColors, type TileColor } from '@cocochef/shared/recipes/tile-color'
 
-import { ReadyBar } from '@/components/ready-bar'
 import { RecipeGlyph } from '@/components/recipe-glyph'
 import { cn } from '@/lib/utils/ui'
 
@@ -27,13 +26,8 @@ export function recipeTileClassName({
 }
 
 // How ready a recipe is, in words to follow its name.
-function readyWords({ home, listed, total }: Readiness) {
-	if (home === total) return 'all home'
-
-	return listed
-		? `${home} home · ${listed} on list`
-		: `${home} of ${total} home`
-}
+const readyWords = ({ home, total }: Readiness) =>
+	home === total ? 'all home' : `${total - home} to buy`
 
 export function RecipeTileFace({
 	title,
@@ -62,11 +56,7 @@ export function RecipeTileFace({
 					/>
 				</div>
 				<div className="border-border bg-card relative flex shrink-0 flex-col gap-0.5 border-t px-2.5 py-1.5">
-					{/* Along the photo's foot, over the line under it. */}
-					{ready ? (
-						<ReadyBar ready={ready} kind="edge" className="-top-px" />
-					) : null}
-					<h3 className="line-clamp-2 text-sm leading-tight font-bold wrap-anywhere">
+					<h3 className="line-clamp-2 font-sans text-sm leading-tight font-bold wrap-anywhere lowercase">
 						{title}
 					</h3>
 					{words.map((line) => (
@@ -86,7 +76,7 @@ export function RecipeTileFace({
 				className="text-foreground/60 absolute top-3 right-3"
 			/>
 			<div className="absolute right-3 bottom-2.5 left-3 flex flex-col gap-1">
-				<h3 className="line-clamp-4 text-xl leading-tight font-bold wrap-anywhere">
+				<h3 className="line-clamp-4 text-xl leading-tight wrap-anywhere lowercase">
 					{title}
 				</h3>
 				{words.map((line) => (
@@ -95,10 +85,6 @@ export function RecipeTileFace({
 					</p>
 				))}
 			</div>
-			{/* Without a photo, along the tile's foot. */}
-			{ready ? (
-				<ReadyBar ready={ready} kind="edge" className="bottom-0" />
-			) : null}
 		</>
 	)
 }

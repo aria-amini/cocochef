@@ -1,6 +1,7 @@
 import { Menu } from '@base-ui/react/menu'
 import { DotsThreeIcon, type Icon } from '@phosphor-icons/react'
 
+import { buttonVariants } from '@/components/ui/button'
 import { cn } from '@/lib/utils/ui'
 
 export type RecipeMenuItem = {
@@ -19,12 +20,15 @@ export function RecipeMenu({
 	label = 'recipe options',
 	mark: Mark = DotsThreeIcon,
 	size = 'size-11',
+	onFrame = false,
 }: {
 	items: readonly RecipeMenuItem[]
 	label?: string
 	// The trigger's mark: "⋯" unless the menu is a row's own.
 	mark?: Icon
 	size?: 'size-11' | 'size-10'
+	// On the blue at the top of a page.
+	onFrame?: boolean
 }) {
 	if (!items.length) return null
 
@@ -33,7 +37,9 @@ export function RecipeMenu({
 			<Menu.Trigger
 				aria-label={label}
 				className={cn(
-					'text-muted-foreground hover:bg-muted/60 hover:text-foreground data-popup-open:bg-muted/60 grid shrink-0 place-items-center rounded-md transition-colors',
+					onFrame
+						? buttonVariants({ variant: 'frame', size: 'icon' })
+						: 'text-muted-foreground hover:bg-muted/60 hover:text-foreground data-popup-open:bg-muted/60 grid shrink-0 place-items-center rounded-md transition-colors',
 					size,
 				)}
 			>

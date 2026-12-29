@@ -47,10 +47,10 @@ function detailOf(recipe: Profile['recipes'][number]) {
 export function PublicProfile({ profile }: { profile: Profile }) {
 	return (
 		<main className="min-w-0 flex-1">
-			<div className="flex w-full max-w-5xl min-w-0 flex-col gap-8 p-6 md:p-10">
+			<div className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-8 p-6 md:p-10">
 				<header className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
 					<div className="flex min-w-0 items-center gap-4">
-						<Avatar name={profile.displayName} size="xl" />
+						<Avatar size="xl" />
 						<div className="flex min-w-0 flex-col gap-1">
 							<PageTitle>{profile.displayName}</PageTitle>
 							<p className="text-muted-foreground text-sm font-semibold">
@@ -183,8 +183,9 @@ export function PublicRecipePage({
 
 	return (
 		<main className="bg-background text-foreground min-h-dvh min-w-0 flex-1 p-6 md:p-10">
-			<div className="max-w-5xl">
+			<div className="mx-auto max-w-5xl">
 				<BackBar
+					over={!!recipe.imageUrl}
 					end={
 						unlisted ? undefined : (
 							<PublicRecipeTools
@@ -210,6 +211,7 @@ export function PublicRecipePage({
 				<RecipeReader
 					recipe={recipe}
 					shop
+					cover
 					corner={
 						!unlisted && !saved.data?.owned ? (
 							<SaveRecipeButton

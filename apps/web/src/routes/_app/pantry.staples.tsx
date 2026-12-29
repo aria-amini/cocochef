@@ -1,5 +1,5 @@
 import { categorizeIngredient } from '@cocochef/shared/pantry/catalog'
-import type { PantryShelf } from '@cocochef/shared/pantry/kinds'
+import { pantryShelves, type PantryShelf } from '@cocochef/shared/pantry/kinds'
 import { shelvesToShow } from '@cocochef/shared/pantry/shelves'
 import { resolveSpriteLook } from '@cocochef/shared/pantry/sprites'
 import {
@@ -65,11 +65,10 @@ function Shelves() {
 	const [editing, setEditing] = useState(false)
 
 	// Shelves whose whole catalog shows, the one a link opened among them.
-	// Shelves opened to their food, all closed but the one a link named,
-	// since the pantry page already shows what's fresh; and shelves showing
-	// all the catalog offers.
+	// Shelves opened to their food, all of them to begin with; and shelves
+	// showing all the catalog offers.
 	const [expanded, setExpanded] = useState<ReadonlySet<string>>(
-		() => new Set(opened ? [opened] : []),
+		() => new Set(pantryShelves.map((shelf) => shelf.id)),
 	)
 
 	const [full, setFull] = useState<ReadonlySet<string>>(
@@ -410,7 +409,7 @@ function KeptTile({
 					food={item.name}
 					brand={item.brand}
 					look={resolveSpriteLook(item.name, item.spriteKey, item.category)}
-					className="size-9 shrink-0 [image-rendering:pixelated]"
+					className="size-9 shrink-0"
 				/>
 				<span className="flex min-w-0 flex-1 flex-col items-start gap-0.5 leading-tight">
 					<span className="line-clamp-2 max-w-full break-words">
@@ -472,7 +471,7 @@ function AddedTile({ food }: { food: NewFood }) {
 			>
 				<PantrySprite
 					look={resolveSpriteLook(food.name, null, food.category)}
-					className="size-9 shrink-0 [image-rendering:pixelated]"
+					className="size-9 shrink-0"
 				/>
 				<span className="line-clamp-2 min-w-0 flex-1 leading-tight break-words">
 					{food.name}

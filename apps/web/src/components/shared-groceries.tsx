@@ -21,7 +21,7 @@ export function SharedGroceries({ list }: { list: SharedList }) {
 
 	return (
 		<main className="bg-background text-foreground min-h-dvh min-w-0 flex-1 p-6 md:p-10">
-			<div className="flex max-w-3xl flex-col gap-5">
+			<div className="mx-auto flex max-w-3xl flex-col gap-5">
 				<header className="flex flex-col gap-1">
 					<h1 className="text-2xl font-bold">
 						{list.displayName}&apos;s groceries
@@ -96,7 +96,7 @@ function Aisle({
 // A stopped link and a made-up one, alike: nothing says a list was ever here.
 export function SharedGroceriesGone() {
 	return (
-		<main className="flex flex-1 flex-col items-start gap-4 p-6 md:p-10">
+		<main className="mx-auto flex w-full max-w-3xl flex-1 flex-col items-start gap-4 p-6 md:p-10">
 			<PageTitle>this list isn&apos;t shared</PageTitle>
 			<p className="text-muted-foreground max-w-lg">
 				the link may have been stopped. ask whoever sent it for a new one.

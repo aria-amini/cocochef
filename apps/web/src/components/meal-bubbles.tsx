@@ -2,6 +2,7 @@ import { Checkbox } from '@base-ui/react/checkbox'
 import { Popover } from '@base-ui/react/popover'
 import type { PartCount } from '@cocochef/shared/assistant/meal-parts'
 import { pickTree } from '@cocochef/shared/assistant/pick-tree'
+import { resolveSpriteLook } from '@cocochef/shared/pantry/sprites'
 import {
 	BoneIcon,
 	GlobeHemisphereWestIcon,
@@ -231,7 +232,10 @@ function PickOptions({ group }: { group: FilterGroup }) {
 					{icon ? (
 						icon(option.name)
 					) : (
-						<PantrySprite look={{ key: option.sprite }} className="size-5" />
+						<PantrySprite
+							look={resolveSpriteLook(option.name)}
+							className="size-5"
+						/>
 					)}
 				</PickRow>
 			))}

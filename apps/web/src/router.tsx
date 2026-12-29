@@ -55,6 +55,8 @@ declare module '@tanstack/react-router' {
 		// The search a recipe was opened from, to go back to its results; empty
 		// when it was home's list before anything was asked.
 		foundBy?: string
+		// When home was asked for by its name or tab, which starts it clean.
+		homeStart?: number
 		// Open the recipe straight in the editor, such as a copy made to edit.
 		editing?: boolean
 	}

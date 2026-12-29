@@ -12,7 +12,7 @@ const issues = 'https://github.com/aria-amini/cocochef/issues'
 
 function Privacy() {
 	return (
-		<main className="flex w-full max-w-xl flex-col gap-6 p-6 md:p-10">
+		<main className="mx-auto flex w-full max-w-xl flex-col gap-6 p-6 md:p-10">
 			<PageTitle>privacy</PageTitle>
 
 			<Section title="what cocochef keeps">

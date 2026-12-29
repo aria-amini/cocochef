@@ -1,38 +1,41 @@
 /* The look's tokens, shared by the website (styles.css) and the phone app
    (apps/mobile/global.css). */
 :root {
-	--radius: 0.5rem;
+	--radius: 0.75rem;
 
-	--background: #fdf6ec;
-	--foreground: #16130e;
+	--background: #fffaf0;
+	--foreground: #1d2a4d;
+	/* The blue every page opens on; its content is on warm paper under it. */
+	--frame: #5480db;
+	--frame-foreground: #fffaf0;
 	--card: #fffdf8;
-	--card-foreground: #16130e;
+	--card-foreground: #1d2a4d;
 	--popover: #fffdf8;
-	--popover-foreground: #16130e;
-	--primary: #16130e;
-	--primary-foreground: #fdf6ec;
-	--secondary: #f3e7d0;
-	--secondary-foreground: #16130e;
-	--muted: #f3e7d0;
-	--muted-foreground: #5c5546;
-	--accent: #5b3df5;
+	--popover-foreground: #1d2a4d;
+	--primary: #1d2a4d;
+	--primary-foreground: #fffaf0;
+	--secondary: #dce6fb;
+	--secondary-foreground: #2f55ad;
+	--muted: #f1eadb;
+	--muted-foreground: #5d6480;
+	--accent: #2f55ad;
 	--accent-foreground: #ffffff;
-	--destructive: #ff4b26;
-	--destructive-foreground: #16130e;
+	--destructive: #c2361f;
+	--destructive-foreground: #fffaf0;
 	/* Dashed where something isn't real yet: to add, to buy, or still empty. */
-	--border: rgb(22 19 14 / 0.18);
-	--input: rgb(22 19 14 / 0.46);
-	--ring: #5b3df5;
+	--border: rgb(29 42 77 / 0.13);
+	--input: rgb(29 42 77 / 0.42);
+	--ring: #2f55ad;
 
 	/* Each means one thing: tomato a warning, yolk active, basil done or enough,
 	   eggplant focus, links and suggestions. */
-	--kitchen-tomato: #ff4b26;
-	--kitchen-yolk: #ffc21c;
-	--kitchen-basil: #2fa84f;
-	--kitchen-eggplant: #5b3df5;
+	--kitchen-tomato: #c2361f;
+	--kitchen-yolk: #ffc94a;
+	--kitchen-basil: #2d7a45;
+	--kitchen-eggplant: #2f55ad;
 
 	--shadow-md:
-		0 6px 20px -4px rgb(22 19 14 / 0.14), 0 1px 3px rgb(22 19 14 / 0.06);
+		0 6px 20px -4px rgb(29 42 77 / 0.16), 0 1px 3px rgb(29 42 77 / 0.08);
 }
 
 @theme inline {
@@ -40,6 +43,8 @@
 	--leading-display: 1.05;
 	--color-background: var(--background);
 	--color-foreground: var(--foreground);
+	--color-frame: var(--frame);
+	--color-frame-foreground: var(--frame-foreground);
 	--color-card: var(--card);
 	--color-card-foreground: var(--card-foreground);
 	--color-popover: var(--popover);
@@ -69,7 +74,7 @@
 	--text-xs--line-height: 1.4;
 	--leading-poster: 0.95;
 
-	--font-sans: 'Open Sans Variable', ui-sans-serif, system-ui, sans-serif;
+	--font-sans: 'Figtree Variable', ui-sans-serif, system-ui, sans-serif;
 	--font-heading: var(--font-sans);
 	--font-mono:
 		'JetBrains Mono Variable', ui-monospace, sfmono-regular, menlo, monaco,
@@ -86,6 +91,7 @@
 	--font-weight-normal: 400;
 	--font-weight-semibold: 600;
 	--font-weight-bold: 700;
+	--font-weight-extrabold: 800;
 
 	/* One shadow and one tracking. Like radius and weight above, Tailwind only
 	   generates what is declared, and shadcn/no-unknown-classes rejects the rest. */

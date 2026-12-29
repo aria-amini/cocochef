@@ -37,7 +37,9 @@ import {
 } from 'react'
 import { toast } from 'sonner'
 
+import { PhoneAccount } from '@/components/account-menu'
 import { useTabBarVisible } from '@/components/app-nav'
+import { PageFrame } from '@/components/page-frame'
 import { PendingPage } from '@/components/page-pending'
 import { dockActionClassName, FormActions } from '@/components/recipe-form'
 import { RecipeGlyph } from '@/components/recipe-glyph'
@@ -67,7 +69,7 @@ import { cn } from '@/lib/utils/ui'
 
 export const Route = createFileRoute('/_app/recipes/')({
 	// The shelf floats its own add button once its add tile scrolls away.
-	staticData: { tabBar: 'own-fab' },
+	staticData: { tabBar: 'own-fab', header: 'none' },
 	loader: () => listShelf(),
 	head: () => ({ meta: [{ title: 'my recipes · cocochef' }] }),
 	pendingComponent: ShelfPending,
@@ -88,14 +90,13 @@ const shelfGridClassName =
 const ClearOff = createContext<(ids: ReadonlySet<string>) => void>(() => {})
 
 // Each of the shelf's sections opens the same way: its icon, then its name.
-const shelfHeadingClassName =
-	'flex min-h-10 items-center gap-2 text-lg font-bold'
+const shelfHeadingClassName = 'flex min-h-10 items-center gap-2 text-lg'
 
 // The shelf on its way: a section's name, then a grid of photo tiles, each a
 // photo over its name.
 function ShelfPending() {
 	return (
-		<PendingPage className="w-full max-w-3xl gap-8 p-6 md:p-10">
+		<PendingPage title="my recipes" className="gap-8">
 			<div className="flex flex-col gap-3">
 				<Skeleton kind="line" className="h-7 w-40" />
 				<div className={shelfGridClassName}>
@@ -130,16 +131,13 @@ function ShelfPage() {
 	if (signedIn) return <Shelf />
 
 	return (
-		<main className="flex-1">
-			<div className="flex max-w-3xl flex-col gap-6 p-6 md:p-10">
-				<h1 className="sr-only">my recipes</h1>
-				<SignUpToKeep
-					picture={<ShelfPreview />}
-					title="keep your recipes in one place"
-					body="sign up to save recipes you find and write your own"
-				/>
-			</div>
-		</main>
+		<PageFrame title="my recipes" end={<PhoneAccount />}>
+			<SignUpToKeep
+				picture={<ShelfPreview />}
+				title="keep your recipes in one place"
+				body="sign up to save recipes you find and write your own"
+			/>
+		</PageFrame>
 	)
 }
 
@@ -242,62 +240,59 @@ function Shelf() {
 
 	return (
 		<ClearOff value={clearOff}>
-			<main className="min-w-0 flex-1">
-				<div className="flex w-full max-w-3xl min-w-0 flex-col gap-8 p-6 md:p-10">
-					<h1 className="sr-only">my recipes</h1>
-					{sections.map(({ id, title, icon, recipes }) => (
-						<Fragment key={id}>
-							{/* After what's in progress, before the finished ones. */}
-							{id === ownShelf && drafts.length ? (
-								<Drafts drafts={drafts} pickFor={pickFor} />
-							) : null}
-							{recipes.length || id === ownShelf ? (
-								<section
-									aria-labelledby={id}
-									className="flex min-w-0 flex-col gap-3"
-								>
-									<h2 id={id} className={shelfHeadingClassName}>
-										{icon}
-										{title}
-									</h2>
-									<div className={shelfGridClassName}>
-										{id === ownShelf && !selection.on ? (
-											<AddTile ref={addTile} />
-										) : null}
-										{recipes.map((recipe) => (
-											<RecipeTile
-												key={recipe.id}
-												recipe={recipe}
-												ready={readiness?.[recipe.id]}
-												pick={pickFor(recipe)}
-												saved={!mine(recipe)}
-												color={tileColorFor(recipe.id)}
-												seenBy={
-													mine(recipe)
-														? (recipe.visibility ?? 'private')
-														: undefined
-												}
-											/>
-										))}
-									</div>
-								</section>
-							) : null}
-						</Fragment>
-					))}
-					{/* Last in the column, so it sticks above the tab bar the whole way
+			<PageFrame title="my recipes" end={<PhoneAccount />} className="gap-8">
+				{sections.map(({ id, title, icon, recipes }) => (
+					<Fragment key={id}>
+						{/* After what's in progress, before the finished ones. */}
+						{id === ownShelf && drafts.length ? (
+							<Drafts drafts={drafts} pickFor={pickFor} />
+						) : null}
+						{recipes.length || id === ownShelf ? (
+							<section
+								aria-labelledby={id}
+								className="flex min-w-0 flex-col gap-3"
+							>
+								<h2 id={id} className={shelfHeadingClassName}>
+									{icon}
+									{title}
+								</h2>
+								<div className={shelfGridClassName}>
+									{id === ownShelf && !selection.on ? (
+										<AddTile ref={addTile} />
+									) : null}
+									{recipes.map((recipe) => (
+										<RecipeTile
+											key={recipe.id}
+											recipe={recipe}
+											ready={readiness?.[recipe.id]}
+											pick={pickFor(recipe)}
+											saved={!mine(recipe)}
+											color={tileColorFor(recipe.id)}
+											seenBy={
+												mine(recipe)
+													? (recipe.visibility ?? 'private')
+													: undefined
+											}
+										/>
+									))}
+								</div>
+							</section>
+						) : null}
+					</Fragment>
+				))}
+				{/* Last in the column, so it sticks above the tab bar the whole way
 				    down and rests under the last recipe. */}
-					{selection.on && account ? (
-						<SelectionDock
-							chosen={chosen}
-							mine={mine}
-							onClear={clearOff}
-							onDone={selection.stop}
-							restoreLater={selection.restoreLater}
-						/>
-					) : null}
-				</div>
+				{selection.on && account ? (
+					<SelectionDock
+						chosen={chosen}
+						mine={mine}
+						onClear={clearOff}
+						onDone={selection.stop}
+						restoreLater={selection.restoreLater}
+					/>
+				) : null}
 				<AddFab show={!tileInView && !selection.on} />
-			</main>
+			</PageFrame>
 		</ClearOff>
 	)
 }

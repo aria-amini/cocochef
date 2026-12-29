@@ -1,16 +1,30 @@
 import { BackBar } from '@/components/page'
+import { PageFrame } from '@/components/page-frame'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils/ui'
 
 // A loading page: the column a page lays out in, said to be loading. Each
 // page fills it with its own shape, so what loads lands where it was drawn.
 export function PendingPage({
+	title,
 	className,
 	children,
 }: {
+	// The page's name, where it is known before the page is.
+	title?: string
 	className?: string
 	children: React.ReactNode
 }) {
+	if (title)
+		return (
+			<PageFrame title={title}>
+				<output className={cn('flex flex-col', className)}>
+					<span className="sr-only">loading…</span>
+					{children}
+				</output>
+			</PageFrame>
+		)
+
 	return (
 		<main className="min-w-0 flex-1">
 			<output className={cn('flex flex-col', className)}>
@@ -25,7 +39,7 @@ export function PendingPage({
 // reads as loading instead of a frozen page followed by a flash.
 export function PagePending() {
 	return (
-		<PendingPage className="max-w-2xl gap-6 p-6 md:p-10">
+		<PendingPage className="mx-auto w-full max-w-2xl gap-6 p-6 md:p-10">
 			<Skeleton kind="line" className="h-9 w-48" />
 			<div className="flex flex-col gap-3">
 				<Skeleton className="h-16 w-full" />
@@ -41,7 +55,7 @@ export function PagePending() {
 export function RecipePending() {
 	return (
 		<PendingPage className="p-6 md:p-10">
-			<div className="max-w-5xl">
+			<div className="mx-auto max-w-5xl">
 				<BackBar>
 					<div className="flex min-h-11 items-center">
 						<Skeleton kind="line" className="h-4 w-36" />

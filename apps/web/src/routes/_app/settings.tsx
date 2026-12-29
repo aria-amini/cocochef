@@ -29,7 +29,7 @@ export const Route = createFileRoute('/_app/settings')({
 	component: Profile,
 })
 
-const pageClassName = 'flex w-full max-w-xl flex-col gap-8 p-6 md:p-10'
+const pageClassName = 'mx-auto flex w-full max-w-xl flex-col gap-8 p-6 md:p-10'
 
 function Profile() {
 	const session = authClient.useSession()
@@ -172,12 +172,7 @@ function AccountProfile({
 						uploading && 'pointer-events-none opacity-50',
 					)}
 				>
-					<Avatar
-						name={name}
-						src={avatar}
-						size="profile"
-						alt="Profile avatar"
-					/>
+					<Avatar src={avatar} size="profile" alt="Profile avatar" />
 					<span className="bg-card border-border absolute -right-1.5 -bottom-1.5 grid size-7 place-items-center rounded-full border">
 						<CameraIcon size={14} weight="bold" aria-hidden />
 					</span>
