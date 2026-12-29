@@ -234,6 +234,7 @@ const planState = vi.hoisted(() => {
 })
 
 vi.mock('@/lib/cooking/server', () => ({
+	listActiveCooking: async () => [],
 	getCooking: async ({ data }: { data: { recipeId: string } }) =>
 		planState.stove.get(data.recipeId) ?? null,
 	listCooked: async () => [],
