@@ -79,6 +79,9 @@ export default defineToolkit({
 			// says so once per page; nothing to act on.
 			onConsoleLog: (log: string) =>
 				!log.includes('You have Reduced Motion enabled on your device'),
+			// A capture of a whole page can take over the second it gets by
+			// default while a machine is busy, and failed with nothing different.
+			expect: { poll: { timeout: 5_000 } },
 		},
 		plugins: [
 			apiRoutesAreNotAssets,
