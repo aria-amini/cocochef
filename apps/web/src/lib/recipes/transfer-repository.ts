@@ -12,8 +12,10 @@ import {
 } from './transfer'
 
 // One recipe the user can see, or the whole shelf, in the transfer format.
+// `origin` is this site's address, for the photos it stores.
 export async function exportRecipesForUser(
 	userId: string,
+	origin: string,
 	recipeId?: string,
 	database: Database = getDb(),
 ) {
@@ -26,7 +28,7 @@ export async function exportRecipesForUser(
 
 		if (!recipe) continue
 
-		exported.push(toTransferRecipe(recipe))
+		exported.push(toTransferRecipe(recipe, origin))
 	}
 
 	return toTransferDocument(exported)

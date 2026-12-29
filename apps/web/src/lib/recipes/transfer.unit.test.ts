@@ -8,6 +8,8 @@ import {
 	transferFormat,
 } from './transfer'
 
+const origin = 'https://cocochef.example'
+
 const saved = {
 	title: 'Ash Resteh',
 	sourceUrl: null,
@@ -52,13 +54,16 @@ describe('recipe transfer files', () => {
 
 	test('round-trips a recipe through the file format', () => {
 		const document = toTransferDocument([
-			toTransferRecipe({
-				...saved,
-				sourceUrl: 'https://example.com/resteh',
-				links: ['https://youtu.be/resteh'],
-				notes: 'less salt',
-				ingredientCategories: { '1 onion': 'other' },
-			}),
+			toTransferRecipe(
+				{
+					...saved,
+					sourceUrl: 'https://example.com/resteh',
+					links: ['https://youtu.be/resteh'],
+					notes: 'less salt',
+					ingredientCategories: { '1 onion': 'other' },
+				},
+				origin,
+			),
 		])
 
 		const parsed = parseTransferDocument(JSON.stringify(document))
@@ -83,7 +88,7 @@ describe('recipe transfer files', () => {
 
 	test('preserves an empty publisher-notes marker through a transfer', () => {
 		const document = toTransferDocument([
-			toTransferRecipe({ ...saved, sourceNotes: '' }),
+			toTransferRecipe({ ...saved, sourceNotes: '' }, origin),
 		])
 
 		expect(parseTransferDocument(JSON.stringify(document))).toMatchObject({
@@ -97,24 +102,34 @@ describe('recipe transfer files', () => {
 
 		const parsed = parseTransferDocument(
 			JSON.stringify(
-				toTransferDocument([toTransferRecipe({ ...saved, steps: [step] })]),
+				toTransferDocument([
+					toTransferRecipe({ ...saved, steps: [step] }, origin),
+				]),
 			),
 		)
 
 		expect(parsed).toMatchObject({ ok: true })
 	})
 
-	test('keeps a drafts status and leaves out photos from this kitchen', () => {
-		const draft = toTransferRecipe({
-			...saved,
-			finalizedAt: null,
-			imageUrl: 'recipes/user-1-abc',
-		})
+	test('keeps a drafts status and gives uploaded photos a full address', () => {
+		const draft = toTransferRecipe(
+			{
+				...saved,
+				finalizedAt: null,
+				imageUrl: 'recipes/user-1-abc',
+			},
+			origin,
+		)
 
-		expect(draft).toMatchObject({ finalized: false })
-		expect(draft).not.toHaveProperty('imageUrl')
+		expect(draft).toMatchObject({
+			finalized: false,
+			imageUrl: `${origin}/api/photos/recipes/user-1-abc`,
+		})
 		expect(
-			toTransferRecipe({ ...saved, imageUrl: 'https://example.com/a.jpg' }),
+			toTransferRecipe(
+				{ ...saved, imageUrl: 'https://example.com/a.jpg' },
+				origin,
+			),
 		).toMatchObject({ imageUrl: 'https://example.com/a.jpg' })
 	})
 
