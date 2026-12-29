@@ -4,6 +4,7 @@ import {
 	normalizeIngredientName,
 } from './catalog'
 import {
+	keepsAWhile,
 	kindOf,
 	kindOrder,
 	pantryPlaces,
@@ -25,7 +26,7 @@ const peekKept = 6
 const peekBare = 12
 
 // What most fridges hold, offered without a search.
-const fridgeUsuals = [
+export const fridgeUsuals = [
 	'eggs',
 	'milk',
 	'butter',
@@ -78,6 +79,19 @@ function matching<Food extends { name: string }>(foods: Food[], query: string) {
 
 	return foods.filter((food) => names.has(food.name))
 }
+
+// What keeps a while, shelf by shelf, to see all of it at once. A shelf with
+// none is left out.
+export const staplesByShelf = <Item extends Kept & { daysLeft: number }>(
+	kept: Item[],
+) =>
+	pantryShelves
+		.map((shelf) => ({
+			id: shelf.id,
+			label: shelf.label,
+			items: onShelf(kept.filter(keepsAWhile), shelf),
+		}))
+		.filter((shelf) => shelf.items.length)
 
 // The kitchen's shelves, by where they are: what's kept on each, what's on
 // its way there, and what the catalog offers to add. Editing offers nothing,

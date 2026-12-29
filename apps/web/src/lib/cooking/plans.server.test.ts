@@ -7,7 +7,15 @@ import {
 import { eq } from 'drizzle-orm'
 
 import { pantryItems, user } from '@/db/schema'
-import { createPantryItemsForUser } from '@/lib/pantry/repository'
+import {
+	addGroceriesForUser,
+	listGroceriesForUser,
+	setGroceryCheckedForUser,
+} from '@/lib/groceries/repository'
+import {
+	createPantryItemsForUser,
+	listPantryForUser,
+} from '@/lib/pantry/repository'
 import {
 	createRecipeForUser,
 	deleteRecipeForUser,
@@ -17,9 +25,12 @@ import {
 	dropPlanForUser,
 	finishCookForUser,
 	getPlanForUser,
+	listCookedForUser,
+	listMyDishesForUser,
 	listInProgressForUser,
 	planCookForUser,
 	planIdsForUser,
+	startCookForUser,
 	unfinishCookForUser,
 } from './plans'
 
@@ -101,6 +112,7 @@ describe('recipes in progress', () => {
 		const listed = await listInProgressForUser(userId, db)
 
 		expect(listed.map((plan) => plan.title)).toEqual(['soup', 'chili'])
+		expect(listed[0]?.steps).toEqual(['Cook'])
 		expect(listed[0]?.ingredients).toEqual([
 			'## chili',
 			'½ cup cilantro',
@@ -312,5 +324,131 @@ describe('recipes in progress', () => {
 			.where(eq(pantryItems.id, theirs.id))
 
 		expect(after?.level).toBe('plenty')
+	})
+
+	test('every meal cooked is logged, newest first, and undo takes only its own back', async ({
+		db,
+	}) => {
+		const userId = await seedUser(db)
+		const other = await seedUser(db)
+		const chili = await seedRecipe(db, userId, 'chili')
+		const soup = await seedRecipe(db, userId, 'soup')
+
+		const cook = (recipeId: string) =>
+			finishCookForUser(userId, { recipeId, usedUp: [] }, db)
+
+		const log = async (id = userId) =>
+			(await listCookedForUser(id, db)).map((meal) => meal.title)
+
+		await cook(chili)
+		await new Promise((resolve) => setTimeout(resolve, 5))
+		await cook(soup)
+		await new Promise((resolve) => setTimeout(resolve, 5))
+		const again = await cook(chili)
+
+		expect(await log()).toEqual(['chili', 'soup', 'chili'])
+		expect(await log(other)).toEqual([])
+
+		// Its own cook's dishes, the most cooked first; nobody else's counts.
+		const mine = async (id: string) =>
+			(await listMyDishesForUser(id, 6, db)).map(({ title, times }) => [
+				title,
+				times,
+			])
+
+		expect(await mine(userId)).toEqual([
+			['chili', 2],
+			['soup', 1],
+		])
+		expect(await mine(other)).toEqual([])
+
+		await unfinishCookForUser(userId, { recipeId: chili, ...again }, db)
+
+		expect(await log()).toEqual(['soup', 'chili'])
+	})
+})
+
+describe('a recipe and its groceries', () => {
+	const texts = async (db: Database, userId: string) =>
+		(await listGroceriesForUser(userId, db)).map((item) => item.text).sort()
+
+	// Chili with two foods to buy, one of them in the cart, and milk of its own.
+	async function seedShop(db: Database) {
+		const userId = await seedUser(db)
+		const recipeId = await seedRecipe(db, userId, 'Chili')
+
+		const ids = {
+			c: crypto.randomUUID(),
+			s: crypto.randomUUID(),
+			m: crypto.randomUUID(),
+		}
+
+		await planCookForUser(userId, { recipeId, skipped: [] }, db)
+		await addGroceriesForUser(
+			userId,
+			[
+				{
+					id: ids.c,
+					text: '1 bunch cilantro',
+					recipeIds: [recipeId],
+				},
+				{ id: ids.s, text: '1 box salt', recipeIds: [recipeId] },
+				{ id: ids.m, text: 'milk' },
+			],
+			db,
+		)
+		await setGroceryCheckedForUser(userId, ids.c, true, db)
+
+		return { userId, recipeId, ids }
+	}
+
+	test('starting to cook puts the cart in the pantry and says it is cooking', async ({
+		db,
+	}) => {
+		const { userId, recipeId } = await seedShop(db)
+
+		expect(await startCookForUser(userId, recipeId, db)).toEqual({ putAway: 1 })
+		expect(await texts(db, userId)).toEqual(['1 box salt', 'milk'])
+		expect(await listPantryForUser(userId, db)).toHaveLength(1)
+		expect((await listInProgressForUser(userId, db))[0]?.cooking).toBe(true)
+	})
+
+	test('cooked, what was left to buy for it goes, and undo brings it back', async ({
+		db,
+	}) => {
+		const { userId, recipeId } = await seedShop(db)
+		await startCookForUser(userId, recipeId, db)
+		const done = await finishCookForUser(userId, { recipeId, usedUp: [] }, db)
+
+		expect(await texts(db, userId)).toEqual(['milk'])
+
+		await unfinishCookForUser(userId, { recipeId, ...done }, db)
+
+		expect(await texts(db, userId)).toEqual(['1 box salt', 'milk'])
+		expect(await getPlanForUser(userId, recipeId, db)).not.toBeNull()
+	})
+
+	test('removed, food already in the cart stays and no longer brings it back', async ({
+		db,
+	}) => {
+		const { userId, recipeId, ids } = await seedShop(db)
+		const gone = await dropPlanForUser(userId, recipeId, db, true)
+
+		expect(await texts(db, userId)).toEqual(['1 bunch cilantro', 'milk'])
+
+		await setGroceryCheckedForUser(userId, ids.c, false, db)
+		await setGroceryCheckedForUser(userId, ids.c, true, db)
+		expect(await getPlanForUser(userId, recipeId, db)).toBeNull()
+
+		await planCookForUser(
+			userId,
+			{ recipeId, skipped: [], groceries: gone?.groceries },
+			db,
+		)
+		expect(await texts(db, userId)).toEqual([
+			'1 box salt',
+			'1 bunch cilantro',
+			'milk',
+		])
 	})
 })

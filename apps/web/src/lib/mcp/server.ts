@@ -3,6 +3,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 import { z } from 'zod'
 
+import { agentResource } from '@/lib/auth/agents'
 import { getAuth } from '@/lib/auth/config'
 import { getAccountId, requireAccountId } from '@/lib/auth/session'
 
@@ -54,6 +55,11 @@ export const readAgentRequest = createServerFn({ method: 'GET' })
 			site: clientId.startsWith('https://') ? placeOf(clientId) : null,
 		}
 	})
+
+// The address a cook gives an agent.
+export const readAgentAddress = createServerFn({ method: 'GET' }).handler(
+	() => agentResource,
+)
 
 export const listAgents = createServerFn({ method: 'GET' }).handler(
 	async () => {

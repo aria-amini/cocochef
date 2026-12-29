@@ -1,12 +1,16 @@
+import { groceryLine } from '@cocochef/shared/groceries/list'
 import {
 	type GroceryInput,
 	groceryFields,
 	groceryInputs,
 	sameItem,
 } from '@cocochef/shared/groceries/model'
-import { findInPantry } from '@cocochef/shared/pantry/foods'
+import { findInPantry, keptOnHand } from '@cocochef/shared/pantry/foods'
 import { pantryBrand } from '@cocochef/shared/pantry/model'
+import { foodsOf } from '@cocochef/shared/pantry/readiness'
+import { lineStatus } from '@cocochef/shared/pantry/status'
 import { ingredientCategory } from '@cocochef/shared/recipes/ingredient-groups'
+import { ingredientSubject } from '@cocochef/shared/recipes/ingredient-line'
 import {
 	and,
 	asc,
@@ -22,6 +26,7 @@ import {
 
 import { type Database, getDb, type Queryable } from '@/db/connection'
 import {
+	cookPlans,
 	groceryItemRecipes,
 	groceryItems,
 	pantryItems,
@@ -32,7 +37,7 @@ import {
 	listPantryForUser,
 	restockPantryForUser,
 } from '@/lib/pantry/repository'
-import { visibleTo } from '@/lib/recipes/repository'
+import { ingredientLinesFor, visibleTo } from '@/lib/recipes/repository'
 
 // A line's columns, without the retired recipe ones it still carries.
 const {
@@ -176,7 +181,7 @@ export async function setGroceryCheckedForUser(
 	checked: boolean,
 	database: Database = getDb(),
 ) {
-	return database.transaction(async (tx) => {
+	const done = await database.transaction(async (tx) => {
 		// Locked, so two ticks at once cannot both stock the food.
 		const [line] = await tx
 			.select()
@@ -240,6 +245,87 @@ export async function setGroceryCheckedForUser(
 
 		return { item: item ?? line }
 	})
+
+	if (checked && done) await planWhatFor(userId, id, database)
+
+	return done
+}
+
+// Food bought for a recipe is a meal on its way: the recipe goes in progress,
+// or back in it when it was cooked or dropped before its food was bought. Only
+// once all of it is home or listed, though: one food added on its own doesn't
+// start a recipe. What a kitchen keeps on hand, as salt, is taken as home.
+async function planWhatFor(userId: string, id: string, database: Database) {
+	const wanted = await database
+		.select({ recipeId: groceryItemRecipes.recipeId })
+		.from(groceryItemRecipes)
+		.innerJoin(recipes, eq(recipes.id, groceryItemRecipes.recipeId))
+		.where(
+			and(
+				eq(groceryItemRecipes.itemId, id),
+				visibleTo(userId, database),
+				notExists(
+					database
+						.select({ recipeId: cookPlans.recipeId })
+						.from(cookPlans)
+						.where(
+							and(
+								eq(cookPlans.userId, userId),
+								eq(cookPlans.recipeId, groceryItemRecipes.recipeId),
+							),
+						),
+				),
+			),
+		)
+
+	if (!wanted.length) return
+
+	const ids = wanted.map((each) => each.recipeId)
+
+	const [lines, pantry, listed] = await Promise.all([
+		ingredientLinesFor(ids, database),
+		listPantryForUser(userId, database),
+		database
+			.select({
+				recipeId: groceryItemRecipes.recipeId,
+				text: groceryItems.text,
+			})
+			.from(groceryItems)
+			.innerJoin(
+				groceryItemRecipes,
+				eq(groceryItemRecipes.itemId, groceryItems.id),
+			)
+			.where(
+				and(
+					eq(groceryItems.userId, userId),
+					inArray(groceryItemRecipes.recipeId, ids),
+				),
+			),
+	])
+
+	const kept = pantry.filter((item) => item.level !== 'out')
+
+	const plans = ids.flatMap((recipeId) => {
+		const bought = listed
+			.filter((line) => line.recipeId === recipeId)
+			.map((line) => ({ name: ingredientSubject(groceryLine(line.text)) }))
+
+		const unlisted = foodsOf(lines.get(recipeId) ?? []).filter(
+			(line) =>
+				// Water and the like are never bought.
+				lineStatus(line, [], []) &&
+				!findInPantry(line, bought) &&
+				!findInPantry(line, kept),
+		)
+
+		return unlisted.every((line) => keptOnHand(line, ingredientCategory(line)))
+			? [{ userId, recipeId, skipped: unlisted }]
+			: []
+	})
+
+	if (!plans.length) return
+
+	await database.insert(cookPlans).values(plans).onConflictDoNothing()
 }
 
 // A pantry item back as it stood before a tick filled it, or gone if the
@@ -371,7 +457,7 @@ export type PutAway = {
 // filled the pantry when it was ticked is not counted twice.
 export async function clearCheckedGroceriesForUser(
 	userId: string,
-	database: Database = getDb(),
+	database: Queryable = getDb(),
 ) {
 	return database.transaction(async (tx) => {
 		const ticked = await tx
@@ -601,7 +687,7 @@ export async function leaveRecipeForUser(
 	userId: string,
 	recipeId: string,
 	lines: { going: string[]; staying: string[] },
-	database: Database = getDb(),
+	database: Queryable = getDb(),
 ) {
 	await database.transaction(async (tx) => {
 		// Checked again as it goes: a line put in the cart, or taken up by
@@ -638,5 +724,123 @@ export async function leaveRecipeForUser(
 						eq(groceryItemRecipes.recipeId, recipeId),
 					),
 				)
+	})
+}
+
+// What a recipe cooked or removed left the list with, to put it back: the lines
+// that went, and the ones that stayed without its mark.
+export type LetGo = {
+	lines: {
+		id: string
+		text: string
+		brand: string | null
+		createdAt: string
+	}[]
+	marks: { id: string; made: boolean }[]
+}
+
+// A meal over, or not happening: what was still to buy for it goes, and what
+// stays, in the cart or for another recipe, is no longer for it. So nothing on
+// the list brings the recipe back.
+export async function letGoOfRecipeForUser(
+	userId: string,
+	recipeId: string,
+	database: Queryable = getDb(),
+): Promise<LetGo> {
+	return database.transaction(async (tx) => {
+		const marked = await tx
+			.select({
+				id: groceryItems.id,
+				text: groceryItems.text,
+				brand: groceryItems.brand,
+				createdAt: groceryItems.createdAt,
+				made: groceryItemRecipes.made,
+			})
+			.from(groceryItems)
+			.innerJoin(
+				groceryItemRecipes,
+				eq(groceryItemRecipes.itemId, groceryItems.id),
+			)
+			.where(
+				and(
+					eq(groceryItems.userId, userId),
+					eq(groceryItemRecipes.recipeId, recipeId),
+				),
+			)
+			.orderBy(asc(groceryItems.id))
+			.for('update', { of: groceryItems })
+
+		if (!marked.length) return { lines: [], marks: [] }
+
+		const { going } = await recipeLinesForUser(userId, recipeId, tx)
+		const gone = marked.filter((line) => going.includes(line.id))
+		const kept = marked.filter((line) => !going.includes(line.id))
+
+		await leaveRecipeForUser(
+			userId,
+			recipeId,
+			{ going, staying: kept.map((line) => line.id) },
+			tx,
+		)
+
+		return {
+			lines: gone.map(({ id, text, brand, createdAt }) => ({
+				id,
+				text,
+				brand,
+				createdAt: createdAt.toISOString(),
+			})),
+			marks: kept.map(({ id, made }) => ({ id, made })),
+		}
+	})
+}
+
+// That taken back: the lines on the list again, all of them for the recipe.
+export async function takeUpRecipeForUser(
+	userId: string,
+	recipeId: string,
+	was: LetGo,
+	database: Queryable = getDb(),
+) {
+	await database.transaction(async (tx) => {
+		const back = was.lines.length
+			? await tx
+					.insert(groceryItems)
+					.values(
+						was.lines.map((line) => ({
+							id: line.id,
+							userId,
+							text: line.text,
+							category: ingredientCategory(line.text),
+							brand: line.brand,
+							createdAt: new Date(line.createdAt),
+						})),
+					)
+					.onConflictDoNothing()
+					.returning({ id: groceryItems.id })
+			: []
+
+		// Only lines still there, and the cook's own.
+		const there = was.marks.length
+			? await tx
+					.select({ id: groceryItems.id })
+					.from(groceryItems)
+					.where(
+						and(
+							eq(groceryItems.userId, userId),
+							inArray(
+								groceryItems.id,
+								was.marks.map((mark) => mark.id),
+							),
+						),
+					)
+			: []
+
+		await markRecipes(tx, userId, [
+			...back.map(({ id }) => ({ itemId: id, recipeId, made: true })),
+			...was.marks
+				.filter((mark) => there.some(({ id }) => id === mark.id))
+				.map(({ id, made }) => ({ itemId: id, recipeId, made })),
+		])
 	})
 }

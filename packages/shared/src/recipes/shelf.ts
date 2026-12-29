@@ -42,3 +42,8 @@ export function progressOf(written: ShelfRecipe['written']) {
 		written.steps ? count(written.steps, 'step', 'steps') : 'no steps yet',
 	].join(' · ')
 }
+
+// Your recipes, by how they came to be yours.
+export const shelfKinds = ['saved', 'made by you', 'cooked'] as const
+
+export type ShelfKind = (typeof shelfKinds)[number]

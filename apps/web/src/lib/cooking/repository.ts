@@ -2,11 +2,25 @@ import { ingredientHeading } from '@cocochef/shared/recipes/ingredient-line'
 import { checkableStepIndexes } from '@cocochef/shared/recipes/step-groups'
 import { and, eq } from 'drizzle-orm'
 
-import { type Database, getDb } from '@/db/connection'
+import { type Database, getDb, type Queryable } from '@/db/connection'
 import { cookingProgress, recipes } from '@/db/schema'
 import { getRecipeForUser } from '@/lib/recipes/repository'
 
 import { cookingCommand, type CookingCommand } from './schema'
+
+// Ticks left this long were for a meal long eaten: the next one starts clean.
+const ticksLast = 24 * 60 * 60 * 1000
+
+// Left this long, the meal is over, or never happened: it isn't on the stove.
+const cookingLasts = 6 * 60 * 60 * 1000
+
+// Whether what was ticked is for this cook of this recipe, as it is written.
+const isThisMeal = (
+	stored: { content: string; updatedAt: Date },
+	content: string,
+) =>
+	stored.content === content &&
+	Date.now() - stored.updatedAt.getTime() < ticksLast
 
 export async function getCookingForUser(
 	userId: string,
@@ -27,19 +41,21 @@ export async function getCookingForUser(
 			),
 		)
 
-	if (
-		!progress ||
-		progress.content !== JSON.stringify([recipe.ingredients, recipe.steps])
-	)
-		return null
-
-	return progress
+	return progress &&
+		isThisMeal(progress, JSON.stringify([recipe.ingredients, recipe.steps]))
+		? {
+				...progress,
+				active:
+					progress.active &&
+					Date.now() - progress.updatedAt.getTime() < cookingLasts,
+			}
+		: null
 }
 
 export async function updateCookingForUser(
 	userId: string,
 	input: CookingCommand,
-	database: Database = getDb(),
+	database: Queryable = getDb(),
 ) {
 	const data = cookingCommand.parse(input)
 	const recipe = await getRecipeForUser(userId, data.recipeId, database)
@@ -84,10 +100,11 @@ export async function updateCookingForUser(
 			return null
 		}
 
-		const checked = new Set(stored.content === content ? stored.checked : [])
+		const going = isThisMeal(stored, content)
+		const checked = new Set(going ? stored.checked : [])
 
 		if (data.action === 'check') {
-			if (!stored.active || stored.content !== content)
+			if (!stored.active || !going)
 				throw new Error('Start cooking before checking items')
 			const item = data.item!
 			const index = Number(item.slice(1))
@@ -113,7 +130,7 @@ export async function updateCookingForUser(
 				active: data.action === 'pause' ? false : true,
 				checked: [...checked],
 				content,
-				startedAt: stored.content === content ? stored.startedAt : new Date(),
+				startedAt: going ? stored.startedAt : new Date(),
 				updatedAt: new Date(),
 			})
 			.where(where)
@@ -123,6 +140,7 @@ export async function updateCookingForUser(
 	})
 }
 
+// Every recipe on the stove, wherever it's asked.
 export async function listActiveCookingForUser(
 	userId: string,
 	database: Database = getDb(),
@@ -144,7 +162,7 @@ export async function listActiveCookingForUser(
 					database,
 				)
 
-				return progress
+				return progress?.active
 					? {
 							...progress,
 							title: session.title,

@@ -34,12 +34,16 @@ const callable = {
 	cooking: {
 		dropPlan: cooking.dropPlan,
 		finishCook: cooking.finishCook,
+		getCooking: cooking.getCooking,
 		getPlan: cooking.getPlan,
 		listInProgress: cooking.listInProgress,
 		planCook: cooking.planCook,
+		startCook: cooking.startCook,
 		unfinishCook: cooking.unfinishCook,
+		updateCooking: cooking.updateCooking,
 	},
 	discover: {
+		dinnerRows: discover.dinnerRows,
 		popularRecipes: discover.popularRecipes,
 		searchRecipes: discover.searchRecipes,
 	},

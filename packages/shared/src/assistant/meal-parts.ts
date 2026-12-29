@@ -95,7 +95,7 @@ const cuisineRegions: readonly Region[] = [
 				],
 				[
 					{ name: 'teriyaki', sprite: 'honey', words: ['teriyaki'] },
-					{ name: 'miso', sprite: 'beans', words: ['miso'] },
+					{ name: 'miso', sprite: 'broth', words: ['miso'] },
 					{ name: 'katsu', sprite: 'bread', words: ['katsu', 'tonkatsu'] },
 				],
 			),
@@ -105,7 +105,7 @@ const cuisineRegions: readonly Region[] = [
 				'dried-chilies',
 				['korean', 'bibimbap', 'japchae', 'tteokbokki', 'kimbap', 'jjigae'],
 				[
-					{ name: 'gochujang', sprite: 'chili-pepper', words: ['gochujang'] },
+					{ name: 'gochujang', sprite: 'sauce', words: ['gochujang'] },
 					{ name: 'bulgogi', sprite: 'meat', words: ['bulgogi', 'galbi'] },
 					{ name: 'kimchi', sprite: 'lettuce', words: ['kimchi'] },
 				],
@@ -950,6 +950,15 @@ export const cuisineParts: readonly (Part & {
 	...countries.map((each) => ({ ...each, region: region.name })),
 ])
 
+// Every flavor once, whichever cuisines share it.
+const flavorParts: readonly Part[] = [
+	...new Map(
+		cuisineParts.flatMap((cuisine) =>
+			cuisine.flavors.map((flavor) => [flavor.name, flavor] as const),
+		),
+	).values(),
+]
+
 const cuisineNamed = new Map(cuisineParts.map((part) => [part.name, part]))
 
 // Names an older tagging used, as they are called now.
@@ -1650,6 +1659,7 @@ const notAMeal = [
 // bubbles, every one must.
 export type MealPicks = {
 	cuisine?: readonly string[] | undefined
+	flavor?: readonly string[] | undefined
 	protein?: readonly string[] | undefined
 	form?: readonly string[] | undefined
 }
@@ -1748,13 +1758,19 @@ const anyOf = (picked: readonly string[] | undefined, held: string[]) =>
 export function fitsPicks(tags: MealTags, picks: MealPicks) {
 	return (
 		anyOf(picks.cuisine, tags.cuisines) &&
+		anyOf(picks.flavor, tags.flavors) &&
 		anyOf(picks.protein, tags.proteins) &&
 		anyOf(picks.form, tags.forms)
 	)
 }
 
 export const hasPicks = (picks: MealPicks) =>
-	Boolean(picks.cuisine?.length || picks.protein?.length || picks.form?.length)
+	Boolean(
+		picks.cuisine?.length ||
+		picks.flavor?.length ||
+		picks.protein?.length ||
+		picks.form?.length,
+	)
 
 export type PartCount = {
 	name: string
@@ -1768,6 +1784,7 @@ export type PartCount = {
 export type MealCounts = {
 	total: number
 	cuisines: PartCount[]
+	flavors: PartCount[]
 	proteins: PartCount[]
 	forms: PartCount[]
 }
@@ -1835,6 +1852,12 @@ export function countParts(
 		total: tagged.filter((tags) => fitsPicks(tags, picks)).length,
 		// Each region, then the countries in it, the most found first.
 		cuisines: grouped(cuisines),
+		// Only flavors some recipe has: there are far too many to show the rest.
+		flavors: tally(flavorParts, { ...picks, flavor: undefined }, (tags, name) =>
+			tags.flavors.includes(name),
+		).filter(
+			(flavor) => flavor.count > 0 || picks.flavor?.includes(flavor.name),
+		),
 		proteins: grouped(
 			tally(proteinParts, { ...picks, protein: undefined }, (tags, name) =>
 				tags.proteins.includes(name),

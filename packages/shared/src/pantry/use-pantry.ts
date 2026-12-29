@@ -16,8 +16,8 @@ export function usePantry(enabled: boolean) {
 
 // The reader's grocery list, each line as typed there, with its id to
 // change it by, the recipes it is for, and whether it's in the cart.
-const groceryLines = async () =>
-	((await listGroceries()) ?? []).map((item) => ({
+const toLines = (items: Awaited<ReturnType<typeof listGroceries>>) =>
+	(items ?? []).map((item) => ({
 		id: item.id,
 		text: item.text,
 		recipes: item.recipes,
@@ -25,12 +25,19 @@ const groceryLines = async () =>
 		inCart: !!item.checkedAt,
 	}))
 
+const groceryLines = async () => toLines(await listGroceries())
+
 export const groceryLinesKey = ['groceries', 'lines']
 
-export function useGroceryLines(enabled: boolean) {
+// Home may have read the list with its page.
+export function useGroceryLines(
+	enabled: boolean,
+	read?: Awaited<ReturnType<typeof listGroceries>>,
+) {
 	return useQuery({
 		queryKey: groceryLinesKey,
 		queryFn: groceryLines,
+		initialData: read ? () => toLines(read) : undefined,
 		enabled,
 		staleTime: 0,
 	})

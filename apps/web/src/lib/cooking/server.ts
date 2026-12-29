@@ -1,14 +1,14 @@
 import { createServerFn } from '@tanstack/react-start'
 
 import { getAccountId, requireAccountId } from '@/lib/auth/session'
-import { resolveStoredImage } from '@/lib/s3'
 
+import { cookedWithPhotos, inProgressWithPhotos } from './in-progress'
 import {
 	dropPlanForUser,
 	finishCookForUser,
 	getPlanForUser,
-	listInProgressForUser,
 	planCookForUser,
+	startCookForUser,
 	unfinishCookForUser,
 } from './plans'
 import {
@@ -20,6 +20,7 @@ import {
 	cookingCommand,
 	cookingId,
 	cookPlanInput,
+	dropPlanInput,
 	finishCookInput,
 	unfinishCookInput,
 } from './schema'
@@ -46,18 +47,16 @@ export const listInProgress = createServerFn({ method: 'GET' }).handler(
 	async () => {
 		const accountId = await getAccountId()
 
-		if (!accountId) return []
+		return accountId ? inProgressWithPhotos(accountId) : []
+	},
+)
 
-		// Uploaded photos are stored as keys, and need a fetchable address;
-		// one that can't be signed is left off.
-		return Promise.all(
-			(await listInProgressForUser(accountId)).map(async (plan) => ({
-				...plan,
-				imageUrl: plan.imageUrl
-					? await resolveStoredImage(plan.imageUrl).catch(() => null)
-					: null,
-			})),
-		)
+// The last meals cooked, for home's log. A visitor has none.
+export const listCooked = createServerFn({ method: 'GET' }).handler(
+	async () => {
+		const accountId = await getAccountId()
+
+		return accountId ? cookedWithPhotos(accountId) : []
 	},
 )
 
@@ -76,10 +75,21 @@ export const planCook = createServerFn({ method: 'POST' })
 		planCookForUser(await requireAccountId('plan a meal'), data),
 	)
 
-export const dropPlan = createServerFn({ method: 'POST' })
+export const startCook = createServerFn({ method: 'POST' })
 	.validator(cookingId)
 	.handler(async ({ data }) =>
-		dropPlanForUser(await requireAccountId('plan a meal'), data.recipeId),
+		startCookForUser(await requireAccountId('plan a meal'), data.recipeId),
+	)
+
+export const dropPlan = createServerFn({ method: 'POST' })
+	.validator(dropPlanInput)
+	.handler(async ({ data }) =>
+		dropPlanForUser(
+			await requireAccountId('plan a meal'),
+			data.recipeId,
+			undefined,
+			data.groceries,
+		),
 	)
 
 export const finishCook = createServerFn({ method: 'POST' })

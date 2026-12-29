@@ -5,6 +5,9 @@ import {
 	type MealPicks,
 	type MealTags,
 } from '@cocochef/shared/assistant/meal-parts'
+import { quickMinutes } from '@cocochef/shared/discover/effort-choices'
+import { type Dinner, dinners } from '@cocochef/shared/discover/ideas'
+import { foodToUseSoon } from '@cocochef/shared/pantry/use-soon'
 import type { RecipeEffort } from '@cocochef/shared/recipes/effort'
 import { recipeSorts } from '@cocochef/shared/recipes/loved'
 import { createServerFn } from '@tanstack/react-start'
@@ -12,12 +15,15 @@ import { z } from 'zod'
 
 import { mealTagsByKey, withMealTags } from '@/lib/assistant/meal-tags.server'
 import { getViewerId } from '@/lib/auth/session'
+import { pantryWithShelf } from '@/lib/pantry/server'
 import { kitchenStock } from '@/lib/pantry/stock.server'
 import { effortFor } from '@/lib/recipes/effort.server'
 import {
 	findVisibleRecipeKeys,
 	findVisibleRecipesById,
+	lovedSharedRecipes,
 	popularSharedRecipes,
+	risingSharedRecipes,
 	type RecipeSearch,
 } from '@/lib/recipes/repository'
 import { resolveStoredImage } from '@/lib/s3'
@@ -49,6 +55,8 @@ export type FoundRecipe = {
 				have: number
 				total: number
 				uses: string[]
+				// Every food of the kitchen's it takes, by its name there.
+				foods: string[]
 				need: string[]
 				lines: { text: string; have: boolean }[]
 		  }
@@ -81,7 +89,7 @@ const fromShared = (recipe: SharedRecipe): FoundRecipe => ({
 const names = z.array(z.string().max(60)).max(100).optional()
 
 const mealPicks = z
-	.object({ cuisine: names, protein: names, form: names })
+	.object({ cuisine: names, flavor: names, protein: names, form: names })
 	.default({})
 
 // The first `limit` recipes a search matches once the meal picks narrow them,
@@ -127,18 +135,22 @@ export const searchRecipes = createServerFn({ method: 'GET' })
 			q: z.string().trim().max(80),
 			sort: z.enum(recipeSorts).optional(),
 			picks: mealPicks,
+			minutes: z.number().int().positive().max(1440).optional(),
 		}),
 	)
 	.handler(async ({ data }) => {
 		const userId = await getViewerId()
 
 		const asked =
-			data.q !== '' || data.sort !== undefined || hasPicks(data.picks)
+			data.q !== '' ||
+			data.sort !== undefined ||
+			data.minutes !== undefined ||
+			hasPicks(data.picks)
 
 		const { found, meals } = asked
 			? await narrowedSearch(
 					userId,
-					{ query: data.q, sort: data.sort },
+					{ query: data.q, sort: data.sort, minutes: data.minutes },
 					data.picks,
 					data.sort !== undefined ? 120 : 80,
 				)
@@ -182,6 +194,7 @@ const popularLimit = 120
 export const popularRecipes = createServerFn({ method: 'GET' }).handler(
 	async () => {
 		const userId = await getViewerId()
+
 		const shared = await popularSharedRecipes(userId, popularLimit)
 
 		// The bubbles offer what all of cocochef holds, not only these few.
@@ -196,6 +209,75 @@ export const popularRecipes = createServerFn({ method: 'GET' }).handler(
 			counts,
 			results: await withStock(await withMealTags(shared.map(fromShared))),
 		}
+	},
+)
+
+// Enough to choose from in a row, and too few for a row to be worth it.
+const rowLimit = 10
+
+const rowLeast = 3
+
+// How many to draw a row from: some are sides, or hold the food's words
+// without taking it.
+const rowPool = 80
+
+const dinnersOf = async (found: SharedRecipe[]) =>
+	dinners(await withStock(await withMealTags(found.map(fromShared))))
+
+// The dinners that take the food going off soonest, passing over food that
+// few of them do.
+async function usingSoon(userId: string) {
+	const pantry = await pantryWithShelf(userId)
+
+	const soon = foodToUseSoon(
+		pantry.filter((item) => !item.expired && item.level !== 'out'),
+	)
+
+	for (const { name } of soon) {
+		// oxlint-disable-next-line no-await-in-loop -- the first is nearly always enough
+		const found = await dinnersOf(
+			await lovedSharedRecipes(userId, { query: name }, rowPool),
+		)
+
+		const dishes = found.filter((dish) => dish.stock?.foods.includes(name))
+
+		if (dishes.length >= rowLeast)
+			return { food: name, dishes: dishes.slice(0, rowLimit) }
+	}
+
+	return undefined
+}
+
+// What home offers a cook with no dinner picked, in rows each named for why:
+// dinners that use up food, quick ones, and what others are making lately.
+// Each holds other dishes than the rows before it.
+export const dinnerRows = createServerFn({ method: 'GET' }).handler(
+	async () => {
+		const userId = await getViewerId()
+
+		const [uses, quick, popular] = await Promise.all([
+			usingSoon(userId),
+			lovedSharedRecipes(
+				userId,
+				{ query: '', minutes: quickMinutes },
+				rowPool,
+			).then(dinnersOf),
+			risingSharedRecipes(userId, rowPool).then(dinnersOf),
+		])
+
+		const shown = new Set(uses?.dishes.map((dish) => dish.recipeId))
+
+		const others = (dishes: Dinner[]) => {
+			const row = dishes
+				.filter((dish) => !shown.has(dish.recipeId))
+				.slice(0, rowLimit)
+
+			for (const dish of row) shown.add(dish.recipeId)
+
+			return row
+		}
+
+		return { uses, quick: others(quick), popular: others(popular) }
 	},
 )
 

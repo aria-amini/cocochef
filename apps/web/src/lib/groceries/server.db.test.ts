@@ -7,6 +7,7 @@ import {
 import { eq } from 'drizzle-orm'
 
 import { recipes, user } from '@/db/schema'
+import { finishCookForUser, getPlanForUser } from '@/lib/cooking/plans'
 import {
 	createPantryItemsForUser,
 	listPantryForUser,
@@ -54,6 +55,79 @@ async function seedUser(db: Database) {
 }
 
 describe('groceries', () => {
+	test('ticking food bought for a recipe puts it in progress, and cooked, nothing brings it back', async ({
+		db,
+	}) => {
+		const userId = await seedUser(db)
+
+		const pasta = await createRecipeForUser(
+			userId,
+			{
+				title: 'pasta',
+				ingredients: ['1 onion', '1 tsp salt'],
+				steps: ['Cook'],
+				finalized: true,
+			},
+			db,
+		)
+
+		const [onion, milk] = await addGroceriesForUser(
+			userId,
+			[{ text: '2 onions', recipeIds: [pasta!.id] }, { text: 'milk' }],
+			db,
+		)
+
+		await setGroceryCheckedForUser(userId, milk!.id, true, db)
+		expect(await getPlanForUser(userId, pasta!.id, db)).toBeNull()
+
+		await setGroceryCheckedForUser(userId, onion!.id, true, db)
+		await clearCheckedGroceriesForUser(userId, db)
+
+		expect(await getPlanForUser(userId, pasta!.id, db)).toMatchObject({
+			skipped: ['1 tsp salt'],
+		})
+
+		const [more] = await addGroceriesForUser(
+			userId,
+			[{ text: '2 onions', recipeIds: [pasta!.id] }],
+			db,
+		)
+
+		await setGroceryCheckedForUser(userId, more!.id, true, db)
+		await finishCookForUser(userId, { recipeId: pasta!.id, usedUp: [] }, db)
+		await setGroceryCheckedForUser(userId, more!.id, false, db)
+		await setGroceryCheckedForUser(userId, more!.id, true, db)
+
+		expect(await getPlanForUser(userId, pasta!.id, db)).toBeNull()
+	})
+
+	test('one food bought on its own does not start a recipe missing others', async ({
+		db,
+	}) => {
+		const userId = await seedUser(db)
+
+		const pasta = await createRecipeForUser(
+			userId,
+			{
+				title: 'pasta',
+				ingredients: ['1 onion', '1 lb shrimp'],
+				steps: ['Cook'],
+				finalized: true,
+			},
+			db,
+		)
+
+		const [onion] = await addGroceriesForUser(
+			userId,
+			[{ text: '2 onions', recipeIds: [pasta!.id] }],
+			db,
+		)
+
+		await setGroceryCheckedForUser(userId, onion!.id, true, db)
+
+		expect(await getPlanForUser(userId, pasta!.id, db)).toBeNull()
+	})
+
 	test('shelves items by aisle and skips what is already waiting', async ({
 		db,
 	}) => {

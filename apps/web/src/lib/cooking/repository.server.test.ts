@@ -6,12 +6,13 @@ import {
 } from '@tests/support/fixtures/db'
 import { eq } from 'drizzle-orm'
 
-import { recipes, user } from '@/db/schema'
+import { cookingProgress, recipes, user } from '@/db/schema'
 import {
 	createRecipeForUser,
 	updateRecipeForUser,
 } from '@/lib/recipes/repository'
 
+import { finishCookForUser } from './plans'
 import {
 	getCookingForUser,
 	updateCookingForUser,
@@ -181,5 +182,39 @@ describe('server cooking progress', () => {
 		expect(
 			await updateCookingForUser(userId, { recipeId, action: 'start' }, db),
 		).toMatchObject({ active: true, checked: [] })
+	})
+
+	test('forgets ticks once cooked, and those left for a day', async ({
+		db,
+	}) => {
+		const { userId, recipeId } = await setup(db)
+
+		const tick = async () => {
+			await updateCookingForUser(userId, { recipeId, action: 'start' }, db)
+			await updateCookingForUser(
+				userId,
+				{ recipeId, action: 'check', item: 's0', done: true },
+				db,
+			)
+		}
+
+		await tick()
+		await finishCookForUser(userId, { recipeId, usedUp: [] }, db)
+		expect(await getCookingForUser(userId, recipeId, db)).toBeNull()
+
+		await tick()
+		await db
+			.update(cookingProgress)
+			.set({ updatedAt: new Date(Date.now() - 25 * 60 * 60 * 1000) })
+			.where(eq(cookingProgress.recipeId, recipeId))
+		expect(await getCookingForUser(userId, recipeId, db)).toBeNull()
+
+		const again = await updateCookingForUser(
+			userId,
+			{ recipeId, action: 'start' },
+			db,
+		)
+
+		expect(again?.checked).toEqual([])
 	})
 })

@@ -1,3 +1,5 @@
+import { groceryFields } from '@cocochef/shared/groceries/model'
+import { pantryBrand } from '@cocochef/shared/pantry/model'
 import { createSelectSchema } from 'drizzle-orm/zod'
 import { z } from 'zod'
 
@@ -25,6 +27,29 @@ export const cookingCommand = cookingId
 
 export type CookingCommand = z.infer<typeof cookingCommand>
 
+// What the list gave up with a recipe, to give it back.
+const letGo = z.object({
+	lines: z
+		.array(
+			z.object({
+				id: z.string().min(1),
+				text: groceryFields.text,
+				brand: pantryBrand.nullable(),
+				createdAt: z.iso.datetime(),
+			}),
+		)
+		.max(500),
+	marks: z
+		.array(z.object({ id: z.string().min(1), made: z.boolean() }))
+		.max(500),
+})
+
+// Off what's in progress. Its groceries go with it when asked: an app from
+// before they did can't bring them back.
+export const dropPlanInput = cookingId.extend({
+	groceries: z.boolean().optional(),
+})
+
 const recipeLine = z.string().max(500)
 
 // A recipe put in progress, with the foods skipped for it. Taken back, it keeps
@@ -34,6 +59,8 @@ export const cookPlanInput = createSelectSchema(cookPlans)
 	.extend({
 		skipped: z.array(recipeLine).max(200),
 		plannedAt: z.coerce.date().optional(),
+		// Put back with the groceries it was taken off with.
+		groceries: letGo.optional(),
 	})
 
 // Cooked: the fresh food used up goes out, by its pantry item.
@@ -55,7 +82,8 @@ const usedUpItem = createSelectSchema(pantryItems).pick({
 export const unfinishCookInput = cookingId.extend({
 	// When the cook was finished, so only food it left as it was comes back.
 	finishedAt: z.coerce.date(),
-	plan: cookPlanInput.omit({ recipeId: true }).nullable(),
+	plan: cookPlanInput.omit({ recipeId: true, groceries: true }).nullable(),
+	groceries: letGo.optional(),
 	items: z
 		.array(
 			usedUpItem.extend({
