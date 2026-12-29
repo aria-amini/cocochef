@@ -1,10 +1,16 @@
 import { expect, test } from '@playwright/test'
 
-test('home and sign in render', async ({ page }) => {
+test('a visitor meets the sign in page, whichever page they ask for', async ({
+	page,
+}) => {
+	const signIn = page.getByRole('heading', { name: 'cocochef' })
+
 	await page.goto('/')
-	await expect(
-		page.getByRole('heading', { name: /what are you making/ }),
-	).toBeVisible()
-	await page.goto('/auth/login')
-	await expect(page.getByRole('heading', { name: 'sign in' })).toBeVisible()
+	await expect(signIn).toBeVisible()
+	await expect(page).toHaveURL(/\/auth\/login/)
+
+	// An old link too.
+	await page.goto('/kitchen/bulk?cat=fruit')
+	await expect(signIn).toBeVisible()
+	await expect(page).toHaveURL(/\/auth\/login/)
 })

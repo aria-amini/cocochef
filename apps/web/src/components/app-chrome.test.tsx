@@ -17,6 +17,7 @@ vi.mock('@/lib/recipes/server', () => ({
 }))
 
 vi.mock('@/lib/discover/server', () => ({
+	dinnerRows: async () => ({ uses: null, quick: [], popular: [] }),
 	searchRecipes: () => Promise.resolve({ results: [] }),
 	popularRecipes: () => Promise.resolve({ results: [] }),
 }))
@@ -35,7 +36,7 @@ async function emptyPage(screen: RenderResult) {
 	main.element().style.visibility = 'hidden'
 }
 
-// The sidebar on desktop; the header, tab bar and round add button on a phone.
+// The top bar on desktop; the tab bar on a phone.
 describe('app shell, captured', () => {
 	test('on the recipes shelf', async () => {
 		const { screen } = await renderRoute({ path: '/recipes', session: member })

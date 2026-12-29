@@ -77,10 +77,9 @@ vi.mock('@/lib/auth/client', () => ({
 	},
 }))
 
-vi.mock('@/lib/auth/functions', () => ({
-	getCurrentSession: () => authState.session,
+vi.mock('@/lib/auth/functions', async (actual) => ({
+	...(await actual<typeof import('@/lib/auth/functions')>()),
 	redirectAuthenticatedUsers: () => undefined,
-	redirectUnauthenticatedUsers: () => ({ session: authState.session }),
 }))
 
 vi.mock('@/lib/auth/session', () => ({

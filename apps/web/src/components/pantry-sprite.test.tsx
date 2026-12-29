@@ -3,40 +3,47 @@ import { render } from 'vitest-browser-react'
 
 import { PantrySprite } from './pantry-sprite'
 
+// A picture that loads with no server behind it.
+const photo =
+	'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+
 describe('PantrySprite', () => {
-	test('paints a recolourable sprite under its outline and shading', async () => {
+	test("draws the food's photo", async () => {
 		const { container } = await render(
-			<PantrySprite
-				look={{ key: 'oil-bottle', tint: '#E4EEF0' }}
-				className="size-24"
-			/>,
+			<PantrySprite look={{ key: 'apple', photo }} className="size-6" />,
 		)
 
-		const fill = container.querySelector('span[style*="--tint"]')
-		const shading = container.querySelector('img')
-
-		if (!(fill instanceof HTMLElement) || !shading)
-			throw new Error('the sprite did not render its two layers')
-
-		expect(getComputedStyle(fill).backgroundColor).toBe('rgb(228, 238, 240)')
-		expect(getComputedStyle(fill).maskImage).toContain(
-			'/sprites/pantry/tint/oil-bottle.fill.png',
-		)
-		expect(shading.getAttribute('src')).toBe(
-			'/sprites/pantry/tint/oil-bottle.png',
-		)
-		await expect.poll(() => shading.naturalWidth).toBe(32)
+		await expect
+			.poll(() => container.querySelector('img')?.naturalWidth)
+			.toBe(1)
+		expect(container.querySelector('svg')).toBeNull()
 	})
 
-	test('draws any other sprite as one image', async () => {
+	test('draws a bowl for a food with no photo', async () => {
 		const { container } = await render(
 			<PantrySprite look={{ key: 'apple' }} className="size-6" />,
 		)
 
-		expect(container.querySelectorAll('img')).toHaveLength(1)
-		expect(container.querySelector('img')?.getAttribute('src')).toBe(
-			'/sprites/pantry/apple.png',
+		expect(container.querySelector('img')).toBeNull()
+		expect(container.querySelector('svg')).not.toBeNull()
+	})
+
+	test('draws a bowl when the photo fails, and tries the next one', async () => {
+		const { container, rerender } = await render(
+			<PantrySprite
+				look={{ key: 'apple', photo: 'data:image/png;base64,broken' }}
+				className="size-6"
+			/>,
 		)
-		expect(container.querySelector('[style*="--tint"]')).toBeNull()
+
+		await expect.poll(() => container.querySelector('svg')).not.toBeNull()
+		expect(container.querySelector('img')).toBeNull()
+
+		await rerender(
+			<PantrySprite look={{ key: 'banana', photo }} className="size-6" />,
+		)
+		await expect
+			.poll(() => container.querySelector('img')?.naturalWidth)
+			.toBe(1)
 	})
 })

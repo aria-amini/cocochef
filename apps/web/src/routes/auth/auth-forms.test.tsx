@@ -4,12 +4,8 @@ import { describe, expect, test, vi } from 'vite-plus/test'
 
 // Signing in lands on home, whose loader asks the server what is going on.
 vi.mock('@/lib/home/server', () => ({
-	homeNow: async () => ({
-		signedIn: true,
-		cooking: null,
-		shopping: null,
-		waiting: 0,
-	}),
+	homeNow: async () =>
+		(await import('@tests/support/fixtures/home-now')).idleHome,
 }))
 
 const authMocks = getAuthMocks()
@@ -18,6 +14,7 @@ describe('auth forms', () => {
 	test('signs in from the submit button', async () => {
 		const { screen } = await renderRoute({ path: '/auth/login' })
 
+		await screen.getByRole('button', { name: 'continue with email' }).click()
 		await screen.getByLabelText('email').fill('cook@example.com')
 		await screen.getByLabelText('password').fill('correct horse')
 		await screen.getByRole('button', { name: 'sign in', exact: true }).click()
@@ -42,6 +39,7 @@ describe('auth forms', () => {
 
 		const { screen } = await renderRoute({ path: '/auth/login' })
 
+		await screen.getByRole('button', { name: 'continue with email' }).click()
 		await screen.getByLabelText('email').fill('cook@example.com')
 		await screen.getByLabelText('password').fill('correct horse')
 		await screen.getByRole('button', { name: 'sign in', exact: true }).click()
@@ -71,7 +69,7 @@ describe('auth forms', () => {
 		})
 	})
 
-	test('sends Google sign-in to the recipes by default', async () => {
+	test('sends Google sign-in to home by default', async () => {
 		authMocks.signInSocial.mockClear()
 
 		const { screen } = await renderRoute({ path: '/auth/login' })
@@ -81,7 +79,7 @@ describe('auth forms', () => {
 		await vi.waitFor(() => {
 			expect(authMocks.signInSocial).toHaveBeenCalledWith({
 				provider: 'google',
-				callbackURL: `${window.location.origin}/recipes`,
+				callbackURL: `${window.location.origin}/`,
 			})
 		})
 	})
@@ -89,6 +87,7 @@ describe('auth forms', () => {
 	test('signs up from the submit button', async () => {
 		const { screen } = await renderRoute({ path: '/auth/signup' })
 
+		await screen.getByRole('button', { name: 'continue with email' }).click()
 		await screen.getByLabelText('name').fill('Cook')
 		await screen.getByLabelText('email').fill('cook@example.com')
 		await screen.getByLabelText('password').fill('correct horse')
