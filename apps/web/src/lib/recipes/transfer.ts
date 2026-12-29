@@ -4,6 +4,7 @@ import {
 	recipeImageUrl,
 	recipeInput,
 	recipeNotesMax,
+	recipePhotoPath,
 	recipeSourceNotes,
 	type IngredientCategories,
 } from '@cocochef/shared/recipes/model'
@@ -11,8 +12,8 @@ import { z } from 'zod'
 
 // A file that carries recipes from one kitchen to another, such as a preview
 // to production. It holds what a cook wrote or kept: the recipe and their
-// notes. It leaves out what belongs to one deployment: photos in its
-// storage, cooking history, and sharing.
+// notes. It leaves out what belongs to one deployment: cooking history and
+// sharing.
 export const transferFormat = 'cocochef/recipes'
 
 // Files exported while the app was called dutch-oven carry this format. They
@@ -47,25 +48,33 @@ export type TransferDocument = {
 	recipes: TransferRecipe[]
 }
 
-// Photos a cook uploaded live in one deployment's storage, so only a link to a
-// picture on the web travels.
-function webImage(imageUrl: string | null) {
-	return imageUrl && /^https?:\/\//.test(imageUrl) ? imageUrl : undefined
+// A photo a cook uploaded stays in this deployment's storage, so the file
+// carries its full address here, which anyone can open.
+function webImage(imageUrl: string | null, origin: string) {
+	if (!imageUrl) return undefined
+
+	if (recipePhotoPath.safeParse(imageUrl).success)
+		return `${origin}/api/photos/${imageUrl}`
+
+	return /^https?:\/\//.test(imageUrl) ? imageUrl : undefined
 }
 
-export function toTransferRecipe(recipe: {
-	title: string
-	sourceUrl: string | null
-	links?: string[] | undefined
-	imageUrl: string | null
-	notes: string | null
-	sourceNotes?: string | null | undefined
-	finalizedAt: Date | null
-	ingredients: string[]
-	ingredientCategories: IngredientCategories
-	steps: string[]
-}): TransferRecipe {
-	const image = webImage(recipe.imageUrl)
+export function toTransferRecipe(
+	recipe: {
+		title: string
+		sourceUrl: string | null
+		links?: string[] | undefined
+		imageUrl: string | null
+		notes: string | null
+		sourceNotes?: string | null | undefined
+		finalizedAt: Date | null
+		ingredients: string[]
+		ingredientCategories: IngredientCategories
+		steps: string[]
+	},
+	origin: string,
+): TransferRecipe {
+	const image = webImage(recipe.imageUrl, origin)
 
 	const transfer: TransferRecipe = {
 		title: recipe.title,

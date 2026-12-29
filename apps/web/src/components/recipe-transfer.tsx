@@ -150,7 +150,7 @@ export function RecipeTransfer() {
 				/>
 			</summary>
 			<div className="mt-2">
-				<SettingsGroup hint="a file of all your recipes, to bring into another account. photos and cooking history stay behind.">
+				<SettingsGroup hint="a file of all your recipes, to bring into another account. cooking history stays behind.">
 					<button
 						type="button"
 						disabled={busy !== undefined}
