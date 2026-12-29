@@ -8,6 +8,7 @@ import {
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { z } from 'zod'
 
+import { agentOrigin } from '@/lib/auth/agents'
 import { readSession, getViewerId, requireAccountId } from '@/lib/auth/session'
 import { dropPlanForUser, planIdsForUser } from '@/lib/cooking/plans'
 import {
@@ -132,7 +133,7 @@ export const createRecipe = createServerFn({ method: 'POST' })
 export const exportRecipes = createServerFn({ method: 'GET' })
 	.validator(z.object({ id: z.string().min(1).optional() }))
 	.handler(async ({ data }) =>
-		exportRecipesForUser(await getViewerId(), data.id),
+		exportRecipesForUser(await getViewerId(), agentOrigin, data.id),
 	)
 
 export const importRecipes = createServerFn({ method: 'POST' })
