@@ -298,7 +298,7 @@ describe('home', () => {
 
 	test('sends a planned recipe to the shop while its food is on the list, then to the stove', async () => {
 		const onion = line('1 onion', {
-			recipes: [{ id: 'chili', title: 'green chili' }],
+			recipes: [{ id: 'chili', title: 'green chili', made: true }],
 		})
 
 		homeHas({ plans: [chili], groceries: [onion] })

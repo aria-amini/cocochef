@@ -57,6 +57,10 @@ export function useCooked(enabled: boolean) {
 	})
 }
 
+// Each change to a plan says all that's skipped, so they reach the server in the
+// order made.
+let last: Promise<unknown> = Promise.resolve()
+
 // Putting a recipe in progress and taking it off. The recipe's own plan changes
 // at once, so its pill counts right while the write lands; home's list
 // catches up after.
@@ -81,10 +85,16 @@ export function usePlanWrites() {
 		await client.cancelQueries({ queryKey: planKey(recipeId) })
 		client.setQueryData(planKey(recipeId), plan)
 
+		const sent = last.then(send)
+		const landed = sent.catch(() => undefined)
+
+		last = landed
+
 		try {
-			await send()
+			await sent
 		} finally {
-			await refresh()
+			// Read before the last one lands, it would show without it.
+			if (last === landed) await refresh()
 		}
 	}
 

@@ -17,6 +17,7 @@ import {
 import { type Plan, usePlan, usePlanWrites } from '../cooking/use-plans'
 import { groceryCountKey, showAdded } from '../groceries/added'
 import { stepShopping } from '../groceries/amounts'
+import { inTurn } from '../groceries/use-next-grocery'
 import { foodKey, type Readiness as ReadyCount } from '../pantry/readiness'
 import { undoToast } from '../utils/undo-toast'
 import { amountOf, withAmount } from './ingredient-line'
@@ -24,15 +25,17 @@ import { type RecipeShop, together, withAmountSaid } from './use-recipe-shop'
 
 type Row = RecipeShop['rows'][number]
 
-// A list line with one recipe's share taken back out, when both say how much in
-// the same unit; else as it was.
+// A list line with one recipe's share taken back out: nothing, when that was
+// all of it. As it was, when the two aren't in the same unit.
 function apart(onList: string, share: string) {
 	const all = amountOf(onList)
 	const one = amountOf(share)
 
-	return all && one && all.unit === one.unit && all.quantity > one.quantity
+	if (!all || !one || all.unit !== one.unit) return onList
+
+	return all.quantity > one.quantity
 		? withAmount(all.quantity - one.quantity, all.unit, all.rest)
-		: onList
+		: undefined
 }
 
 const count = (n: number, one: string, many: string) =>
@@ -88,26 +91,28 @@ function useShopTaps(recipeId: string) {
 		)
 
 		try {
-			if (fresh.length)
-				await addGroceries({
-					data: fresh.map((line) => ({
-						id: line.id,
-						text: line.text.slice(0, 200),
-						recipeIds: [recipeId],
-					})),
-				})
+			await inTurn(async () => {
+				if (fresh.length)
+					await addGroceries({
+						data: fresh.map((line) => ({
+							id: line.id,
+							text: line.text.slice(0, 200),
+							recipeIds: [recipeId],
+						})),
+					})
 
-			for (const line of shared) {
-				await addGroceries({
-					data: [{ text: line.text.slice(0, 200), recipeIds: [recipeId] }],
-				})
-				await renameGrocery({
-					data: {
-						id: line.id,
-						text: together(line.text, line.adds).slice(0, 200),
-					},
-				})
-			}
+				for (const line of shared) {
+					await addGroceries({
+						data: [{ text: line.text.slice(0, 200), recipeIds: [recipeId] }],
+					})
+					await renameGrocery({
+						data: {
+							id: line.id,
+							text: together(line.text, line.adds).slice(0, 200),
+						},
+					})
+				}
+			})
 
 			showAdded(rows.length)
 			await refresh()
@@ -115,14 +120,16 @@ function useShopTaps(recipeId: string) {
 			// Off the list again: lines this made go, and ones shared with
 			// another recipe go back to that recipe's share.
 			return async () => {
-				await Promise.all([
-					...fresh.map((line) => deleteGrocery({ data: { id: line.id } })),
-					...shared.map((line) =>
-						leaveGrocery({
-							data: { id: line.id, recipeId, text: line.text.slice(0, 200) },
-						}),
-					),
-				])
+				await inTurn(() =>
+					Promise.all([
+						...fresh.map((line) => deleteGrocery({ data: { id: line.id } })),
+						...shared.map((line) =>
+							leaveGrocery({
+								data: { id: line.id, recipeId, text: line.text.slice(0, 200) },
+							}),
+						),
+					]),
+				)
 			}
 		} catch {
 			toast.error("couldn't add those — try again")
@@ -295,18 +302,26 @@ export function useFoodSays(recipeId: string, shop: RecipeShop) {
 		taps.said(`added ${row.name} to your list`, landed)
 	}
 
-	// Off the list again. One another recipe wants stays, for that one.
+	// Off the list again, but for what another recipe wants or the cook typed
+	// in themselves.
 	async function unlist(row: Row) {
 		const line = row.onList
 
 		if (!line) return
 
+		const rest = apart(line.text, row.adds)
+		const made = line.recipes.some(({ id, made }) => id === recipeId && made)
+
+		const stays = line.recipes.length > 1 || (!made && rest !== undefined)
+
 		try {
-			if (line.recipes.length > 1)
-				await leaveGrocery({
-					data: { id: line.id, recipeId, text: apart(line.text, row.adds) },
-				})
-			else await deleteGrocery({ data: { id: line.id } })
+			await inTurn(async () => {
+				if (stays)
+					await leaveGrocery({
+						data: { id: line.id, recipeId, text: rest ?? line.text },
+					})
+				else await deleteGrocery({ data: { id: line.id } })
+			})
 			toast(`took ${row.name} off your list`)
 		} catch {
 			toast.error("couldn't update the list — try again")

@@ -106,6 +106,7 @@ function CookingOne({
 	tabs: (busy: boolean) => React.ReactNode
 	onCooked: () => void
 }) {
+	const router = useRouter()
 	const { checked, toggle, settled } = useTicks(dish.id)
 	const shop = useRecipeShop(dish.id, dish.ingredients)
 	const cook = useCookDone(dish.id, shop)
@@ -117,12 +118,16 @@ function CookingOne({
 	const done = steps.filter((index) => checked.has(`s${index}`)).length
 
 	async function finish(usedUp: readonly FreshFood[]) {
+		const entry = () => router.state.location.state.__TSR_key
+		const here = entry()
+
 		setAsking(false)
 		setFinishing(true)
 		await settled()
 
-		if (await cook.finish(usedUp)) onCooked()
-		else setFinishing(false)
+		if (!(await cook.finish(usedUp))) setFinishing(false)
+		// Left meanwhile, the cook stays where they went.
+		else if (entry() === here) onCooked()
 	}
 
 	const step = (text: string, index: number, label: string) => (
@@ -130,6 +135,8 @@ function CookingOne({
 			label={label}
 			text={text}
 			done={checked.has(`s${index}`)}
+			// A tick now would put it back on the stove.
+			disabled={finishing}
 			onToggle={() => toggle(`s${index}`)}
 		/>
 	)
@@ -144,7 +151,8 @@ function CookingOne({
 				<Button
 					ref={button}
 					size="lg"
-					disabled={finishing}
+					// What's home says which food to ask about.
+					disabled={finishing || shop.reading}
 					onClick={() => {
 						// Only the cook knows if any of the fresh food is left.
 						if (cook.fresh.length) setAsking(true)
@@ -244,11 +252,13 @@ function Step({
 	label,
 	text,
 	done,
+	disabled,
 	onToggle,
 }: {
 	label: string
 	text: string
 	done: boolean
+	disabled: boolean
 	onToggle: () => void
 }) {
 	return (
@@ -257,6 +267,7 @@ function Step({
 				className="mt-1"
 				aria-label={`step ${label}: ${text}`}
 				checked={done}
+				disabled={disabled}
 				onChange={onToggle}
 			/>
 			<span
