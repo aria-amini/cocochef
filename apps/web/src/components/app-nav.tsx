@@ -15,13 +15,11 @@ import { markTabJump } from '@/lib/kept-match'
 import { useScrollHidden } from '@/lib/use-scroll-reveal'
 import { cn } from '@/lib/utils/ui'
 
-// Each tab's key is its path's name; the name on it says whose recipes the
-// shelf holds, since home finds new ones.
 const navItems = [
 	{ label: 'home', name: 'home', icon: HouseIcon, to: '/' },
 	{
 		label: 'recipes',
-		name: 'my recipes',
+		name: 'recipes',
 		icon: CookingPotIcon,
 		to: '/recipes',
 	},
@@ -102,7 +100,7 @@ let openedFrom: 'home' | 'recipes' | undefined
 
 // The tab a page belongs to. A recipe's page, wherever its address, lights
 // the tab it was opened from; reached straight from a link, a recipe of the
-// shelf's own (/recipes/…) lights my recipes and any other home.
+// shelf's own (/recipes/…) lights recipes and any other home.
 function useActiveTab(): (typeof navItems)[number]['label'] | undefined {
 	const matches = useMatches()
 
@@ -182,7 +180,7 @@ export function AppNav() {
 }
 
 // Where the header's search sits, on a wide screen: past the name and the
-// tabs, up to the account.
+// tabs, up to the account. Home lays its own box over the same place.
 const barClassName = 'mx-auto flex h-18 max-w-6xl items-center px-10'
 
 const barSearchClassName = 'ml-6 min-w-0 flex-1'
@@ -195,6 +193,9 @@ const barNameClassName =
 function TopBar() {
 	const tab = useActiveTab()
 	const home = useHomeTarget()
+	const matches = useMatches()
+
+	if (matches.some((match) => match.staticData?.header === 'never')) return null
 
 	return (
 		<header className="bg-frame text-frame-foreground sticky top-0 z-20 hidden md:block">
@@ -227,32 +228,43 @@ function TopBar() {
 						})}
 					</nav>
 				</div>
-				{/* Home has its own box. */}
-				{tab === 'home' ? (
-					<div className={barSearchClassName} />
-				) : (
-					<Link
-						to="/"
-						search={{ q: '' }}
-						className={cn(
-							barSearchClassName,
-							'bg-card text-muted-foreground flex h-12 items-center gap-2.5 rounded-xl px-4 text-base',
-						)}
-					>
-						<MagnifyingGlassIcon
-							size={20}
-							weight="bold"
-							aria-hidden
-							className="text-foreground shrink-0"
-						/>
-						<span className="truncate">search any recipe</span>
-					</Link>
-				)}
+				<Link
+					to="/"
+					search={{ q: '' }}
+					className={cn(
+						barSearchClassName,
+						'bg-card text-muted-foreground flex h-12 items-center gap-2.5 rounded-xl px-4 text-base',
+					)}
+				>
+					<MagnifyingGlassIcon
+						size={20}
+						weight="bold"
+						aria-hidden
+						className="text-foreground shrink-0"
+					/>
+					<span className="truncate">search any recipe</span>
+				</Link>
 				<div className="ml-4 flex w-14 shrink-0 justify-end">
 					<AccountMenu />
 				</div>
 			</div>
 		</header>
+	)
+}
+
+// Home's own search box: in the page's blue on a phone, and in the header,
+// over its link to here, on a wide screen.
+export function InTopBar({ children }: { children: React.ReactNode }) {
+	return (
+		<div className="md:pointer-events-none md:fixed md:inset-x-0 md:top-0 md:z-30">
+			<div className="md:mx-auto md:flex md:h-18 md:max-w-6xl md:items-center md:px-10">
+				<div className="hidden w-sm shrink-0 md:block lg:w-xl" />
+				<div className="md:pointer-events-auto md:ml-6 md:min-w-0 md:flex-1">
+					{children}
+				</div>
+				<div className="ml-4 hidden w-14 shrink-0 md:block" />
+			</div>
+		</div>
 	)
 }
 
@@ -265,10 +277,7 @@ function MobileHeader() {
 	const home = useHomeTarget()
 
 	// A page that leads with its own back bar has no use for the header.
-	if (
-		mode === 'none' ||
-		matches.some((match) => match.staticData?.header === 'none')
-	)
+	if (mode === 'none' || matches.some((match) => match.staticData?.header))
 		return null
 
 	return (

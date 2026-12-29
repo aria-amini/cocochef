@@ -1,4 +1,5 @@
 import type { SpriteLook } from '@cocochef/shared/pantry/tinted-sprites'
+import { sizedPhoto } from '@cocochef/shared/photos/sized'
 import { BowlFoodIcon } from '@phosphor-icons/react'
 import { useState } from 'react'
 
@@ -22,7 +23,7 @@ export function PantrySprite({
 				ref={(photo) => {
 					if (photo?.complete && !photo.naturalWidth) setMissing(look.photo)
 				}}
-				src={`/foods/${look.photo}.webp`}
+				src={sizedPhoto(look.photo, 400)}
 				alt=""
 				draggable={false}
 				onError={() => setMissing(look.photo)}

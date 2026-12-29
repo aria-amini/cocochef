@@ -1,0 +1,105 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useRef } from 'react'
+import { toast } from 'sonner'
+
+import {
+	addGroceries,
+	deleteGrocery,
+	type listGroceries,
+	setGroceryChecked,
+} from '@/lib/groceries/server'
+
+import { plansKey } from '../cooking/use-plans'
+import { groceryLinesKey, useGroceryLines } from '../pantry/use-pantry'
+import { ingredientCategory } from '../recipes/ingredient-groups'
+import { groceryCountKey } from './added'
+import { shelved } from './aisles'
+import { sameItem } from './model'
+
+type Lines = NonNullable<ReturnType<typeof useGroceryLines>['data']>
+
+// The list at a glance, wherever the cook is: what is on it, in the order the
+// shop is walked, ticked and added to from here.
+export function useNextGrocery(
+	enabled: boolean,
+	read?: Awaited<ReturnType<typeof listGroceries>>,
+) {
+	const client = useQueryClient()
+	const lines = useGroceryLines(enabled, read).data ?? []
+
+	const walked = shelved(
+		lines.map((line) => ({ ...line, category: ingredientCategory(line.text) })),
+	).flatMap((aisle) => aisle.items)
+
+	// Sent one after another, so a tick right after an add finds it there; the
+	// list is read again once the last has landed.
+	const sending = useRef<Promise<object | string | number | null | void>>(
+		Promise.resolve(),
+	)
+
+	async function change(
+		next: (now: Lines) => Lines,
+		send: () => Promise<object | null | void>,
+	) {
+		await client.cancelQueries({ queryKey: groceryLinesKey })
+		client.setQueryData<Lines>(groceryLinesKey, (now) => next(now ?? []))
+
+		const sent = sending.current.then(send).catch(() => {
+			toast.error("couldn't update the list — try again")
+		})
+
+		sending.current = sent
+		await sent
+
+		if (sending.current !== sent) return
+
+		void client.invalidateQueries({ queryKey: groceryLinesKey })
+		void client.invalidateQueries({ queryKey: groceryCountKey })
+		void client.invalidateQueries({ queryKey: plansKey })
+	}
+
+	const tick = (id: string, checked = true) =>
+		change(
+			(now) =>
+				now.map((line) =>
+					line.id === id ? { ...line, inCart: checked } : line,
+				),
+			() => setGroceryChecked({ data: { id, checked } }),
+		)
+
+	const lineFor = (text: string) =>
+		lines.find((line) => sameItem(line.text) === sameItem(text))
+
+	// Food already on the list isn't added twice; in the cart, it comes back out.
+	// Without a brand, it takes the one the pantry has.
+	function add(text: string, brand: string | null = null) {
+		const same = lineFor(text)
+
+		if (same) return same.inCart ? tick(same.id, false) : undefined
+
+		const id = crypto.randomUUID()
+
+		return change(
+			(now) => [...now, { id, text, brand, recipes: [], inCart: false }],
+			() =>
+				addGroceries({ data: [brand ? { id, text, brand } : { id, text }] }),
+		)
+	}
+
+	const remove = (id: string) =>
+		change(
+			(now) => now.filter((line) => line.id !== id),
+			() => deleteGrocery({ data: { id } }),
+		)
+
+	return {
+		lines: walked,
+		waiting: walked.filter((line) => !line.inCart),
+		total: lines.length,
+		inCart: lines.filter((line) => line.inCart),
+		tick,
+		add,
+		remove,
+		lineFor,
+	}
+}

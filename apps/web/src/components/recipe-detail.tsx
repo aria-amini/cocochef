@@ -56,7 +56,7 @@ export function RecipeDetail({ recipe }: { recipe: Recipe }) {
 					}
 				>
 					{foundBy === undefined ? (
-						<BackLink to="/recipes">back to my recipes</BackLink>
+						<BackLink to="/recipes">back to recipes</BackLink>
 					) : (
 						<BackToSearch query={foundBy} />
 					)}

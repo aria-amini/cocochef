@@ -1,3 +1,4 @@
+import { useDinnerRows } from '@cocochef/shared/discover/use-dinner-rows'
 import type { GroceryItem } from '@cocochef/shared/groceries/use-grocery-list'
 import { keepsAWhile } from '@cocochef/shared/pantry/kinds'
 import { pantryCategoryLabels } from '@cocochef/shared/pantry/model'
@@ -34,11 +35,13 @@ import { z } from 'zod'
 
 import { BrandField, WithBrand } from '@/components/brand-field'
 import { CartStepper } from '@/components/cart-stepper'
+import { asDish, DinnerGrid } from '@/components/dinner-grid'
 import { FoodPicture } from '@/components/food-picture'
 import { GroceryList } from '@/components/grocery-list'
 import { ItemSheet, ItemSheetDone } from '@/components/item-sheet'
 import { PageFrame } from '@/components/page-frame'
 import { PendingPage } from '@/components/page-pending'
+import { PageSection } from '@/components/page-section'
 import { PantryNeed } from '@/components/pantry-need'
 import { PantrySprite } from '@/components/pantry-sprite'
 import { RecipeMenu } from '@/components/recipe-menu'
@@ -245,7 +248,23 @@ function Need({
 					<ShortList items={short} kitchen={kitchen} />
 				</section>
 			) : null}
+			{list.length ? null : <DinnersToShopFor />}
 		</GroceryList>
+	)
+}
+
+// Most of a list comes from what is for dinner, so an empty one offers some.
+function DinnersToShopFor() {
+	const dinners = useDinnerRows(true).data?.popular ?? []
+
+	if (!dinners.length) return null
+
+	return (
+		<div className="mt-6">
+			<PageSection title="or shop for a dinner">
+				<DinnerGrid dishes={dinners.slice(0, 6).map(asDish)} />
+			</PageSection>
+		</div>
 	)
 }
 
@@ -388,25 +407,6 @@ function Timeline({ kitchen }: { kitchen: Kitchen }) {
 				</section>
 			) : null}
 			{toCheck.length ? <NotSure items={toCheck} kitchen={kitchen} /> : null}
-			{/* No fresh food yet: where it comes from, in its place. */}
-			{!stretches.length && !toCheck.length ? (
-				<div className="border-foreground/30 flex items-center gap-3 rounded-xl border border-dashed p-4">
-					{/* Faded, as food not yet real is drawn. */}
-					<PantrySprite
-						look={resolveSpriteLook('carrots')}
-						className="size-10 shrink-0 opacity-40 grayscale"
-					/>
-					<div className="flex flex-col gap-0.5">
-						<p className="text-base font-semibold">
-							no fresh food expiring soon
-						</p>
-						<p className="text-muted-foreground text-sm">
-							produce and perishables show up here when they’re within two weeks
-							of expiring
-						</p>
-					</div>
-				</div>
-			) : null}
 			{/* What keeps is looked up, not used up: all of it in sight, shelf
 			    by shelf, speaking up only when it's low or out. */}
 			<section aria-label="staples" className="flex flex-col gap-5">

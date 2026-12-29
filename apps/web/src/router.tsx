@@ -45,8 +45,9 @@ declare module '@tanstack/react-router' {
 		// 'none' when the page pins its own bottom actions; 'own-fab' when the
 		// page floats an add button of its own above the tab bar.
 		tabBar?: 'none' | 'own-fab'
-		// 'none' when the page leads with its own back bar on phones.
-		header?: 'none'
+		// 'none' when the page leads with its own back bar on phones; 'never'
+		// when it has the whole screen, wide too.
+		header?: 'none' | 'never'
 	}
 
 	interface HistoryState {

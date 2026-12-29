@@ -1,57 +1,11 @@
-import {
-	type FreshFood,
-	useDoneCooking,
-} from '@cocochef/shared/cooking/use-cook-done'
+import type { FreshFood } from '@cocochef/shared/cooking/use-cook-done'
 import { ingredientItemLook } from '@cocochef/shared/pantry/sprites'
-import type { RecipeShop } from '@cocochef/shared/recipes/use-recipe-shop'
-import { CheckIcon } from '@phosphor-icons/react'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 
-import { ItemSheet } from '@/components/item-sheet'
+import { ItemSheet, SheetHead } from '@/components/item-sheet'
 import { PantrySprite } from '@/components/pantry-sprite'
-import { SheetHead } from '@/components/recipe-ready'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils/ui'
-
-// The steps' end on the recipe page: done cooking, while it's in progress.
-// Every step ticked asks too.
-export function DoneCooking({
-	recipeId,
-	shop,
-	stepsDone,
-}: {
-	recipeId: string
-	shop: RecipeShop
-	stepsDone: boolean
-}) {
-	const button = useRef<HTMLButtonElement>(null)
-	const { inProgress, ...done } = useDoneCooking(recipeId, shop, stepsDone)
-
-	return (
-		<>
-			{inProgress ? (
-				<Button
-					ref={button}
-					variant="outline"
-					onClick={done.start}
-					size="lg"
-					className="mt-4 w-full"
-				>
-					<CheckIcon weight="bold" aria-hidden className="text-kitchen-basil" />
-					done cooking
-				</Button>
-			) : null}
-			{done.asking ? (
-				<AnyLeft
-					anchor={() => button.current}
-					fresh={done.fresh}
-					onClose={done.stopAsking}
-					onDone={(usedUp) => void done.finish(usedUp)}
-				/>
-			) : null}
-		</>
-	)
-}
 
 // Each fresh food, used up or with some left. Used up is the likelier, so
 // it's what each starts at.

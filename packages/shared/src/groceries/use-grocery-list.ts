@@ -20,6 +20,7 @@ import {
 	setGroceryChecked,
 } from '@/lib/groceries/server'
 
+import { plansKey } from '../cooking/use-plans'
 import { ingredientCategory } from '../recipes/ingredient-groups'
 import { count } from '../utils/count'
 import { undoToast } from '../utils/undo-toast'
@@ -226,8 +227,14 @@ export function useGroceryList(saved: Item[], refresh: () => Promise<void>) {
 	// an add waits for the add to land.
 	const sending = useRef<Promise<void>>(undefined)
 
+	// Settles once it is saved, with whether it was.
 	function change(next: Change, send: () => Promise<void>) {
+		let settle: (saved: boolean) => void = () => undefined
+		const settled = new Promise<boolean>((resolve) => (settle = resolve))
+
 		startTransition(async () => {
+			let saved = true
+
 			apply(next)
 
 			const sent = (sending.current ?? Promise.resolve()).then(send)
@@ -236,8 +243,11 @@ export function useGroceryList(saved: Item[], refresh: () => Promise<void>) {
 			try {
 				await sent
 			} catch {
+				saved = false
 				toast.error("couldn't update the list — try again")
 			}
+
+			settle(saved)
 
 			// Drops any read already on its way, which started before this change,
 			// and waits for the fresh one (sync), so the tick shown stays until it
@@ -245,15 +255,18 @@ export function useGroceryList(saved: Item[], refresh: () => Promise<void>) {
 			await Promise.all([
 				refresh().catch(() => undefined),
 				client.invalidateQueries({ queryKey: groceryCountKey }),
+				client.invalidateQueries({ queryKey: plansKey }),
 			])
 		})
+
+		return settled
 	}
 
 	// A tick only puts the item in the cart. The kitchen hears about it when
 	// the cart is cleared.
 	function check(item: Item, checked: boolean) {
 		hold()
-		change({ kind: 'check', id: item.id, checked }, async () => {
+		void change({ kind: 'check', id: item.id, checked }, async () => {
 			await setGroceryChecked({ data: { id: item.id, checked } })
 		})
 	}
@@ -261,16 +274,16 @@ export function useGroceryList(saved: Item[], refresh: () => Promise<void>) {
 	// Putting away is one tap: what is in the cart goes into the kitchen, and
 	// the toast can take it back, the list and the pantry as they were.
 	function putAway() {
-		change({ kind: 'clear' }, async () => {
+		return change({ kind: 'clear' }, async () => {
 			const done = await clearCheckedGroceries()
 			const put = done.restocked + done.added
 
 			undoToast(
 				put
-					? `put ${count(put, 'item', 'items')} away in on hand`
+					? `put ${count(put, 'thing', 'things')} in your pantry`
 					: 'cleared your cart',
 				() =>
-					change({ kind: 'add', items: inCart }, async () => {
+					void change({ kind: 'add', items: inCart }, async () => {
 						await restoreCart({ data: done.undo })
 					}),
 				'put-away',
@@ -295,7 +308,7 @@ export function useGroceryList(saved: Item[], refresh: () => Promise<void>) {
 		const draft = draftItem(text)
 
 		setFresh(draft.id)
-		change({ kind: 'add', items: [draft] }, async () => {
+		void change({ kind: 'add', items: [draft] }, async () => {
 			await addGroceries({ data: [{ id: draft.id, text }] })
 		})
 	}
@@ -313,7 +326,7 @@ export function useGroceryList(saved: Item[], refresh: () => Promise<void>) {
 		if (back.recipes.length)
 			input.recipeIds = back.recipes.map((recipe) => recipe.id)
 
-		change({ kind: 'add', items: [back] }, async () => {
+		void change({ kind: 'add', items: [back] }, async () => {
 			await addGroceries({ data: [input] })
 
 			if (back.checkedAt)
@@ -322,7 +335,7 @@ export function useGroceryList(saved: Item[], refresh: () => Promise<void>) {
 	}
 
 	function remove(item: Item) {
-		change({ kind: 'remove', id: item.id }, async () => {
+		void change({ kind: 'remove', id: item.id }, async () => {
 			await deleteGrocery({ data: { id: item.id } })
 		})
 
@@ -331,13 +344,13 @@ export function useGroceryList(saved: Item[], refresh: () => Promise<void>) {
 	}
 
 	function rename(item: Item, text: string) {
-		change({ kind: 'rename', id: item.id, text }, async () => {
+		void change({ kind: 'rename', id: item.id, text }, async () => {
 			await renameGrocery({ data: { id: item.id, text } })
 		})
 	}
 
 	function brand(item: Item, next: string | null) {
-		change({ kind: 'brand', id: item.id, brand: next }, async () => {
+		void change({ kind: 'brand', id: item.id, brand: next }, async () => {
 			await setGroceryBrand({ data: { id: item.id, brand: next ?? '' } })
 		})
 	}

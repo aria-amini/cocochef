@@ -95,7 +95,7 @@ export function BackToSearch({ query }: { query: string }) {
 					void router.navigate({ to: '/', search: query ? { q: query } : {} })
 			}}
 		>
-			{query ? 'back to results' : 'back to home'}
+			{query ? 'back to results' : 'back'}
 		</BackButton>
 	)
 }

@@ -13,6 +13,9 @@ const buttonStyles = cva(
 			variant: {
 				default: 'bg-foreground text-background hover:bg-foreground/85',
 				outline: 'border-input bg-background hover:bg-muted/60',
+				// A second choice, or one of a few not picked.
+				secondary:
+					'bg-secondary text-secondary-foreground hover:bg-secondary/70',
 				saved:
 					'border-kitchen-eggplant/35 bg-kitchen-eggplant/10 text-kitchen-eggplant hover:bg-kitchen-eggplant/20',
 				ghost: 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',

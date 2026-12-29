@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { readinessOf } from '../recipes/use-readiness'
 import { useRecipeShop } from '../recipes/use-recipe-shop'
 import { undoToast } from '../utils/undo-toast'
+import { stageOf } from './stage'
 import { useCookDone } from './use-cook-done'
 import { type useInProgress, usePlanWrites } from './use-plans'
 
@@ -36,12 +37,20 @@ export function useInProgressRow(planned: Planned) {
 
 	async function drop() {
 		try {
-			await plans.drop(planned.recipeId)
+			const groceries = await plans.remove(planned.recipeId)
+			const off = groceries?.lines.length
+
 			undoToast(
-				`removed ${planned.title}`,
+				off
+					? `removed ${planned.title} and its groceries`
+					: `removed ${planned.title}`,
 				() =>
 					void plans
-						.restore(planned.recipeId, planned)
+						.putBack(
+							planned.recipeId,
+							{ skipped: planned.skipped, plannedAt: planned.plannedAt },
+							groceries,
+						)
 						.catch(() => toast.error("couldn't undo that — try again")),
 				'in-progress',
 			)
@@ -50,11 +59,25 @@ export function useInProgressRow(planned: Planned) {
 		}
 	}
 
+	// Off the stove, and still in progress.
+	async function stop() {
+		try {
+			await plans.stop(planned.recipeId)
+		} catch {
+			toast.error("couldn't save that — try again")
+		}
+	}
+
 	return {
+		shop,
 		done,
 		readiness: shop.known ? readinessOf(shop.rows, skips) : undefined,
+		stage: shop.known ? stageOf(shop.rows, skips, planned.cooking) : undefined,
 		skipping: skippingLine(
-			shop.rows.flatMap((row) => (skips.has(row.line) ? [row.name] : [])),
+			shop.rows.flatMap((row) =>
+				// Home after all, it goes in.
+				skips.has(row.line) && !row.home ? [row.name] : [],
+			),
 		),
 		// When it was started, once that's long enough ago to ask about.
 		askedSince:
@@ -65,6 +88,7 @@ export function useInProgressRow(planned: Planned) {
 			void plans
 				.plan(planned.recipeId, planned.skipped)
 				.catch(() => toast.error("couldn't save that — try again")),
-		drop: () => void drop(),
+		drop,
+		stop,
 	}
 }

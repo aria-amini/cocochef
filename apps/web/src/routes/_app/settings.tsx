@@ -206,6 +206,17 @@ function AccountProfile({
 					<SignOutIcon size={16} weight="bold" aria-hidden />
 				</button>
 			</SettingsGroup>
+			<p className="text-muted-foreground px-1 text-sm">
+				food photos from{' '}
+				<a
+					href="https://www.themealdb.com"
+					target="_blank"
+					rel="noreferrer"
+					className="underline underline-offset-2"
+				>
+					TheMealDB
+				</a>
+			</p>
 		</main>
 	)
 }

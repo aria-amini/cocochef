@@ -4,7 +4,11 @@ import type {
 	FilterChoices,
 	FilterKey,
 } from '@cocochef/shared/discover/use-finder'
-import { recipeSorts, type RecipeSort } from '@cocochef/shared/recipes/loved'
+import {
+	recipeSorts,
+	type RecipeSort,
+	sortNames,
+} from '@cocochef/shared/recipes/loved'
 import {
 	ArrowsDownUpIcon,
 	BoneIcon,
@@ -16,7 +20,9 @@ import {
 	GlobeHemisphereWestIcon,
 	LinkSimpleIcon,
 	MinusIcon,
+	PepperIcon,
 	ThermometerSimpleIcon,
+	TimerIcon,
 	XIcon,
 	type Icon,
 } from 'phosphor-react-native'
@@ -34,11 +40,13 @@ const glyphs: Record<FilterKey, Icon> = {
 	type: ForkKnifeIcon,
 	temp: ThermometerSimpleIcon,
 	cuisine: GlobeHemisphereWestIcon,
+	flavor: PepperIcon,
 	protein: BoneIcon,
+	effort: TimerIcon,
 	site: LinkSimpleIcon,
 }
 
-const sortName = (sort: RecipeSort) => (sort === 'loved' ? 'rating' : sort)
+const sortName = (sort: RecipeSort) => sortNames[sort]
 
 const pill = 'min-h-10 flex-row items-center gap-1.5 rounded-full px-3.5'
 

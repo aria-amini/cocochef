@@ -3,7 +3,6 @@ import { pantryCategoryLabels } from '@cocochef/shared/pantry/model'
 import { ingredientItemLook } from '@cocochef/shared/pantry/sprites'
 import { ingredientCategory } from '@cocochef/shared/recipes/ingredient-groups'
 import { lineCompletion } from '@cocochef/shared/recipes/line-completion'
-import { PlusIcon } from '@phosphor-icons/react'
 import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
@@ -178,17 +177,6 @@ export function useGroceryComposer(onAdd: (text: string) => void) {
 		field.current?.focus()
 	}
 
-	const button = open ? null : (
-		<button
-			type="button"
-			aria-label="add items"
-			onClick={start}
-			className="bg-kitchen-yolk bottom-fab fixed right-4 z-20 grid size-14 place-items-center rounded-full shadow-md transition-colors hover:brightness-95 md:hidden"
-		>
-			<PlusIcon size={26} weight="bold" aria-hidden />
-		</button>
-	)
-
 	const draft = open ? (
 		<div>
 			<DraftRow
@@ -206,5 +194,5 @@ export function useGroceryComposer(onAdd: (text: string) => void) {
 		</div>
 	) : null
 
-	return { open, start, button, draft }
+	return { open, start, draft }
 }

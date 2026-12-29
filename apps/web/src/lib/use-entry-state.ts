@@ -1,5 +1,5 @@
 import { useRouterState } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
 // One kind of thing a page remembers, by history entry: declared once beside
 // the page, as `const words = entryMemory<string>()`.
@@ -24,9 +24,12 @@ export function useEntryState<T>(
 		return kept === undefined ? initial : kept
 	})
 
-	useEffect(() => {
-		memory?.set(entry, value)
-	}, [memory, entry, value])
+	// Kept as it is set, not as it is drawn: a page kept alive is still drawn
+	// for a moment at the entry that replaces it, which isn't its to write to.
+	const keep = (next: T) => {
+		memory?.set(entry, next)
+		setValue(next)
+	}
 
-	return [value, setValue] as const
+	return [value, keep] as const
 }

@@ -14,6 +14,8 @@ export const Route = createFileRoute('/_app/groceries')({
 	staticData: { tabBar: 'own-fab', header: 'none' },
 	validateSearch: kitchenSearch,
 	loader: loadKitchen,
+	// What home adds and ticks isn't in a page read at the hover before it.
+	preloadStaleTime: 0,
 	head: () => ({ meta: [{ title: 'groceries · cocochef' }] }),
 	pendingComponent: GroceriesPending,
 	component: GroceriesPage,

@@ -3,7 +3,6 @@ import {
 	shoppingUnitsFor,
 	stepShopping,
 } from '@cocochef/shared/groceries/amounts'
-import { pantryNameOf } from '@cocochef/shared/groceries/list'
 import {
 	byRecipe,
 	type GroceryItem as Item,
@@ -14,7 +13,6 @@ import { pantryCategoryLabels } from '@cocochef/shared/pantry/model'
 import { ingredientItemLook } from '@cocochef/shared/pantry/sprites'
 import { amountOf, withAmount } from '@cocochef/shared/recipes/ingredient-line'
 import {
-	CaretDownIcon,
 	CheckIcon,
 	MinusIcon,
 	PencilSimpleIcon,
@@ -23,6 +21,7 @@ import {
 	TrashIcon,
 	XIcon,
 } from '@phosphor-icons/react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link, useRouter } from '@tanstack/react-router'
 import {
 	AnimatePresence,
@@ -33,56 +32,67 @@ import {
 import { useRef, useState } from 'react'
 
 import { AmountBar } from '@/components/amount-bar'
-import { BrandField, WithBrand } from '@/components/brand-field'
-import { FoodPicture } from '@/components/food-picture'
+import { BrandField } from '@/components/brand-field'
 import { useGroceryComposer } from '@/components/grocery-entry'
+import { forSeveral, GroceryLine } from '@/components/grocery-line'
 import { GrocerySharing } from '@/components/grocery-sharing'
 import { ItemSheet, ItemSheetDone } from '@/components/item-sheet'
 import { PageFrame } from '@/components/page-frame'
 import { PantrySprite } from '@/components/pantry-sprite'
 import { RecipeMenu } from '@/components/recipe-menu'
-import { TickBox } from '@/components/tick-box'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useStayAwake } from '@/lib/use-stay-awake'
 import { cn } from '@/lib/utils/ui'
 
 // The grocery list, shelved by aisle in the order of a walk through the
-// shop. A tick puts the item in the kitchen and moves it to the box at the
-// foot, where a tick takes it back out. Edit turns every row into one to
-// change.
-//
-// It is the kitchen's groceries side, with each line saying why when the
-// kitchen knows, in rows big enough for a thumb in the shop.
+// shop, in the shop's own rows. What is ticked stays where it is. Edit turns
+// every row into one to change.
 export function GroceryList({
 	saved,
-	noteOf,
 	children,
 }: {
 	saved: Item[]
-	noteOf?: (item: Item) => React.ReactNode
 	// What the kitchen adds under the list: food running out, not yet on it.
 	children?: React.ReactNode
 }) {
 	const router = useRouter()
+	const client = useQueryClient()
 
 	const {
 		items,
 		inCart,
-		toFind,
-		completed,
 		fresh,
 		sortable,
 		sorting,
 		setSorting,
 		check,
-		putAway,
 		add,
 		remove,
 		rename,
 		brand,
-	} = useGroceryList(saved, () => router.invalidate({ sync: true }))
+		putAway,
+	} = useGroceryList(saved, async () => {
+		await Promise.all([
+			router.invalidate({ sync: true }),
+			// Home and the recipe pages read the list and the pantry their own way.
+			client.invalidateQueries({ queryKey: ['groceries'] }),
+			client.invalidateQueries({ queryKey: ['pantry'] }),
+		])
+	})
 
 	const [editing, setEditing] = useState(false)
+	const [ending, setEnding] = useState(false)
+
+	// What was bought goes in the pantry, what wasn't stays listed, and home
+	// says what's next.
+	async function finish() {
+		setEnding(true)
+
+		if (await putAway()) await router.navigate({ to: '/' })
+		setEnding(false)
+	}
+
 	const [sharing, setSharing] = useState(false)
 	const reduceMotion = useReducedMotion()
 	// The item whose sheet is open, for its amount in another unit.
@@ -92,29 +102,13 @@ export function GroceryList({
 
 	const sheetItem = items.find((item) => item.id === openId)
 
-	// By recipe, a food two recipes share sits under the first, and says the
-	// rest.
-	const also = (item: Item) =>
-		sorting === 'recipe' && item.recipes.length > 1 ? (
-			<span className="text-muted-foreground shrink-0 text-xs font-semibold">
-				also for{' '}
-				{item.recipes
-					.slice(1)
-					.map((recipe) => recipe.title)
-					.join(', ')}
-			</span>
-		) : null
+	const sayFor = forSeveral(items)
 
 	const row = (item: Item) => (
 		<GroceryRow
 			key={item.id}
 			item={item}
-			note={
-				<>
-					{noteOf?.(item)}
-					{also(item)}
-				</>
-			}
+			sayFor={sayFor}
 			fresh={item.id === fresh}
 			onCheck={(checked) => check(item, checked)}
 			onRemove={() => remove(item)}
@@ -124,8 +118,7 @@ export function GroceryList({
 	// The aisles sit under the list's own heading.
 	const heading = 'h2'
 
-	// A short list is read at a glance: its aisles are only worth naming, and
-	// sorting, once it is long.
+	// A short list is read at a glance: only a long one is worth sorting.
 	const long = items.length > 8
 
 	const left = items.length - inCart.length
@@ -183,40 +176,21 @@ export function GroceryList({
 		<LayoutGroup>
 			<div className="flex flex-col">
 				<AnimatePresence initial={false}>
-					{(!long
-						? [
-								{
-									key: 'all',
-									label: 'to buy',
-									items: shelved(toFind).flatMap((aisle) => aisle.items),
-								},
-							].filter((group) => group.items.length)
-						: sorting === 'recipe'
-							? byRecipe(toFind)
-							: shelved(toFind).map(({ category, items: aisle }) => ({
-									key: category,
-									label: pantryCategoryLabels[category],
-									items: aisle,
-								}))
+					{(sorting === 'recipe' && long
+						? byRecipe(items)
+						: shelved(items).map(({ category, items: aisle }) => ({
+								key: category,
+								label: pantryCategoryLabels[category],
+								items: aisle,
+							}))
 					).map((group) => (
-						<ListBox
+						<Aisle
 							key={group.key}
 							label={group.label}
-							bare={!long}
-							heading={heading}
 							items={group.items}
 							row={row}
 						/>
 					))}
-					{completed.length ? (
-						<ListBox
-							key="completed"
-							label="in your cart"
-							heading={heading}
-							items={completed}
-							row={row}
-						/>
-					) : null}
 				</AnimatePresence>
 			</div>
 		</LayoutGroup>
@@ -293,7 +267,7 @@ export function GroceryList({
 									onSort={setSorting}
 									hidden={editing}
 								/>
-								<div className="h-3" />
+								<div className="h-6" />
 							</motion.div>
 						) : null}
 					</AnimatePresence>
@@ -306,10 +280,11 @@ export function GroceryList({
 			<GrocerySharing open={sharing} onOpenChange={setSharing} />
 			<AnimatePresence initial={false}>
 				{inCart.length && !editing ? (
-					<PutAwayBar
-						key="put-away"
-						count={inCart.length}
-						onPutAway={putAway}
+					<ShopBar
+						key="shop"
+						left={left}
+						disabled={ending}
+						onDone={() => void finish()}
 					/>
 				) : null}
 			</AnimatePresence>
@@ -317,16 +292,20 @@ export function GroceryList({
 	)
 }
 
-// What is in the cart, and the one tap that puts it away: over the tab bar on
-// a phone, in thumb's reach, and at the foot of the list on a desk. Home from
-// the shop, it is the whole of the cook's part; the toast takes it back.
-function PutAwayBar({
-	count: inCart,
-	onPutAway,
+// The end of a shop, once anything is in the cart: over the tab bar on a phone,
+// in thumb's reach, and at the foot of the list on a desk. The screen stays lit
+// while it's there, since the cook is walking the aisles.
+function ShopBar({
+	left,
+	disabled,
+	onDone,
 }: {
-	count: number
-	onPutAway: () => void
+	left: number
+	disabled: boolean
+	onDone: () => void
 }) {
+	useStayAwake()
+
 	const reduceMotion = useReducedMotion()
 
 	return (
@@ -342,11 +321,12 @@ function PutAwayBar({
 			className="bottom-fab bg-card floating sticky z-10 flex items-center gap-3 p-2 pl-4 md:bottom-4"
 		>
 			<p className="min-w-0 flex-1 text-sm font-semibold tabular-nums">
-				{inCart} in your cart
+				{left
+					? `${left} ${left === 1 ? 'stays' : 'stay'} on your list`
+					: 'all in the cart'}
 			</p>
-			<Button onClick={onPutAway}>
-				<CheckIcon weight="bold" aria-hidden />
-				put away
+			<Button disabled={disabled} onClick={onDone}>
+				done shopping
 			</Button>
 		</motion.div>
 	)
@@ -415,35 +395,25 @@ function SortSwitch({
 	)
 }
 
-// One box of rows under its name: an aisle, or what is completed. Its name
-// folds it away and opens it again.
-function ListBox({
+// The rows of one aisle, or one recipe, under its name.
+function Aisle({
 	label,
-	heading: Heading,
 	items,
 	row,
-	action,
-	bare = false,
 }: {
 	label: string
-	// The only list there is: its name goes unsaid.
-	bare?: boolean
-	heading: 'h2' | 'h3'
 	items: Item[]
 	row: (item: Item) => React.ReactNode
-	action?: React.ReactNode
 }) {
 	const reduceMotion = useReducedMotion()
-	const [open, setOpen] = useState(true)
 
 	return (
-		// A box comes and goes by its height as well as its look, the space
-		// under it included, so the boxes below slide rather than jump.
+		// It comes and goes by its height as well as its look, the space under it
+		// included, so what is below slides rather than jumps.
 		<motion.section
 			aria-label={label}
 			layout="position"
-			// It clips only while it grows or shrinks, so a row sliding in from
-			// another box is never cut off.
+			// It clips only while it grows or shrinks.
 			initial={
 				reduceMotion ? false : { opacity: 0, height: 0, overflow: 'hidden' }
 			}
@@ -455,63 +425,11 @@ function ListBox({
 			exit={{ opacity: 0, height: 0, overflow: 'hidden' }}
 			transition={{ duration: reduceMotion ? 0 : 0.25, ease: 'easeOut' }}
 		>
-			<div className={bare ? 'pb-3' : 'pb-5'}>
-				<Heading
-					className={cn(
-						'flex items-center justify-between gap-2 text-lg',
-						bare && 'sr-only',
-					)}
-				>
-					<button
-						type="button"
-						aria-expanded={open}
-						onClick={() => setOpen((now) => !now)}
-						className="hover:text-foreground -mx-1 inline-flex min-h-10 min-w-0 items-center gap-2 rounded-md px-1 text-left transition-colors"
-					>
-						{/* A recipe's name can run long: one line, cut short. */}
-						<span className="truncate">{label}</span>
-						{open ? null : (
-							<span className="font-semibold tabular-nums">
-								· {items.length}
-							</span>
-						)}
-						<CaretDownIcon
-							size={12}
-							weight="bold"
-							aria-hidden
-							className={cn(
-								'shrink-0 transition-transform',
-								open && 'rotate-180',
-							)}
-						/>
-					</button>
-					{action}
-				</Heading>
-				<AnimatePresence initial={false}>
-					{open ? (
-						<motion.div
-							key="rows"
-							initial={
-								reduceMotion
-									? false
-									: { height: 0, opacity: 0, overflow: 'hidden' }
-							}
-							animate={{
-								height: 'auto',
-								opacity: 1,
-								transitionEnd: { overflow: 'visible' },
-							}}
-							exit={{ height: 0, opacity: 0, overflow: 'hidden' }}
-							transition={{ duration: reduceMotion ? 0 : 0.2, ease: 'easeOut' }}
-						>
-							<ul className="bg-card border-border divide-border divide-y rounded-xl border">
-								<AnimatePresence initial={false}>
-									{items.map(row)}
-								</AnimatePresence>
-							</ul>
-						</motion.div>
-					) : null}
-				</AnimatePresence>
+			<div className="pb-5">
+				<h2 className="text-muted-foreground truncate text-base">{label}</h2>
+				<ul className="divide-border divide-y">
+					<AnimatePresence initial={false}>{items.map(row)}</AnimatePresence>
+				</ul>
 			</div>
 		</motion.section>
 	)
@@ -523,23 +441,21 @@ const swipeAway = 96
 // A row on the list: all of it ticks, and in the shop it is a target a thumb
 // finds without looking. Swiped left, it comes off the list, bought or not,
 // so it never reaches the pantry; the toast brings it back. Changing the
-// item is for edit. The note says why it is wanted, when the kitchen knows.
+// item is for edit.
 function GroceryRow({
 	item,
-	note,
+	sayFor,
 	fresh,
 	onCheck,
 	onRemove,
 }: {
 	item: Item
-	note: React.ReactNode
+	sayFor: boolean
 	fresh: boolean
 	onCheck: (checked: boolean) => void
 	onRemove: () => void
 }) {
 	const reduceMotion = useReducedMotion()
-	const checked = !!item.checkedAt
-	const look = ingredientItemLook(item.text)
 	const [swiping, setSwiping] = useState(false)
 	// A swipe ends on the row it started on, which would tick it too.
 	const swiped = useRef(false)
@@ -547,15 +463,13 @@ function GroceryRow({
 	return (
 		<motion.li
 			data-grocery={item.id}
-			// A ticked item slides down into the completed box, and back up to
-			// its aisle when unticked, while the rows around it close the gap.
-			layoutId={item.id}
+			// The rows around one added or removed make room and close the gap.
 			layout="position"
 			initial={reduceMotion ? false : { opacity: 0 }}
 			animate={{ opacity: 1 }}
 			exit={{ opacity: 0, x: -24 }}
 			transition={{ duration: reduceMotion ? 0 : 0.3, ease: 'easeInOut' }}
-			className="relative scroll-my-6 overflow-hidden first:rounded-t-xl last:rounded-b-xl"
+			className="relative scroll-my-6 overflow-hidden"
 		>
 			{/* What letting go does, under the row as it slides. */}
 			{swiping ? (
@@ -591,51 +505,17 @@ function GroceryRow({
 				}}
 				className={cn(
 					// Up and down still scrolls the page.
-					'bg-card relative touch-pan-y transition-colors duration-700',
+					'bg-background relative touch-pan-y transition-colors duration-700',
 					fresh && 'bg-kitchen-yolk/30',
 				)}
 			>
-				{/* The tick is drawn, not a font's glyph, so it looks the same on
-				    every phone. */}
-				<label
-					htmlFor={`tick-${item.id}`}
-					className={cn(
-						'hover:bg-muted/40 flex min-h-15 cursor-pointer items-center gap-3.5 px-4 transition-colors',
-					)}
-				>
-					<TickBox
-						id={`tick-${item.id}`}
-						aria-label={item.text}
-						checked={checked}
-						onChange={(event) => onCheck(event.target.checked)}
-					/>
-					<span
-						aria-hidden
-						className={cn(
-							'grid size-10 shrink-0 place-items-center transition-opacity',
-							checked && 'opacity-50',
-						)}
-					>
-						{look ? (
-							<FoodPicture
-								food={pantryNameOf(item.text)}
-								brand={item.brand}
-								look={look}
-								className="size-10"
-							/>
-						) : null}
-					</span>
-					<span
-						className={cn(
-							'min-w-0 flex-1 py-2',
-							'text-lg',
-							checked && 'text-muted-foreground line-through',
-						)}
-					>
-						<WithBrand name={item.text} brand={item.brand} />
-					</span>
-					{checked ? null : note}
-				</label>
+				<GroceryLine
+					id={`tick-${item.id}`}
+					item={item}
+					checked={!!item.checkedAt}
+					sayFor={sayFor}
+					onCheck={onCheck}
+				/>
 			</motion.div>
 		</motion.li>
 	)
@@ -671,7 +551,7 @@ function PlanList({
 					<Heading className="flex min-h-11 items-center text-lg">
 						{group.label}
 					</Heading>
-					<ul className="bg-card border-border divide-border divide-y rounded-xl border">
+					<ul className="divide-border divide-y">
 						{group.items.map((item) => (
 							<PlanRow
 								key={item.id}

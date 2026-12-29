@@ -229,7 +229,93 @@ function useShopTaps(recipeId: string) {
 	const home = (row: Row) =>
 		!listed(row) && !gone.has(row.line) && (row.home || kept.has(row.line))
 
-	return { send, out, keep, plan, said, listed, home }
+	return { send, out, keep, plan, said, listed, home, refresh }
+}
+
+// Where each of a recipe's foods stands, and saying otherwise about one of
+// them. Each toast takes its change back.
+export function useFoodSays(recipeId: string, shop: RecipeShop) {
+	const taps = useShopTaps(recipeId)
+	const plan = usePlan(recipeId, shop.signedIn)
+	const skips = plan.data?.skipped ?? []
+
+	const stateOf = (row: Row) =>
+		taps.listed(row)
+			? row.onList?.inCart
+				? ('carted' as const)
+				: ('listed' as const)
+			: taps.home(row)
+				? ('home' as const)
+				: skips.includes(row.line)
+					? ('skipped' as const)
+					: ('missing' as const)
+
+	async function have(row: Row) {
+		const takeBack = await taps.keep(row)
+
+		if (takeBack) taps.said(`put ${row.name} in your pantry`, [takeBack])
+	}
+
+	async function ranOut(row: Row) {
+		const takeBack = await taps.out(row)
+
+		if (takeBack) taps.said(`you're out of ${row.name}`, [takeBack])
+	}
+
+	// Onto the list, and nothing more: whether that starts the recipe is asked.
+	async function buy(row: Row) {
+		const takeBacks = [await taps.send([row])]
+
+		// Skipped before, it's wanted after all.
+		if (plan.data && skips.includes(row.line))
+			takeBacks.push(
+				await taps.plan(
+					skips.filter((line) => line !== row.line),
+					plan.data,
+				),
+			)
+
+		const landed = takeBacks.flatMap((takeBack) => (takeBack ? [takeBack] : []))
+
+		if (landed.length) taps.said(`added ${row.name} to your list`, landed)
+	}
+
+	// Off the list again. One another recipe wants stays, for that one.
+	async function unlist(row: Row) {
+		const line = row.onList
+
+		if (!line) return
+
+		try {
+			if (line.recipes.length > 1)
+				await leaveGrocery({ data: { id: line.id, recipeId, text: line.text } })
+			else await deleteGrocery({ data: { id: line.id } })
+			toast(`took ${row.name} off your list`)
+		} catch {
+			toast.error("couldn't update the list — try again")
+		}
+
+		await taps.refresh()
+	}
+
+	// Made without it: only said of a recipe in progress, and only for this
+	// cook of it.
+	async function skip(row: Row) {
+		if (!plan.data) return
+		const takeBack = await taps.plan([...skips, row.line], plan.data)
+
+		if (takeBack) taps.said(`leaving out ${row.name}`, [takeBack])
+	}
+
+	return {
+		stateOf,
+		have,
+		ranOut,
+		buy,
+		unlist,
+		skip,
+		started: !!plan.data,
+	}
 }
 
 // Add is the pill's alone, before the pantry knows anything.
@@ -339,7 +425,8 @@ export function useReadiness(recipeId: string, shop: RecipeShop) {
 				? 'listed'
 				: 'ready'
 
-	const shown = shop.known && plan.isSuccess && shop.rows.length > 0
+	const known = shop.known && plan.isSuccess
+	const shown = known && shop.rows.length > 0
 
 	// Under the heading, the bar counts as the shelf's tiles do: each food
 	// once, and a food skipped for this recipe isn't needed, unless it's home
@@ -497,7 +584,31 @@ export function useReadiness(recipeId: string, shop: RecipeShop) {
 		taps.said(message, landed)
 	}
 
+	// What's missing goes on the list as the recipe asks, with no sheet in
+	// between, and the recipe is in progress. Says whether the food got there.
+	async function addMissing() {
+		const adding = missing.length
+
+		const takeBacks = await Promise.all([
+			taps.send(missing),
+			taps.plan([...skips], plan.data ?? null),
+		])
+
+		const landed = takeBacks.flatMap((takeBack) => (takeBack ? [takeBack] : []))
+		const added = !!takeBacks[0]
+
+		if (added && adding)
+			taps.said(`added ${count(adding, 'food', 'foods')} to your list`, landed)
+
+		return added
+	}
+
 	return {
+		addMissing,
+		known,
+		missing,
+		// On the list and still to pick up, rather than in the cart already.
+		waiting: listed.filter((row) => !row.onList?.inCart),
 		open,
 		openSheet,
 		close: () => setOpen(false),

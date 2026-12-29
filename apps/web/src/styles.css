@@ -130,9 +130,10 @@
 	}
 }
 
-/* Toasts clear the tab bar below md; with no tab bar they sit at the corner. */
+/* Toasts clear the tab bar below md; with no tab bar they sit at the corner,
+   unless the page ends in a button of its own. */
 @media (min-width: 768px) {
-	[data-sonner-toaster] {
+	[data-sonner-toaster]:not(.over-footer) {
 		--offset-bottom: 24px !important;
 	}
 }

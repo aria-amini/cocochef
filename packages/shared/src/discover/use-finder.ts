@@ -21,6 +21,7 @@ import {
 } from '../assistant/meal-parts'
 import type { RecipeSort } from '../recipes/loved'
 import { matchesRecipeQuery } from '../recipes/model'
+import { countEfforts, fitsEffort, minutesOf, toBuy } from './effort-choices'
 import { asRecipeUrl, useOnlineRecipes } from './use-online-recipes'
 
 type ShelfRecipe = Awaited<ReturnType<typeof listShelf>>['recipes'][number]
@@ -33,6 +34,9 @@ export type FinderOption =
 	| { kind: 'write'; title: string }
 
 const shelfLimit = 5
+
+// More than any recipe has to buy.
+const unknownToBuy = 1000
 
 // Enough to choose from, and few enough that writing your own stays in view.
 export const foundLimit = 12
@@ -107,6 +111,7 @@ export function recipeNote(recipe: FoundRecipe) {
 export type FinderFilters = {
 	types?: readonly string[] | undefined
 	temps?: readonly string[] | undefined
+	efforts?: readonly string[] | undefined
 	// The rating sorts ask the server.
 	sort?: RecipeSort | undefined
 	picks: MealPicks
@@ -114,7 +119,14 @@ export type FinderFilters = {
 }
 
 // Every filter, in the row's order.
-export type FilterKey = 'type' | 'temp' | 'cuisine' | 'protein' | 'site'
+export type FilterKey =
+	| 'type'
+	| 'temp'
+	| 'cuisine'
+	| 'flavor'
+	| 'protein'
+	| 'effort'
+	| 'site'
 
 // One kind of filter: its name, what is picked, and what can be.
 export type FilterChoices = {
@@ -136,6 +148,7 @@ export function useFinder({
 	setFilters,
 	shown,
 	startsOn,
+	leastToBuy = false,
 	canWrite,
 	onShelfChange,
 	onOpen,
@@ -148,6 +161,9 @@ export function useFinder({
 	shown: number
 	// The list before anything is asked, when the caller already has it.
 	startsOn?: Awaited<ReturnType<typeof popularRecipes>> | undefined
+	// Whether a list with no words or sort to order it is one list, the
+	// recipes the kitchen has most of first, rather than the shelf's apart.
+	leastToBuy?: boolean | undefined
 	// Whether a search for nothing offers to write it.
 	canWrite: boolean
 	// The shelf changed: anything the caller keeps of it is old.
@@ -213,6 +229,15 @@ export function useFinder({
 	const temps = filters.temps ?? []
 	const setTemps = (next: string[]) => setFilters({ ...filters, temps: next })
 
+	const efforts = filters.efforts ?? []
+
+	const minutes = minutesOf(efforts)
+
+	const setEfforts = (next: string[]) =>
+		setFilters({ ...filters, efforts: next })
+
+	const ofEffort = (recipe: FoundRecipe) => fitsEffort(recipe, efforts)
+
 	const ofTemps = (recipe: FoundRecipe) => {
 		const temp = temperatureOf(recipe.title)
 
@@ -255,18 +280,27 @@ export function useFinder({
 		initialData: startsOn,
 		// What the server drew is not asked for again as the page wakes up.
 		staleTime: startsOn ? 30_000 : 0,
-		enabled: trimmed === '' && ratingSort === undefined && !hasPicks(picks),
+		enabled:
+			trimmed === '' &&
+			ratingSort === undefined &&
+			minutes === undefined &&
+			!hasPicks(picks),
 	})
 
-	// Words, a sort by rating, or a picked meal part search everything: the
+	// Words, a sort by rating, a time limit or a picked meal part search everything: the
 	// server narrows every recipe by the picks, not only those on screen.
 	const searching =
-		!url && (trimmed !== '' || ratingSort !== undefined || hasPicks(picks))
+		!url &&
+		(trimmed !== '' ||
+			ratingSort !== undefined ||
+			minutes !== undefined ||
+			hasPicks(picks))
 
 	const online = useOnlineRecipes(
 		searching ? trimmed : undefined,
 		ratingSort,
 		picks,
+		minutes,
 	)
 
 	const shelfRecipes = shelf.data?.recipes ?? []
@@ -327,18 +361,28 @@ export function useFinder({
 			!hasPicks(picks) &&
 			sites.length === 0 &&
 			types.length === 0 &&
-			temps.length === 0
+			temps.length === 0 &&
+			efforts.length === 0
 				? recipes
 				: recipes.filter(
 						(recipe) =>
 							fitsMeal(recipe) &&
 							onSites(recipe) &&
 							ofTypes(recipe) &&
-							ofTemps(recipe),
+							ofTemps(recipe) &&
+							ofEffort(recipe),
 					)
 
 		return kept
 	}
+
+	// Recipes whose shopping isn't known go last.
+	const byToBuy = (recipes: FoundRecipe[]) =>
+		leastToBuy && trimmed === '' && ratingSort === undefined
+			? [...recipes].sort(
+					(a, b) => (toBuy(a) ?? unknownToBuy) - (toBuy(b) ?? unknownToBuy),
+				)
+			: recipes
 
 	if (url) {
 		section('', [{ kind: 'link', url }])
@@ -349,13 +393,17 @@ export function useFinder({
 			'popular',
 			asOptions(
 				(() => {
-					const kept = narrowed(popular.data?.results ?? [])
+					const kept = byToBuy(narrowed(popular.data?.results ?? []))
 					listable = kept.length
 
 					return kept.slice(0, shown)
 				})(),
 			),
 		)
+	} else if (leastToBuy && trimmed === '' && ratingSort === undefined) {
+		const kept = byToBuy(narrowed(online.results))
+		listable = kept.length
+		section('recipes', asOptions(kept.slice(0, shown)))
 	} else {
 		// Names on the shelf match at once; the server adds ingredients, and
 		// knows the ratings.
@@ -414,7 +462,10 @@ export function useFinder({
 			[
 				...new Map(
 					pool.flatMap((recipe): [string, FoundRecipe][] =>
-						onSites(recipe) && ofTypes(recipe) && ofTemps(recipe)
+						onSites(recipe) &&
+						ofTypes(recipe) &&
+						ofTemps(recipe) &&
+						ofEffort(recipe)
 							? [[recipe.recipeId ?? recipe.url ?? recipe.title, recipe]]
 							: [],
 					),
@@ -433,7 +484,8 @@ export function useFinder({
 			recipe.siteName &&
 			fitsMeal(recipe) &&
 			ofTypes(recipe) &&
-			ofTemps(recipe)
+			ofTemps(recipe) &&
+			ofEffort(recipe)
 		) {
 			siteLinks.set(recipe.siteName, recipe.url)
 			siteTally.set(recipe.siteName, (siteTally.get(recipe.siteName) ?? 0) + 1)
@@ -450,7 +502,12 @@ export function useFinder({
 	const typeTally = new Map<string, number>()
 
 	for (const recipe of pool)
-		if (fitsMeal(recipe) && onSites(recipe) && ofTemps(recipe)) {
+		if (
+			fitsMeal(recipe) &&
+			onSites(recipe) &&
+			ofTemps(recipe) &&
+			ofEffort(recipe)
+		) {
 			for (const course of coursesOf(recipe.title))
 				typeTally.set(course, (typeTally.get(course) ?? 0) + 1)
 		}
@@ -467,7 +524,13 @@ export function useFinder({
 	for (const recipe of pool) {
 		const temp = temperatureOf(recipe.title)
 
-		if (temp && fitsMeal(recipe) && onSites(recipe) && ofTypes(recipe))
+		if (
+			temp &&
+			fitsMeal(recipe) &&
+			onSites(recipe) &&
+			ofTypes(recipe) &&
+			ofEffort(recipe)
+		)
 			tempTally.set(temp, (tempTally.get(temp) ?? 0) + 1)
 	}
 
@@ -476,6 +539,17 @@ export function useFinder({
 
 		return [{ name, sprite: '', count }]
 	})
+
+	// How many of the list's recipes ask no more than each choice.
+	const effortOptions = countEfforts(
+		pool.filter(
+			(recipe) =>
+				fitsMeal(recipe) &&
+				onSites(recipe) &&
+				ofTypes(recipe) &&
+				ofTemps(recipe),
+		),
+	)
 
 	const pick = (key: keyof MealPicks, names: string[]) =>
 		setPicks((now) => ({ ...now, [key]: names }))
@@ -505,12 +579,26 @@ export function useFinder({
 			within: 'countries',
 		},
 		{
+			key: 'flavor',
+			label: 'flavor',
+			value: picks.flavor ?? [],
+			options: partCounts.flavors,
+			onPick: (names) => pick('flavor', names),
+		},
+		{
 			key: 'protein',
 			label: 'protein',
 			value: picks.protein ?? [],
 			options: partCounts.proteins,
 			onPick: (names) => pick('protein', names),
 			within: 'cuts',
+		},
+		{
+			key: 'effort',
+			label: 'effort',
+			value: efforts,
+			options: effortOptions,
+			onPick: setEfforts,
 		},
 		{
 			key: 'site',
@@ -707,6 +795,8 @@ export function useFinder({
 		sections,
 		// Whether another page of the main list would show more of it.
 		more: listable > shown,
+		// How many recipes the main list holds in all.
+		found: listable,
 		// Whether anything matches before the filters narrow it.
 		hidden: options.length === 0 && pool.length > 0,
 		loading: searching ? online.loading : popular.isPending,
@@ -717,7 +807,9 @@ export function useFinder({
 					: online.failed
 						? "couldn't search recipes — try again"
 						: !trimmed
-							? 'no recipes rated that high yet'
+							? hasPicks(picks)
+								? 'no recipes with these filters yet'
+								: 'no recipes rated that high yet'
 							: options.length === 0 || options[0]?.kind === 'write'
 								? 'no recipes called that yet'
 								: 'no other recipes called that yet'

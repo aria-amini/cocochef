@@ -55,7 +55,7 @@ export function PagePending() {
 export function RecipePending() {
 	return (
 		<PendingPage className="p-6 md:p-10">
-			<div className="mx-auto max-w-5xl">
+			<div className="mx-auto w-full max-w-5xl">
 				<BackBar>
 					<div className="flex min-h-11 items-center">
 						<Skeleton kind="line" className="h-4 w-36" />

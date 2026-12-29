@@ -4,14 +4,22 @@ import {
 	dropPlan,
 	finishCook,
 	getPlan,
+	listCooked,
 	listInProgress,
 	planCook,
+	startCook,
 	unfinishCook,
+	updateCooking,
 } from '@/lib/cooking/server'
+
+import { groceryCountKey } from '../groceries/added'
+import { cookingKey } from './use-ticks'
 
 export type Plan = { skipped: string[]; plannedAt: Date }
 
-const plansKey = ['plans'] as const
+// Also read again when groceries are ticked: food bought for a recipe puts it in
+// progress.
+export const plansKey = ['plans'] as const
 
 const planKey = (recipeId: string) => [...plansKey, 'recipe', recipeId]
 
@@ -25,11 +33,25 @@ export function usePlan(recipeId: string, enabled: boolean) {
 	})
 }
 
-// Every recipe in progress, for home.
-export function useInProgress(enabled: boolean) {
+// Every recipe in progress, for home, which may have read them with its page.
+export function useInProgress(
+	enabled: boolean,
+	read?: Awaited<ReturnType<typeof listInProgress>>,
+) {
 	return useQuery({
 		queryKey: [...plansKey, 'in-progress'],
 		queryFn: () => listInProgress(),
+		initialData: read,
+		enabled,
+		staleTime: 0,
+	})
+}
+
+// The last meals cooked.
+export function useCooked(enabled: boolean) {
+	return useQuery({
+		queryKey: [...plansKey, 'cooked'],
+		queryFn: () => listCooked(),
 		enabled,
 		staleTime: 0,
 	})
@@ -41,7 +63,15 @@ export function useInProgress(enabled: boolean) {
 export function usePlanWrites() {
 	const client = useQueryClient()
 
-	const refresh = () => client.invalidateQueries({ queryKey: plansKey })
+	const refresh = () =>
+		Promise.all([
+			client.invalidateQueries({ queryKey: plansKey }),
+			client.invalidateQueries({ queryKey: cookingKey }),
+			// A recipe takes its groceries with it, or puts them in the pantry.
+			client.invalidateQueries({ queryKey: ['groceries'] }),
+			client.invalidateQueries({ queryKey: groceryCountKey }),
+			client.invalidateQueries({ queryKey: ['pantry'] }),
+		])
 
 	async function write(
 		recipeId: string,
@@ -72,6 +102,42 @@ export function usePlanWrites() {
 			await dropPlan({ data: { recipeId } })
 		})
 
+	// On the stove, with what was in the cart put in the pantry. Says how much
+	// that was.
+	async function start(recipeId: string) {
+		try {
+			return await startCook({ data: { recipeId } })
+		} finally {
+			await refresh()
+		}
+	}
+
+	async function stop(recipeId: string) {
+		try {
+			await updateCooking({ data: { recipeId, action: 'pause' } })
+		} finally {
+			await refresh()
+		}
+	}
+
+	// Not happening: off what's in progress, and its groceries off the list.
+	// Hands back those, for undo.
+	async function remove(recipeId: string) {
+		let gone: Awaited<ReturnType<typeof dropPlan>> | undefined
+
+		await write(recipeId, null, async () => {
+			gone = await dropPlan({ data: { recipeId, groceries: true } })
+		})
+
+		return gone?.groceries
+	}
+
+	// Back in progress with the groceries it went with.
+	const putBack = (recipeId: string, before: Plan, groceries?: LetGo) =>
+		write(recipeId, before, async () => {
+			await planCook({ data: { recipeId, ...before, groceries } })
+		})
+
 	// Back as it was: in progress with its skips and its day, or off it.
 	const restore = (recipeId: string, before: Plan | null) =>
 		before ? plan(recipeId, before.skipped, before.plannedAt) : drop(recipeId)
@@ -84,7 +150,6 @@ export function usePlanWrites() {
 		await write(recipeId, null, async () => {
 			done = await finishCook({ data: { recipeId, usedUp } })
 		})
-		await client.invalidateQueries({ queryKey: ['pantry'] })
 
 		return done
 	}
@@ -94,10 +159,11 @@ export function usePlanWrites() {
 		await write(recipeId, done.plan, () =>
 			unfinishCook({ data: { recipeId, ...done } }),
 		)
-		await client.invalidateQueries({ queryKey: ['pantry'] })
 	}
 
-	return { plan, drop, restore, finish, unfinish }
+	return { plan, start, stop, drop, remove, putBack, restore, finish, unfinish }
 }
+
+type LetGo = NonNullable<Awaited<ReturnType<typeof dropPlan>>>['groceries']
 
 type Cooked = Awaited<ReturnType<typeof finishCook>>
