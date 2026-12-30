@@ -13,6 +13,7 @@ import {
 	deletePantryItem,
 	haveFood,
 	keepPantryItem,
+	restorePantryItem,
 	setPantryItemLevel,
 } from '@/lib/pantry/server'
 
@@ -190,19 +191,27 @@ function useShopTaps(recipeId: string) {
 
 			if (item) {
 				// Past its days, it's still there but no fresher.
-				if (item.stale && item.spoils && item.level !== 'out')
-					await keepPantryItem({ data: { id: item.id } })
-				else
-					await setPantryItemLevel({ data: { id: item.id, level: 'plenty' } })
+				const now =
+					item.stale && item.spoils && item.level !== 'out'
+						? await keepPantryItem({ data: { id: item.id } })
+						: await setPantryItemLevel({
+								data: { id: item.id, level: 'plenty' },
+							})
 
 				await client.invalidateQueries({ queryKey: ['pantry'] })
 				// Read again, the pantry says it: what it says from here on wins.
 				setKept(withoutLines([row.line]))
 
+				// As it was, with its count and the day it was bought.
 				return async () => {
-					await setPantryItemLevel({
-						data: { id: item.id, level: item.level },
-					})
+					if (now)
+						await restorePantryItem({
+							data: {
+								...item,
+								spriteKey: item.spriteKey ?? undefined,
+								over: now.confirmedAt,
+							},
+						})
 					setKept(withoutLines([row.line]))
 				}
 			}
