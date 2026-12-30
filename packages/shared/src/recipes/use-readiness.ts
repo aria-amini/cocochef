@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import {
@@ -310,17 +310,25 @@ export function useFoodSays(recipeId: string, shop: RecipeShop) {
 					? ('skipped' as const)
 					: ('missing' as const)
 
-	// One change at a time for each food, so a second tap or an undo never
-	// passes a save still going.
+	// One change at a time for each food: its menu waits while one is saving, and
+	// an undo tapped meanwhile takes its turn after it.
 	const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set())
+	const turns = useRef(new Map<string, Promise<void>>())
 
 	async function alone(row: Row, change: () => Promise<void>) {
+		const turn = (turns.current.get(row.line) ?? Promise.resolve()).then(change)
+		const landed = turn.catch(() => undefined)
+
+		turns.current.set(row.line, landed)
 		setSaving(withLine(row.line))
 
 		try {
-			await change()
+			await turn
 		} finally {
-			setSaving(withoutLines([row.line]))
+			if (turns.current.get(row.line) === landed) {
+				turns.current.delete(row.line)
+				setSaving(withoutLines([row.line]))
+			}
 		}
 	}
 

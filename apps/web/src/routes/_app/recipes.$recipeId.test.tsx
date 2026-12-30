@@ -140,6 +140,7 @@ const groceryWaiting = vi.hoisted(() => {
 // Server answers held until a test lets them go.
 type Gate = {
 	have?: Promise<void>
+	level?: Promise<void>
 	list?: Promise<void>
 	pantry?: Promise<void>
 	plan?: Promise<void>
@@ -212,17 +213,18 @@ vi.mock('@/lib/pantry/server', async (importOriginal) => ({
 		return [...pantryState.items]
 	},
 	listPantry: () => Promise.resolve([]),
-	setPantryItemLevel: ({
+	setPantryItemLevel: async ({
 		data,
 	}: {
 		data: { id: string; level: KeptFood['level']; list?: boolean }
 	}) => {
+		await gate.now.level
 		pantryState.levels.push({ id: data.id, level: data.level, list: data.list })
 		pantryState.items = pantryState.items.map((item) =>
 			item.id === data.id ? { ...item, level: data.level } : item,
 		)
 
-		return Promise.resolve({ item: null, listed: false })
+		return { item: null, listed: false }
 	},
 	haveFood: async ({ data }: { data: { text: string } }) => {
 		await gate.now.have
@@ -953,6 +955,30 @@ describe('recipe detail', () => {
 		await expect.element(mark(screen, 'avocado: leaving it out')).toBeVisible()
 	})
 
+	test('an undo waits for a newer change to the same food', async () => {
+		if (!recipeState.recipe) throw new Error('recipe was not seeded')
+		recipeState.recipe.ingredients = ['1 avocado']
+		pantryState.items = [kept('flour')]
+		const level = held()
+		gate.now.level = level.promise
+
+		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
+
+		await mark(screen, 'avocado: missing').click()
+		await page.getByRole('menuitem', { name: 'i have it' }).click()
+		const undo = page.getByRole('button', { name: 'undo' })
+		await expect.element(undo).toBeVisible()
+		await mark(screen, 'avocado: you have it').click()
+		await page.getByRole('menuitem', { name: "i'm out of it" }).click()
+		await undo.click()
+		expect(pantryState.items.map((item) => item.name)).toContain('1 avocado')
+
+		level.resolve()
+		await expect
+			.poll(() => pantryState.items.map((item) => item.name))
+			.toEqual(['flour'])
+	})
+
 	test('waits for a food to reach the pantry before it can run out', async () => {
 		if (!recipeState.recipe) throw new Error('recipe was not seeded')
 		recipeState.recipe.ingredients = ['1 avocado']
@@ -972,7 +998,7 @@ describe('recipe detail', () => {
 		await expect.element(out).not.toHaveAttribute('aria-disabled', 'true')
 		await out.click()
 		await expect.element(mark(screen, 'avocado: missing')).toBeVisible()
-		expect(pantryState.levels).toMatchObject([{ level: 'out' }])
+		expect(pantryState.levels.at(-1)).toMatchObject({ level: 'out' })
 	})
 
 	test('stays where the cook went when a cook finishes after they leave', async () => {
