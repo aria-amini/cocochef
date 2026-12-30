@@ -92,18 +92,40 @@ export function shopFor(
 			item.inCart && item.recipes.some((recipe) => recipe.id === recipeId),
 	)
 
+	const mine = items.filter((item) =>
+		item.recipes.some((recipe) => recipe.id === recipeId),
+	)
+
+	// The recipe's own line for a food: the one that names it, or the one adding
+	// it made, whose shorter words can read as another food.
+	const own = (line: string, adds: string, among: typeof named) => {
+		const name = sameItem(ingredientSubject(groceryLine(adds)))
+
+		return (
+			findInPantry(line, among) ??
+			among.find((item) => sameItem(item.name) === name)
+		)
+	}
+
 	const rows = foodsOf(lines).flatMap((line) => {
 		const status = lineStatus(line, kept, waitingTexts)
 
 		if (!status) return []
 
+		const bought = buyingAmount(line)
+
+		// This line and the ones folded into it: cloves for the sauce and the rub.
+		const asks = asksFor(line, lines).filter(
+			(each) => sameItem(shoppingLine(each)) === sameItem(shoppingLine(line)),
+		)
+
+		const adds = `${buyingForAll(asks) ?? bought.amount} ${bought.name}`
+
 		// On the list for this recipe, it's in this recipe's cart. On it for
 		// another (or typed in by hand), it's still to get here: another
 		// recipe's can of tomatoes isn't this one's.
-		const match = findInPantry(line, items)
-		const forThis = match?.recipes.some((recipe) => recipe.id === recipeId)
-		const onList = forThis ? match : findInPantry(line, carted)
-		const elsewhere = forThis || onList ? undefined : match
+		const onList = own(line, adds, mine) ?? own(line, adds, carted)
+		const elsewhere = onList ? undefined : findInPantry(line, items)
 		const have = findInPantry(line, kept)
 
 		// Salt and the like are home until the cook says they're out.
@@ -114,13 +136,6 @@ export function shopFor(
 			? have?.level !== 'out'
 			: have !== undefined && have.level !== 'out' && !have.stale
 
-		const bought = buyingAmount(line)
-
-		// This line and the ones folded into it: cloves for the sauce and the rub.
-		const asks = asksFor(line, lines).filter(
-			(each) => sameItem(shoppingLine(each)) === sameItem(shoppingLine(line)),
-		)
-
 		return [
 			{
 				line,
@@ -129,7 +144,7 @@ export function shopFor(
 				// What adding it puts on the list: the food as a shop sells it,
 				// in the amount the recipe needs ("2 lb ground beef", "1 jar
 				// cumin").
-				adds: `${buyingForAll(asks) ?? bought.amount} ${bought.name}`,
+				adds,
 				asks,
 				onList,
 				elsewhere,
@@ -144,9 +159,7 @@ export function shopFor(
 	})
 
 	// What the list still has to buy for it, however its lines were put since.
-	const waiting = items.filter((item) =>
-		item.recipes.some((recipe) => recipe.id === recipeId),
-	).length
+	const waiting = mine.length
 
 	// Needed, and neither home nor on the list for it. Typed in by hand and
 	// already in the cart, it's on its way too.

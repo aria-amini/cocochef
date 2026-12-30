@@ -39,6 +39,8 @@ export function ShareRecipes({
 	const {
 		handle,
 		name,
+		unnamed,
+		readName,
 		isPublic,
 		listed,
 		all,
@@ -120,6 +122,11 @@ export function ShareRecipes({
 						</>
 					) : null}
 				</p>
+				{unnamed === 'failed' ? (
+					<Button variant="outline" onClick={readName}>
+						couldn&apos;t load your gallery — try again
+					</Button>
+				) : null}
 				{/* It has an address to send once a recipe is in it. */}
 				{handle && live ? (
 					<Button
@@ -180,7 +187,8 @@ export function ShareRecipes({
 					cancel
 				</Button>
 				<Button
-					disabled={save.isPending}
+					// Nothing goes public before the name it's under is shown.
+					disabled={save.isPending || (adding > 0 && !!unnamed)}
 					onClick={() => (adding || removing ? setAsking(true) : onClose())}
 				>
 					{save.isPending ? 'saving…' : adding || removing ? 'save' : 'done'}

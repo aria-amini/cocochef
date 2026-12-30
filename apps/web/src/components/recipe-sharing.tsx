@@ -49,7 +49,11 @@ function SharingOptions({ recipe }: { recipe: { id: string; title: string } }) {
 
 	const [asking, setAsking] = useState(false)
 
-	const failed = share.isError ? share : gallery.isError ? gallery : undefined
+	const failed = share.isError
+		? share
+		: !listed && gallery.isError
+			? gallery
+			: undefined
 
 	if (failed)
 		return (
@@ -61,7 +65,10 @@ function SharingOptions({ recipe }: { recipe: { id: string; title: string } }) {
 			</div>
 		)
 
-	const busy = share.isPending || update.isPending || (!listed && !gallery.data)
+	const busy =
+		share.isPending ||
+		update.isPending ||
+		(!listed && (!gallery.data || gallery.isFetching))
 
 	// A failure to save is said below.
 	const send = async () => {

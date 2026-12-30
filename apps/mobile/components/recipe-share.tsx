@@ -30,7 +30,7 @@ export function RecipeShareSheet({
 				anyone can read what's in your gallery. your notes and cooking history
 				stay private.
 			</Text>
-			{share.isPending || (!listed && gallery.isPending) ? (
+			{share.isPending || (!listed && gallery.isLoading) ? (
 				<Loading />
 			) : share.error ? (
 				<Broken error={share.error} retry={() => void share.refetch()} />

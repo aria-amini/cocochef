@@ -144,6 +144,34 @@ test('a line typed by hand that runs short is for every dinner that takes it', (
 	})
 })
 
+// What adding everything offered leaves on the list.
+function addedAll(dinners: ReturnType<typeof dinner>[]) {
+	return dinnerFood(dinners, [], []).map(({ text, recipes }, index) => ({
+		...listedFor('', text)[0]!,
+		id: `line-${index}`,
+		recipes: recipes.map((recipe) => ({ ...recipe, made: true })),
+	}))
+}
+
+test.each([
+	// Its own line is further down than another dinner's.
+	[
+		[
+			dinner('a', '2 lemongrass stalks'),
+			dinner(
+				'b',
+				'2 lemongrass stalks, trimmed and bruised with a knife',
+				'2 lemongrass stalks, white part only',
+			),
+		],
+	],
+	[[dinner('a', '1 (6-ounce) can tomato paste')]],
+	// As a shop sells it, it reads as another food.
+	[[dinner('a', '1 lb. dried pasta (I like penne or spaghetti)')]],
+])('nothing is offered again once it is all added', (dinners) => {
+	expect(dinnerFood(dinners, addedAll(dinners), [])).toEqual([])
+})
+
 test('two of a dinner’s foods on one line are offered together', () => {
 	const offered = dinnerFood(
 		[

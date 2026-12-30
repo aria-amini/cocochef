@@ -120,6 +120,8 @@ function foodNamed(line: string) {
 			.replace(/\bsugar[-\s]+snaps?\b/gi, 'snap')
 			.replace(/\bbread\s+crumbs\b/gi, 'breadcrumbs')
 			.replace(/\b(?:green|spring|salad)\s+onions?\b/gi, 'scallions')
+			// A can of paste or sauce isn't canned tomatoes.
+			.replace(/\bcans?\s+(?:of\s+)?(?=tomato\s+(?:paste|sauce)\b)/gi, '')
 			.replace(/\bcans?\b/gi, 'canned'),
 	)} `
 
