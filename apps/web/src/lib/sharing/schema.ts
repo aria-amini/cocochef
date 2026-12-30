@@ -54,6 +54,12 @@ export const recipeShareInput = createInsertSchema(recipeShares, {
 	})
 	.required()
 
+// Which recipes to put on the cook's page, and which to take off it.
+export const publishingInput = z.object({
+	publish: z.array(z.string().min(1).max(200)).max(5000),
+	unpublish: z.array(z.string().min(1).max(200)).max(5000),
+})
+
 export const publicRecipeInput = z.object({
 	handle: z.string().max(40),
 	slug: z.string().max(120),

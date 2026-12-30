@@ -4,7 +4,14 @@ import {
 	expectPageScreenshot,
 	expectPendingScreenshot,
 } from '@tests/support/screenshot'
-import { beforeEach, describe, expect, test, vi } from 'vite-plus/test'
+import {
+	beforeEach,
+	describe,
+	expect,
+	onTestFinished,
+	test,
+	vi,
+} from 'vite-plus/test'
 import { userEvent } from 'vitest/browser'
 
 import type { listCooked } from '@/lib/cooking/server'
@@ -40,6 +47,16 @@ const discovery = vi.hoisted(() => ({
 const saves = vi.hoisted(() => ({
 	remove: vi.fn(),
 	save: vi.fn(),
+}))
+
+const gallery = vi.hoisted(() => ({
+	publish: vi.fn(),
+}))
+
+vi.mock('@/lib/sharing/server', async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	openSharingProfile: async () => ({ handle: 'cook' }),
+	publishRecipes: gallery.publish,
 }))
 
 vi.mock('@/lib/home/server', () => ({
@@ -145,6 +162,7 @@ describe('recipes shelf', () => {
 		shelfState.hang = false
 		shelfState.read = undefined
 		shelfState.cooked = []
+		gallery.publish.mockReset().mockResolvedValue({ handle: 'cook' })
 		saves.remove.mockReset().mockResolvedValue(null)
 		saves.save.mockReset().mockResolvedValue(null)
 		discovery.import
@@ -152,10 +170,30 @@ describe('recipes shelf', () => {
 			.mockRejectedValue(new Error('Import failed. Please retry.'))
 	})
 
-	test('keeps saved recipes and your own apart, opening on the saved', async () => {
+	test('shows saved recipes and your own together, saying which are yours', async () => {
+		// The shelf says who asked before the browser has a session.
+		shelfState.viewerId = 'user-1'
 		shelfState.recipes = [
-			{ ...misoButterPasta, visibility: 'public' },
+			misoButterPasta,
 			{ ...dal, id: 'shared', title: 'shared soup', userId: null },
+		]
+
+		const { screen } = await renderRoute({ path: '/recipes' })
+
+		await expect
+			.element(screen.getByRole('link', { name: 'miso butter pasta by you' }))
+			.toBeVisible()
+		await expect
+			.element(screen.getByRole('link', { name: 'shared soup' }))
+			.toBeVisible()
+	})
+
+	test('puts only recipes you made in your gallery, once you say so', async () => {
+		shelfState.recipes = [
+			misoButterPasta,
+			{ ...dal, visibility: 'public' },
+			{ ...dal, id: 'shared', title: 'shared soup', userId: null },
+			{ ...dal, id: 'draft', title: 'half a soup', finalizedAt: null },
 		]
 
 		const { screen } = await renderRoute({
@@ -163,40 +201,36 @@ describe('recipes shelf', () => {
 			session: testSession,
 		})
 
-		await expect.element(screen.getByText('shared soup')).toBeVisible()
+		await screen.getByRole('button', { name: 'share recipes' }).click()
+
+		const list = screen.getByRole('list', { name: 'recipes to share' })
+
 		await expect
-			.element(screen.getByText('miso butter pasta'))
-			.not.toBeInTheDocument()
+			.element(list.getByRole('checkbox', { name: 'dal' }))
+			.toBeChecked()
+		expect(list.getByRole('checkbox').elements()).toHaveLength(2)
 
-		await screen.getByRole('button', { name: 'made by you' }).click()
-		await expect.element(screen.getByText('miso butter pasta')).toBeVisible()
+		await list.getByRole('checkbox', { name: 'dal' }).click()
+		await list.getByRole('checkbox', { name: 'miso butter pasta' }).click()
+		await screen.getByRole('button', { name: 'save', exact: true }).click()
 		await expect
-			.element(screen.getByText('shared soup'))
-			.not.toBeInTheDocument()
-	})
-
-	test('files your own recipes as yours before the browser reads the session', async () => {
-		shelfState.viewerId = 'user-1'
-		shelfState.recipes = [
-			misoButterPasta,
-			{ ...dal, id: 'shared', title: 'shared soup', userId: null },
-		]
-
-		// The browser has no session yet; the shelf already says who asked.
-		const { screen } = await renderRoute({ path: '/recipes' })
-
-		await expect.element(screen.getByText('shared soup')).toBeVisible()
+			.element(screen.getByText('make 1 public and 1 private?'))
+			.toBeVisible()
+		expect(gallery.publish).not.toHaveBeenCalled()
+		await screen.getByRole('button', { name: 'save changes' }).click()
 		await expect
-			.element(screen.getByText('miso butter pasta'))
-			.not.toBeInTheDocument()
-		await screen.getByRole('button', { name: 'made by you' }).click()
-		await expect.element(screen.getByText('miso butter pasta')).toBeVisible()
+			.poll(() => gallery.publish.mock.calls)
+			.toEqual([[{ data: { publish: ['recipe-1'], unpublish: ['recipe-2'] } }]])
 	})
 
 	test('shows what was cooked lately, and when', async () => {
-		const yesterday = new Date()
+		// Only the date is held; timers still run.
+		vi.useFakeTimers({ toFake: ['Date'] })
+		vi.setSystemTime(new Date(2026, 10, 12, 9))
+		onTestFinished(() => {
+			vi.useRealTimers()
+		})
 
-		yesterday.setDate(yesterday.getDate() - 1)
 		shelfState.cooked = [
 			{
 				id: 'cooked-1',
@@ -205,7 +239,7 @@ describe('recipes shelf', () => {
 				imageUrl: null,
 				sourceUrl: null,
 				siteName: undefined,
-				cookedAt: yesterday,
+				cookedAt: new Date(2026, 10, 11, 19),
 			},
 		]
 
@@ -216,7 +250,11 @@ describe('recipes shelf', () => {
 
 		await screen.getByRole('button', { name: 'cooked', exact: true }).click()
 		await expect
-			.element(screen.getByRole('link', { name: 'dal yesterday' }))
+			.element(
+				screen
+					.getByRole('list', { name: 'cooked' })
+					.getByRole('link', { name: /nov 11 wed.*dal/i }),
+			)
 			.toHaveAttribute('href', '/recipes/recipe-2')
 	})
 
@@ -252,15 +290,12 @@ describe('recipes shelf', () => {
 		})
 
 		// Your own recipes carry no chip; only saved ones do.
-		await screen.getByRole('button', { name: 'made by you' }).click()
-		await expect.element(screen.getByText('miso butter pasta')).toBeVisible()
-		await expect
-			.element(screen.getByRole('button', { name: /^unsave / }))
-			.not.toBeInTheDocument()
-		await screen.getByRole('button', { name: 'saved', exact: true }).click()
 		await expect
 			.element(screen.getByRole('button', { name: 'unsave shared soup' }))
 			.toBeVisible()
+		expect(
+			screen.getByRole('button', { name: /^unsave / }).elements(),
+		).toHaveLength(1)
 
 		// The server is slow to answer, and the tile doesn't wait for it.
 		let answer = () => {}
@@ -338,7 +373,7 @@ describe('recipes shelf', () => {
 			session: testSession,
 		})
 
-		const card = screen.getByRole('link', { name: 'dal' })
+		const card = screen.getByRole('link', { name: /^dal/ })
 		const photo = card.element().querySelector('img')
 		const title = card.element().querySelector('h3')
 
@@ -366,7 +401,7 @@ describe('recipes shelf', () => {
 			.element(drafts.getByRole('link', { name: /dal/ }))
 			.toHaveTextContent('daldraft · 3 ingredients · no steps yet')
 		await expect
-			.element(screen.getByRole('link', { name: 'miso butter pasta' }))
+			.element(screen.getByRole('link', { name: /miso butter pasta/ }))
 			.toBeVisible()
 		// Not among the finished ones as well.
 		expect(screen.getByRole('link', { name: /dal/ }).elements()).toHaveLength(1)
@@ -410,7 +445,6 @@ describe('recipes shelf', () => {
 			session: testSession,
 		})
 
-		await screen.getByRole('button', { name: 'made by you' }).click()
 		await expect
 			.element(screen.getByRole('link', { name: /dal/ }))
 			.toBeVisible()

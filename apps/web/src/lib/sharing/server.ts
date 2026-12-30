@@ -3,25 +3,30 @@ import { createServerFn } from '@tanstack/react-start'
 import { setResponseHeader } from '@tanstack/react-start/server'
 import { z } from 'zod'
 
+import { getDb } from '@/db/connection'
 import { readSession } from '@/lib/auth/session'
 import { readRecipe } from '@/lib/recipes/server'
 import { resolveStoredImage } from '@/lib/s3'
 
 import { recipeAt } from './recipe-at'
 import {
+	ensureSharingProfile,
 	getOwnedRecipeAtAddress,
 	getPublishedRecipe,
 	getPublicProfile,
 	hasPublicRecipe,
+	publishRecipesForUser,
 	getRecipeShare,
 	getSharingProfile,
 	getWebRecipe,
 	getWebRecipeLink,
 	saveSharingProfile,
 	setRecipeShare,
+	shareWithPath,
 } from './repository'
 import {
 	publicRecipeInput,
+	publishingInput,
 	recipeShareInput,
 	sharingProfileInput,
 	unlistedRecipeInput,
@@ -68,6 +73,16 @@ export const getMySharingProfile = createServerFn({ method: 'GET' }).handler(
 	},
 )
 
+// The cook's page, made from their name if they have none: nobody can open it
+// until a recipe is on it.
+export const openSharingProfile = createServerFn({ method: 'POST' }).handler(
+	async () => ensureSharingProfile(await accountId(), getDb()),
+)
+
+export const publishRecipes = createServerFn({ method: 'POST' })
+	.validator(publishingInput)
+	.handler(async ({ data }) => publishRecipesForUser(await accountId(), data))
+
 export const updateSharingProfile = createServerFn({ method: 'POST' })
 	.validator(sharingProfileInput)
 	.handler(async ({ data }) => {
@@ -89,12 +104,21 @@ export const getMyRecipeShare = createServerFn({ method: 'GET' })
 	.handler(async ({ data }) => {
 		const session = await readSession()
 
-		return session ? getRecipeShare(session.user.id, data.id) : null
+		return session
+			? shareWithPath(
+					session.user.id,
+					await getRecipeShare(session.user.id, data.id),
+				)
+			: null
 	})
 
 export const updateRecipeShare = createServerFn({ method: 'POST' })
 	.validator(recipeShareInput)
-	.handler(async ({ data }) => setRecipeShare(await accountId(), data))
+	.handler(async ({ data }) => {
+		const userId = await accountId()
+
+		return shareWithPath(userId, await setRecipeShare(userId, data))
+	})
 
 export const createWebSharingLink = createServerFn({ method: 'POST' })
 	.validator(recipeIdInput)

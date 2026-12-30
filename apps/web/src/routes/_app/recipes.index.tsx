@@ -7,12 +7,11 @@ import {
 	type ShelfRecipe,
 } from '@cocochef/shared/recipes/shelf'
 import { tileColorFor } from '@cocochef/shared/recipes/tile-color'
+import { shareable } from '@cocochef/shared/sharing/use-publishing'
 import {
 	ArrowRightIcon,
-	GlobeHemisphereWestIcon,
-	LinkSimpleIcon,
-	LockSimpleIcon,
 	PlusIcon,
+	ShareNetworkIcon,
 } from '@phosphor-icons/react'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import {
@@ -27,9 +26,11 @@ import { ChoiceChips } from '@/components/choice-chips'
 import { FinderPage } from '@/components/finder-page'
 import { PendingPage } from '@/components/page-pending'
 import { PageSection } from '@/components/page-section'
+import { RecipeThumb } from '@/components/recipe-thumb'
 import { RecipeTileFace, recipeTileClassName } from '@/components/recipe-tile'
 import { SaveChip } from '@/components/save-chip'
-import { buttonVariants } from '@/components/ui/button'
+import { ShareRecipes } from '@/components/share-recipes'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { authClient } from '@/lib/auth/client'
 import { signInFirst } from '@/lib/auth/functions'
@@ -91,7 +92,10 @@ function ShelfPending() {
 }
 
 // Which of your recipes were showing at each point in history.
-const keptKind = entryMemory<ShelfKind | undefined>()
+const keptKind = entryMemory<ShelfKind>()
+
+// While picking what to share, the recipes changed so far.
+const keptSharing = entryMemory<string[] | undefined>()
 
 // Your own recipes, under the box to find any. Each way here starts them over,
 // but back finds them, and a search over them, as they were left.
@@ -108,8 +112,8 @@ function Recipes() {
 	)
 }
 
-// Your recipes: the ones you saved, the ones you wrote, drafts first, and the
-// ones you cooked lately.
+// Your recipes, drafts first, then those you saved and wrote together, the latest
+// leading; and the ones you cooked lately.
 function Shelf() {
 	const { recipes: loaded, viewerId } = useKeptMatch(Route.id).loaderData
 
@@ -123,87 +127,113 @@ function Shelf() {
 	const me = viewerId ?? account?.id
 
 	const cooked = useCooked(!!me).data
-	const { drafts, own, saved } = shelfSections(recipes, [], me)
-	const [picked, setPicked] = useEntryState(keptKind, undefined)
+	const { mine, drafts } = shelfSections(recipes, [], me)
+	const written = new Set(drafts)
+	const finished = recipes.filter((recipe) => !written.has(recipe))
+	const [kind, setKind] = useEntryState(keptKind, 'all')
 
-	// It opens on what there is.
-	const kind =
-		picked ??
-		(!saved.length && own.length + drafts.length ? 'made by you' : 'saved')
+	const [sharing, setSharing] = useEntryState(keptSharing, undefined)
+	const toShare = shareable(recipes, me)
+
+	if (sharing)
+		return (
+			<div className="w-full max-w-2xl">
+				<ShareRecipes
+					recipes={toShare}
+					flipped={sharing}
+					onFlip={setSharing}
+					onClose={() => setSharing(undefined)}
+				/>
+			</div>
+		)
+
+	// With none to show, adding one is what the page is for, until there's one. A
+	// cook with recipes isn't asked to add one to cook it.
+	const first = !recipes.length && (kind === 'all' || cooked?.length === 0)
 
 	return (
 		<ClearOff value={clearOff}>
 			<PageSection
 				title="your recipes"
 				end={
-					<Link
-						to="/recipes/new"
-						aria-label="add a recipe"
-						className={buttonVariants({ variant: 'secondary', size: 'sm' })}
-					>
-						<PlusIcon weight="bold" aria-hidden />
-						add
-					</Link>
+					first ? null : (
+						<div className="flex gap-2">
+							{/* Only the ones made by the cook: a saved one is public already. */}
+							{toShare.length && kind === 'all' ? (
+								<Button
+									variant="secondary"
+									size="sm"
+									aria-label="share recipes"
+									onClick={() => setSharing([])}
+								>
+									<ShareNetworkIcon weight="bold" aria-hidden />
+									share
+								</Button>
+							) : null}
+							<Link
+								to="/recipes/new"
+								aria-label="add a recipe"
+								className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+							>
+								<PlusIcon weight="bold" aria-hidden />
+								add
+							</Link>
+						</div>
+					)
 				}
 			>
 				<ChoiceChips
 					label="show"
 					choices={shelfKinds.map((name) => ({ name }))}
 					picked={kind}
-					onPick={setPicked}
+					onPick={setKind}
 				/>
-				{kind === 'saved' ? (
-					saved.length ? (
-						<div className={shelfGridClassName}>
-							{saved.map((recipe) => (
-								<RecipeTile key={recipe.id} recipe={recipe} saved />
-							))}
-						</div>
-					) : (
-						<None>recipes you save show here</None>
-					)
-				) : kind === 'made by you' ? (
+				{first ? (
+					<FirstRecipe>{noneYet[kind]}</FirstRecipe>
+				) : kind === 'all' ? (
 					<>
 						{drafts.length ? <Drafts drafts={drafts} /> : null}
-						{own.length ? (
+						{finished.length ? (
 							<div className={shelfGridClassName}>
-								{own.map((recipe) => (
+								{finished.map((recipe) => (
 									<RecipeTile
 										key={recipe.id}
 										recipe={recipe}
-										seenBy={recipe.visibility ?? 'private'}
+										saved={!mine(recipe)}
 									/>
 								))}
 							</div>
-						) : drafts.length ? null : (
-							<None>write your own, or bring one in from a link</None>
-						)}
+						) : null}
 					</>
 				) : cooked?.length ? (
-					<div className={shelfGridClassName}>
-						{cooked.map((meal) => (
-							<Link
-								key={meal.id}
-								to="/recipes/$recipeId"
-								params={{ recipeId: meal.recipeId }}
-								className={recipeTileClassName({
-									color: tileColorFor(meal.recipeId),
-									photo: !!meal.imageUrl,
-								})}
-							>
-								<RecipeTileFace
-									title={meal.title}
-									imageUrl={meal.imageUrl}
-									detail={dayOf(meal.cookedAt)}
-								/>
-							</Link>
-						))}
-					</div>
+					<MealLog meals={cooked} />
 				) : cooked ? (
-					<None>recipes you finish cooking show here</None>
+					<None>{noneYet.cooked}</None>
 				) : null}
 			</PageSection>
 		</ClearOff>
+	)
+}
+
+const noneYet: Record<ShelfKind, string> = {
+	all: 'write your own, or bring one in from a link. recipes you save show here too',
+	cooked: 'recipes you finish cooking show here',
+}
+
+// Where the first recipe will go: dashed until there is one.
+function FirstRecipe({ children }: { children: React.ReactNode }) {
+	return (
+		<Link
+			to="/recipes/new"
+			aria-label="add a recipe"
+			className="border-foreground/30 hover:border-foreground/60 flex min-h-48 flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-6 text-center transition-colors md:max-w-md"
+		>
+			<PlusIcon size={32} weight="bold" aria-hidden />
+			<span className="flex flex-col gap-1">
+				<span className="text-xl font-bold">add a recipe</span>
+				<span className="text-muted-foreground text-base">{children}</span>
+			</span>
+		</Link>
 	)
 }
 
@@ -211,44 +241,90 @@ function None({ children }: { children: React.ReactNode }) {
 	return <p className="text-muted-foreground py-2 text-base">{children}</p>
 }
 
-const weekday = new Intl.DateTimeFormat('en', { weekday: 'long' })
+const weekday = new Intl.DateTimeFormat('en', { weekday: 'short' })
 
 const date = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' })
 
-// The day it was, as it would be said.
+const dateAndYear = new Intl.DateTimeFormat('en', {
+	month: 'short',
+	day: 'numeric',
+	year: 'numeric',
+})
+
+// "dec 28 mon", or with its year instead once that has passed.
 function dayOf(cookedAt: Date) {
-	const midnight = (of: Date) => new Date(of).setHours(0, 0, 0, 0)
-
-	const days = Math.round(
-		(midnight(new Date()) - midnight(cookedAt)) / 86_400_000,
-	)
-
-	if (days <= 0) return 'today'
-
-	if (days === 1) return 'yesterday'
-
-	return (days < 7 ? weekday : date).format(cookedAt).toLowerCase()
+	return cookedAt.getFullYear() === new Date().getFullYear()
+		? { date: date.format(cookedAt), weekday: weekday.format(cookedAt) }
+		: { date: dateAndYear.format(cookedAt), weekday: undefined }
 }
 
-// Who can see a recipe of yours, said once on its tile.
-const seenByLabels = {
-	private: { label: 'only you', icon: LockSimpleIcon },
-	unlisted: { label: 'by link', icon: LinkSimpleIcon },
-	public: { label: 'public', icon: GlobeHemisphereWestIcon },
-} as const
+// What you cooked and when, a line each, newest first. A day is said once,
+// however much was cooked on it.
+function MealLog({
+	meals,
+}: {
+	meals: NonNullable<ReturnType<typeof useCooked>['data']>
+}) {
+	return (
+		<ol aria-label="cooked" className="divide-border w-full max-w-2xl divide-y">
+			{meals.map(
+				({ id, recipeId, cookedAt, title, imageUrl, siteName }, at) => {
+					const before = meals[at - 1]
+
+					const sameDay =
+						before?.cookedAt.toDateString() === cookedAt.toDateString()
+
+					const day = dayOf(cookedAt)
+
+					return (
+						<li key={id}>
+							<Link
+								to="/recipes/$recipeId"
+								params={{ recipeId }}
+								className="hover:bg-muted/60 flex min-h-11 items-center gap-3 py-1 transition-colors"
+							>
+								<time
+									dateTime={cookedAt.toISOString()}
+									className="text-muted-foreground w-24 shrink-0 text-sm lowercase tabular-nums"
+								>
+									<span className={sameDay ? 'sr-only' : undefined}>
+										<span className="text-foreground font-semibold">
+											{day.date}
+										</span>
+										{day.weekday ? ` ${day.weekday}` : null}
+									</span>
+								</time>
+								<RecipeThumb
+									title={title}
+									imageUrl={imageUrl}
+									className="size-8"
+									glyphSize={18}
+								/>
+								<span className="min-w-0 flex-1 truncate text-base font-semibold lowercase">
+									{title}
+								</span>
+								{siteName ? (
+									<span className="text-muted-foreground hidden shrink-0 text-sm md:block">
+										{siteName}
+									</span>
+								) : null}
+							</Link>
+						</li>
+					)
+				},
+			)}
+		</ol>
+	)
+}
 
 function RecipeTile({
 	recipe,
-	seenBy,
 	saved = false,
 }: {
 	recipe: Recipe
-	seenBy?: keyof typeof seenByLabels | undefined
 	// Saved from someone else, it can be taken off from its corner.
 	saved?: boolean
 }) {
-	const seen = seenBy ? seenByLabels[seenBy] : undefined
-
 	return (
 		<div className="relative">
 			{saved ? <UnsaveChip recipe={recipe} /> : null}
@@ -260,16 +336,11 @@ function RecipeTile({
 					photo: !!recipe.imageUrl,
 				})}
 			>
-				{seen ? (
-					<span
-						aria-hidden
-						title={seen.label}
-						className="bg-card/90 border-border absolute top-2 left-2 z-10 grid size-7 place-items-center rounded-md border"
-					>
-						<seen.icon size={14} weight="bold" aria-hidden />
-					</span>
-				) : null}
-				<RecipeTileFace title={recipe.title} imageUrl={recipe.imageUrl} />
+				<RecipeTileFace
+					title={recipe.title}
+					imageUrl={recipe.imageUrl}
+					detail={saved ? undefined : 'by you'}
+				/>
 			</Link>
 		</div>
 	)

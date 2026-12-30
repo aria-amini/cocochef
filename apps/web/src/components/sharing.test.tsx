@@ -38,6 +38,8 @@ vi.mock('@/lib/sharing/server', async () => {
 		updateSharingProfile: api.updateProfile,
 		getMyRecipeShare: api.share,
 		updateRecipeShare: api.updateShare,
+		openSharingProfile: api.profile,
+		publishRecipes: vi.fn(),
 		createWebSharingLink: vi.fn(),
 		readPublicProfile: api.publicProfile,
 		readUnlistedRecipe: api.unlisted,
@@ -112,11 +114,11 @@ describe('sharing', () => {
 
 		await link.fill('aria-amini')
 		await screen
-			.getByRole('textbox', { name: 'name on your page' })
+			.getByRole('textbox', { name: 'name on your gallery' })
 			.fill('Aria’s kitchen')
 		// The whole address reads as it is typed.
 		await expect.element(screen.getByText(/\/aria-amini$/)).toBeVisible()
-		await screen.getByRole('button', { name: 'set up my page' }).click()
+		await screen.getByRole('button', { name: 'set up my gallery' }).click()
 		await expect
 			.poll(() => api.updateProfile.mock.calls[0]?.[0]?.data)
 			.toEqual({ handle: 'aria-amini', displayName: 'Aria’s kitchen' })
@@ -136,13 +138,13 @@ describe('sharing', () => {
 
 		await expect
 			.element(
-				first.screen.getByText('your page goes live once you publish', {
+				first.screen.getByText('your gallery goes live once you publish', {
 					exact: false,
 				}),
 			)
 			.toBeVisible()
 		await expect
-			.element(first.screen.getByRole('link', { name: 'view your page' }))
+			.element(first.screen.getByRole('link', { name: 'view your gallery' }))
 			.not.toBeInTheDocument()
 		await first.screen.unmount()
 
@@ -150,7 +152,7 @@ describe('sharing', () => {
 		const second = await renderRoute({ path: '/settings', session })
 
 		await expect
-			.element(second.screen.getByRole('link', { name: 'view your page' }))
+			.element(second.screen.getByRole('link', { name: 'view your gallery' }))
 			.toBeVisible()
 		await expect
 			.element(second.screen.getByRole('button', { name: 'copy link' }))
@@ -446,7 +448,11 @@ describe('sharing', () => {
 
 		await screen.getByRole('button', { name: 'recipe options' }).click()
 		await page.getByRole('menuitem', { name: 'share' }).click()
-		await screen.getByRole('radio', { name: 'private' }).click()
+		await screen.getByRole('button', { name: 'make private' }).click()
+		// What others lose is said first.
+		expect(api.updateShare).not.toHaveBeenCalled()
+		await screen.getByRole('button', { name: 'make private' }).click()
+		await expect.poll(() => api.updateShare.mock.calls.length).toBe(1)
 
 		await expect
 			.poll(() => router.state.location.pathname)

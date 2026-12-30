@@ -10,7 +10,6 @@ import {
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useState } from 'react'
-import { toast } from 'sonner'
 
 import { Avatar } from '@/components/avatar'
 import { useEditShared } from '@/components/edit-shared-button'
@@ -27,6 +26,7 @@ import type {
 	readRecipeAt,
 	readWebRecipe,
 } from '@/lib/sharing/server'
+import { shareLink } from '@/lib/utils/share-link'
 
 type Profile = NonNullable<Awaited<ReturnType<typeof readPublicProfile>>>
 
@@ -121,32 +121,14 @@ function ProfileTile({
 	)
 }
 
-// Passes the page on: the phone's share sheet where there is one, otherwise
-// the address copied.
 function ShareProfileButton({ name }: { name: string }) {
-	async function share() {
-		const url = window.location.href
-
-		if (navigator.share) {
-			try {
-				await navigator.share({ title: `${name}’s recipes`, url })
-			} catch {
-				// Closing the share sheet is not a failure.
-			}
-
-			return
-		}
-
-		try {
-			await navigator.clipboard.writeText(url)
-			toast.success('link copied')
-		} catch {
-			toast.error("couldn't copy the link — try again")
-		}
-	}
-
 	return (
-		<Button variant="outline" onClick={() => void share()}>
+		<Button
+			variant="outline"
+			onClick={() =>
+				void shareLink(window.location.pathname, `${name}’s recipes`)
+			}
+		>
 			<ShareNetworkIcon aria-hidden />
 			share
 		</Button>
@@ -190,6 +172,7 @@ export function PublicRecipePage({
 						unlisted ? undefined : (
 							<PublicRecipeTools
 								recipeId={recipe.id}
+								title={recipe.title}
 								owned={!!saved.data?.owned}
 							/>
 						)
@@ -212,11 +195,10 @@ export function PublicRecipePage({
 					recipe={recipe}
 					shop
 					cover
-					corner={
+					save={
 						!unlisted && !saved.data?.owned ? (
 							<SaveRecipeButton
 								recipe={recipe}
-								large={!!recipe.imageUrl}
 								onAuthenticated={() => refreshSession((value) => value + 1)}
 							/>
 						) : undefined
@@ -233,7 +215,8 @@ export function PublicRecipePage({
 						'publisher' in recipe
 							? recipe.originalAuthorName
 								? `copied from ${recipe.originalAuthorName}`
-								: `created by ${recipe.publisher.displayName}`
+								: // From a site, it's theirs to pass on, not to claim.
+									`${recipe.sourceUrl ? 'shared' : 'created'} by ${recipe.publisher.displayName}`
 							: undefined
 					}
 					actions={
@@ -253,9 +236,11 @@ export function PublicRecipePage({
 // cook's own, go to theirs.
 function PublicRecipeTools({
 	recipeId,
+	title,
 	owned,
 }: {
 	recipeId: string
+	title: string
 	owned: boolean
 }) {
 	const navigate = useNavigate()
@@ -283,6 +268,12 @@ function PublicRecipeTools({
 								onSelect: shared.edit,
 								disabled: shared.pending,
 							},
+					{
+						key: 'share',
+						label: 'share',
+						icon: ShareNetworkIcon,
+						onSelect: () => void shareLink(window.location.pathname, title),
+					},
 				]}
 			/>
 			{shared.dialog}

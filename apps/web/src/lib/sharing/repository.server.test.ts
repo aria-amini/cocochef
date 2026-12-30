@@ -6,7 +6,7 @@ import {
 } from '@tests/support/fixtures/db'
 import { eq } from 'drizzle-orm'
 
-import { recipes, user } from '@/db/schema'
+import { recipes, recipeShares, user } from '@/db/schema'
 import {
 	copyRecipeForUser,
 	createRecipeForUser,
@@ -23,11 +23,13 @@ import {
 	getPublishedRecipe,
 	getPublicProfile,
 	hasPublicRecipe,
+	publishRecipesForUser,
 	getRecipeShare,
 	getWebRecipe,
 	getWebRecipeLink,
 	saveSharingProfile,
 	setRecipeShare,
+	shareWithPath,
 } from './repository'
 
 async function account(db: Database) {
@@ -201,6 +203,72 @@ describe('recipe publication boundaries', () => {
 			await getPublishedRecipe({ handle, slug: share.slug }, db),
 		).toBeNull()
 	})
+	test('puts many recipes on the page and takes others off, all or none', async ({
+		db,
+	}) => {
+		const userId = await account(db)
+		const [first, second] = [await recipe(db, userId), await recipe(db, userId)]
+		const draft = await recipe(db, userId, false)
+
+		// A page is made for a cook who has none.
+		const { handle } = await publishRecipesForUser(
+			userId,
+			{ publish: [first.id, second.id], unpublish: [] },
+			db,
+		)
+
+		const listed = async () =>
+			(await getPublicProfile(handle, db))?.recipes.map(({ id }) => id)
+
+		expect(new Set(await listed())).toEqual(new Set([first.id, second.id]))
+
+		await expect(
+			publishRecipesForUser(
+				userId,
+				{ publish: [draft.id], unpublish: [first.id] },
+				db,
+			),
+		).rejects.toThrow('finish a recipe you own')
+		expect(await listed()).toHaveLength(2)
+
+		await publishRecipesForUser(
+			userId,
+			{ publish: [], unpublish: [first.id] },
+			db,
+		)
+		expect(await listed()).toEqual([second.id])
+
+		await expect(
+			publishRecipesForUser(
+				await account(db),
+				{ publish: [first.id], unpublish: [] },
+				db,
+			),
+		).rejects.toThrow('finish a recipe you own')
+	})
+
+	test('a cook with no page yet gets one with their first public recipe', async ({
+		db,
+	}) => {
+		const userId = await account(db)
+		const row = await recipe(db, userId)
+
+		const set = async (visibility: 'private' | 'public') =>
+			(
+				await shareWithPath(
+					userId,
+					await setRecipeShare(userId, { recipeId: row.id, visibility }, db),
+					db,
+				)
+			)?.path
+
+		const path = await set('public')
+		expect(path).toMatch(/^\/[a-z0-9-]+\/weeknight-pasta$/)
+		expect(await set('private')).toBeNull()
+		// Public again, the address sent out before works again.
+		expect(await set('public')).toBe(path)
+	})
+
 	test('finishing a recipe never publishes it on its own', async ({ db }) => {
 		const { userId } = await profile(db)
 		const draft = await recipe(db, userId, false)
@@ -303,24 +371,30 @@ describe('recipe publication boundaries', () => {
 			commentCount: 37,
 		})
 		expect(await getPublicProfile(handle, db)).toBeNull()
+		await saveRecipeForUser(userId, imported.id, db)
 		await expect(
 			setRecipeShare(
 				userId,
 				{ recipeId: imported.id, visibility: 'public' },
 				db,
 			),
-		).rejects.toThrow('save')
-		await saveRecipeForUser(userId, imported.id, db)
+		).rejects.toThrow('only recipes you made')
 
-		const share = await setRecipeShare(
+		// Put in a gallery back when that was allowed, it isn't in it now.
+		await db.insert(recipeShares).values({
+			id: crypto.randomUUID(),
 			userId,
-			{ recipeId: imported.id, visibility: 'public' },
-			db,
-		)
-
-		expect(await getPublicProfile(handle, db)).toMatchObject({
-			recipes: [{ slug: share.slug }],
+			recipeId: imported.id,
+			slug: 'meatballs',
+			visibility: 'public',
+			token: crypto.randomUUID(),
+			createdAt: new Date(),
 		})
+		expect(await getPublicProfile(handle, db)).toBeNull()
+		expect(await hasPublicRecipe(userId, db)).toBe(false)
+		expect((await getRecipeForUser(userId, imported.id, db))?.publicPath).toBe(
+			null,
+		)
 		await deleteRecipeForUser(userId, imported.id, db)
 		expect(await getPublicProfile(handle, db)).toBeNull()
 		expect(await getWebRecipeLink(userId, imported.id, db)).toEqual(link)

@@ -43,7 +43,7 @@ export function progressOf(written: ShelfRecipe['written']) {
 	].join(' · ')
 }
 
-// Your recipes, by how they came to be yours.
-export const shelfKinds = ['saved', 'made by you', 'cooked'] as const
+// Your recipes, however they came to be yours, and the ones you cooked.
+export const shelfKinds = ['all', 'cooked'] as const
 
 export type ShelfKind = (typeof shelfKinds)[number]

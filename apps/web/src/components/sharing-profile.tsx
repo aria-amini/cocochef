@@ -34,7 +34,7 @@ function useHost() {
 	)
 }
 
-// Your public page, as one card: whose it is and where it lives, a way to
+// Your gallery, as one card: whose it is and where it lives, a way to
 // open or pass it on, and the two things to change about it behind edit.
 export function PublicProfileSettings({
 	accountId,
@@ -53,12 +53,12 @@ export function PublicProfileSettings({
 
 	// One line under the card: whether the page is live, and what never is.
 	const hint = profile.data?.isPublic
-		? 'only recipes you publish show on your page. drafts, notes and cooking history stay private.'
-		: 'your page goes live once you publish a recipe. drafts, notes and cooking history stay private.'
+		? 'only recipes you publish show in your gallery. drafts, notes and cooking history stay private.'
+		: 'your gallery goes live once you publish a recipe. drafts, notes and cooking history stay private.'
 
 	if (profile.isPending)
 		return (
-			<SettingsGroup id="public-profile" title="public profile" hint={hint}>
+			<SettingsGroup id="public-profile" title="your gallery" hint={hint}>
 				<output className={cn(settingsRowClassName, 'text-muted-foreground')}>
 					loading…
 				</output>
@@ -67,9 +67,9 @@ export function PublicProfileSettings({
 
 	if (profile.isError)
 		return (
-			<SettingsGroup id="public-profile" title="public profile">
+			<SettingsGroup id="public-profile" title="your gallery">
 				<div role="alert" className={settingsRowClassName}>
-					<p className="flex-1">couldn&apos;t load your public profile.</p>
+					<p className="flex-1">couldn&apos;t load your gallery.</p>
 					<Button variant="outline" onClick={() => void profile.refetch()}>
 						try again
 					</Button>
@@ -78,7 +78,7 @@ export function PublicProfileSettings({
 		)
 
 	return (
-		<SettingsGroup id="public-profile" title="public profile" hint={hint}>
+		<SettingsGroup id="public-profile" title="your gallery" hint={hint}>
 			<ProfileCard
 				profile={profile.data}
 				accountName={accountName}
@@ -158,7 +158,7 @@ function ProfileCard({
 						params={{ handle: profile.handle }}
 						className={settingsActionClassName}
 					>
-						<span className="flex-1">view your page</span>
+						<span className="flex-1">view your gallery</span>
 						<ArrowRightIcon size={16} weight="bold" aria-hidden />
 					</Link>
 					<button
@@ -222,7 +222,7 @@ function ProfileForm({
 		>
 			<div className="flex flex-col gap-1.5">
 				<label htmlFor={nameId} className="text-sm font-semibold">
-					name on your page
+					name on your gallery
 				</label>
 				<Input
 					id={nameId}
@@ -274,7 +274,11 @@ function ProfileForm({
 					</Button>
 				) : null}
 				<Button type="submit" disabled={update.isPending || unchanged}>
-					{update.isPending ? 'saving…' : profile ? 'save' : 'set up my page'}
+					{update.isPending
+						? 'saving…'
+						: profile
+							? 'save'
+							: 'set up my gallery'}
 				</Button>
 			</div>
 		</form>

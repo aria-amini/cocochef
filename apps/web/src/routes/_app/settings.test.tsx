@@ -101,13 +101,13 @@ describe('settings account states', () => {
 		await expect.element(screen.getByLabelText('change photo')).toBeVisible()
 		// Without a page yet, it starts from the account's own name.
 		await expect
-			.element(screen.getByRole('textbox', { name: 'name on your page' }))
+			.element(screen.getByRole('textbox', { name: 'name on your gallery' }))
 			.toHaveValue('Cook')
 		await expect
 			.element(screen.getByRole('textbox', { name: 'your link' }))
 			.toHaveValue('cook')
 		await expect
-			.element(screen.getByRole('button', { name: 'set up my page' }))
+			.element(screen.getByRole('button', { name: 'set up my gallery' }))
 			.toBeVisible()
 		await expect
 			.element(screen.getByRole('checkbox', { name: /publish/ }))

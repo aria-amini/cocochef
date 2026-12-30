@@ -241,7 +241,7 @@ function You({ account }: { account: Account }) {
 	)
 }
 
-// Your public page: whose it is, where it lives, and what to change about it.
+// Your gallery: whose it is, where it lives, and what to change about it.
 function PublicProfile({ account }: { account: Account }) {
 	const queries = useQueryClient()
 	const [editing, setEditing] = useState(false)
@@ -256,14 +256,14 @@ function PublicProfile({ account }: { account: Account }) {
 
 	if (profile.isPending)
 		return (
-			<Group title="public profile">
+			<Group title="your gallery">
 				<Loading />
 			</Group>
 		)
 
 	if (profile.isError)
 		return (
-			<Group title="public profile">
+			<Group title="your gallery">
 				<Broken error={profile.error} retry={() => void profile.refetch()} />
 			</Group>
 		)
@@ -272,11 +272,11 @@ function PublicProfile({ account }: { account: Account }) {
 
 	return (
 		<Group
-			title="public profile"
+			title="your gallery"
 			hint={
 				data?.isPublic
-					? 'only recipes you publish show on your page. drafts, notes and cooking history stay private.'
-					: 'your page goes live once you publish a recipe. drafts, notes and cooking history stay private.'
+					? 'only recipes you publish show in your gallery. drafts, notes and cooking history stay private.'
+					: 'your gallery goes live once you publish a recipe. drafts, notes and cooking history stay private.'
 			}
 		>
 			{!data || editing ? (
@@ -306,7 +306,7 @@ function PublicProfile({ account }: { account: Account }) {
 						<IconButton
 							icon={PencilSimpleIcon}
 							size={18}
-							label="edit your public profile"
+							label="edit your gallery"
 							onPress={() => setEditing(true)}
 						/>
 					</View>
@@ -320,7 +320,7 @@ function PublicProfile({ account }: { account: Account }) {
 									)
 								}
 							>
-								view your page
+								view your gallery
 							</Row>
 							<Row
 								icon={ExportIcon}
@@ -373,9 +373,9 @@ function ProfileForm({
 
 	return (
 		<View className="gap-3 p-4">
-			<Text className={label}>name on your page</Text>
+			<Text className={label}>name on your gallery</Text>
 			<Field
-				accessibilityLabel="name on your page"
+				accessibilityLabel="name on your gallery"
 				value={displayName}
 				editable={!update.isPending}
 				onChangeText={setDisplayName}
@@ -412,7 +412,7 @@ function ProfileForm({
 					disabled={unchanged || handle.length < 3 || !displayName.trim()}
 					onPress={() => update.mutate()}
 				>
-					{profile ? 'save' : 'set up my page'}
+					{profile ? 'save' : 'set up my gallery'}
 				</Button>
 			</View>
 		</View>

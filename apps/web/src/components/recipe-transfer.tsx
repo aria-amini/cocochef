@@ -13,7 +13,6 @@ import {
 	settingsActionClassName,
 	settingsRowClassName,
 } from '@/components/settings-group'
-import { Button } from '@/components/ui/button'
 import { exportRecipes, importRecipes } from '@/lib/recipes/server'
 import { transferFilename } from '@/lib/recipes/transfer'
 import { cn } from '@/lib/utils/ui'
@@ -45,31 +44,11 @@ async function downloadRecipes(recipe?: { id: string; title: string }) {
 	return file.recipes.length
 }
 
-// Saves one recipe as a file that another cocochef can import.
-export function ExportRecipeButton({
-	recipe,
-}: {
-	recipe: { id: string; title: string }
-}) {
-	const [pending, setPending] = useState(false)
-
-	return (
-		<Button
-			variant="outline"
-			disabled={pending}
-			onClick={() => {
-				setPending(true)
-
-				void downloadRecipes(recipe)
-					.catch(() => toast.error("couldn't export that — try again"))
-					.finally(() => setPending(false))
-			}}
-		>
-			<DownloadSimpleIcon size={14} weight="bold" aria-hidden />
-			export as file
-		</Button>
+// Saves one recipe as a file that another cocochef can import, notes and all.
+export const exportRecipe = (recipe: { id: string; title: string }) =>
+	downloadRecipes(recipe).catch(() =>
+		toast.error("couldn't export that — try again"),
 	)
-}
 
 // The whole shelf out as a file, and a file back in. This is how recipes move
 // between kitchens that do not share a database, such as a preview and the
