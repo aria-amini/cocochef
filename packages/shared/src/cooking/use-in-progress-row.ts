@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { readinessOf } from '../recipes/use-readiness'
@@ -35,7 +35,14 @@ export function useInProgressRow(planned: Planned) {
 	// The clock, read once: a day's drift doesn't matter here.
 	const [now] = useState(() => Date.now())
 
+	// Asked twice, it's removed once: the second time would find no groceries to
+	// hand back, and undo would lose them.
+	const dropping = useRef(false)
+
 	async function drop() {
+		if (dropping.current) return
+		dropping.current = true
+
 		try {
 			const groceries = await plans.remove(planned.recipeId)
 			const off = groceries?.lines.length
@@ -56,6 +63,8 @@ export function useInProgressRow(planned: Planned) {
 			)
 		} catch {
 			toast.error("couldn't save that — try again")
+		} finally {
+			dropping.current = false
 		}
 	}
 

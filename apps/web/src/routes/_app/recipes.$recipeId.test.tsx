@@ -920,6 +920,43 @@ describe('recipe detail', () => {
 			.toEqual(['½ cup cilantro', '1 avocado'])
 	})
 
+	test('keeps a food left out when the plan is read again before it saves', async () => {
+		if (!recipeState.recipe) throw new Error('recipe was not seeded')
+		recipeState.recipe.ingredients = ['½ cup cilantro', '1 avocado']
+		pantryState.items = [kept('milk')]
+		planState.plans.set('recipe-1', { skipped: [], plannedAt: new Date() })
+		const { promise, resolve } = held()
+		gate.now.plan = promise
+
+		const { screen, router } = await renderRoute({
+			path: '/recipes/recipe-1',
+			session,
+		})
+
+		await mark(screen, 'cilantro: missing').click()
+		await page.getByRole('menuitem', { name: 'leave it out' }).click()
+		await expect.element(mark(screen, 'cilantro: leaving it out')).toBeVisible()
+
+		// Away and back, which reads the plan again.
+		await router.navigate({ to: '/' })
+		await expect
+			.element(mark(screen, 'avocado: missing'))
+			.not.toBeInTheDocument()
+		await router.navigate({
+			to: '/recipes/$recipeId',
+			params: { recipeId: 'recipe-1' },
+		})
+		await expect.element(mark(screen, 'avocado: missing')).toBeVisible()
+		await new Promise((done) => setTimeout(done, 200))
+
+		await mark(screen, 'avocado: missing').click()
+		await page.getByRole('menuitem', { name: 'leave it out' }).click()
+		resolve()
+		await expect
+			.poll(() => planState.plans.get('recipe-1')?.skipped)
+			.toEqual(['½ cup cilantro', '1 avocado'])
+	})
+
 	test('keeps a food left out while another goes on the list', async () => {
 		if (!recipeState.recipe) throw new Error('recipe was not seeded')
 		recipeState.recipe.ingredients = ['½ cup cilantro', '1 avocado']

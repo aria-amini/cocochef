@@ -13,6 +13,7 @@ import {
 } from '@/lib/cooking/server'
 
 import { groceryCountKey } from '../groceries/added'
+import { groceriesSettled } from '../groceries/use-next-grocery'
 import { cookingKey } from './use-ticks'
 
 export type Plan = { skipped: string[]; plannedAt: Date }
@@ -27,7 +28,13 @@ const planKey = (recipeId: string) => [...plansKey, 'recipe', recipeId]
 export function usePlan(recipeId: string, enabled: boolean) {
 	return useQuery({
 		queryKey: planKey(recipeId),
-		queryFn: () => getPlan({ data: { recipeId } }),
+		// Read before a change lands, it would show without it, and the next
+		// change would be made on top of that.
+		queryFn: async () => {
+			await last
+
+			return getPlan({ data: { recipeId } })
+		},
 		enabled,
 		staleTime: 0,
 	})
@@ -119,6 +126,9 @@ export function usePlanWrites() {
 	// On the stove, with what was in the cart put in the pantry. Says how much
 	// that was.
 	async function start(recipeId: string) {
+		// A tick still on its way counts as in the cart.
+		await groceriesSettled()
+
 		try {
 			return await startCook({ data: { recipeId } })
 		} finally {

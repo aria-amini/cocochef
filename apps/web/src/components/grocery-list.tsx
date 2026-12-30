@@ -87,9 +87,14 @@ export function GroceryList({
 	// What was bought goes in the pantry, what wasn't stays listed, and home
 	// says what's next.
 	async function finish() {
+		const entry = () => router.state.location.state.__TSR_key
+		const here = entry()
+
 		setEnding(true)
 
-		if (await putAway()) await router.navigate({ to: '/' })
+		// Left meanwhile, the cook stays where they went.
+		if ((await putAway()) && entry() === here)
+			await router.navigate({ to: '/' })
 		setEnding(false)
 	}
 
