@@ -10,6 +10,7 @@ import {
 } from '@phosphor-icons/react'
 import { useState } from 'react'
 
+import { AddFoodField } from '@/components/add-food-field'
 import { FoodPicture } from '@/components/food-picture'
 import { Badge } from '@/components/ui/badge'
 import type { homeNow } from '@/lib/home/server'
@@ -114,18 +115,29 @@ export function FoodPicks({
 	picked,
 	most,
 	onPick,
+	onAdd,
 }: {
 	foods: readonly KitchenFood[]
 	picked: readonly string[]
 	most: number
 	onPick: (food: string) => void
+	// Food at home that the kitchen doesn't know of yet.
+	onAdd: (text: string) => void
 }) {
 	const { soon, rest } = foodsToCook(foods)
-	const [open, setOpen] = useState(false)
+	const [open, setOpen] = useState(!foods.length)
 	// Folded up, the foods picked lead. They hold still while more are picked.
 	const [leading, setLeading] = useState(picked)
 	const leads = (food: KitchenFood) => leading.includes(food.name)
-	const inOrder = [...soon, ...rest]
+	const known = [...soon, ...rest]
+
+	const inOrder = [
+		...known,
+		// A spice isn't offered, but one put in by name shows.
+		...foods.filter(
+			(food) => picked.includes(food.name) && !known.includes(food),
+		),
+	]
 
 	const all = [
 		...inOrder.filter(leads),
@@ -133,72 +145,87 @@ export function FoodPicks({
 	]
 
 	return (
-		<ul
-			aria-label="food to use up"
-			className="grid grid-cols-4 gap-2 lg:grid-cols-6"
-		>
-			{(open ? all : all.slice(0, wideFoods)).map((food, at) => {
-				const on = picked.includes(food.name)
-				const timed = soon.includes(food)
+		<div className="flex flex-col gap-3">
+			<ul
+				aria-label="food to use up"
+				className="grid grid-cols-4 gap-2 lg:grid-cols-6"
+			>
+				{(open ? all : all.slice(0, wideFoods)).map((food, at) => {
+					const on = picked.includes(food.name)
+					const timed = soon.includes(food)
 
-				return (
-					<li
-						key={food.id}
-						className={cn(
-							'min-w-0',
-							!open && at >= phoneFoods && 'hidden lg:block',
-						)}
-					>
-						<button
-							type="button"
-							aria-label={named(food, timed)}
-							aria-pressed={on}
-							disabled={!on && picked.length >= most}
-							onClick={() => onPick(food.name)}
+					return (
+						<li
+							key={food.id}
 							className={cn(
-								faceClassName,
-								'relative h-full rounded-xl border-2 px-0.5 py-2 disabled:opacity-45',
-								on
-									? 'border-kitchen-basil bg-kitchen-basil/20'
-									: 'border-transparent',
+								'min-w-0',
+								!open && at >= phoneFoods && 'hidden lg:block',
 							)}
 						>
-							<FoodFace food={food} timed={timed} />
-							{on ? (
-								<span
-									aria-hidden
-									className="bg-kitchen-basil text-background absolute -top-2 -right-1 grid size-5 place-items-center rounded-full"
-								>
-									<CheckIcon size={12} weight="bold" />
-								</span>
-							) : null}
+							<button
+								type="button"
+								aria-label={named(food, timed)}
+								aria-pressed={on}
+								disabled={!on && picked.length >= most}
+								onClick={() => onPick(food.name)}
+								className={cn(
+									faceClassName,
+									'relative h-full rounded-xl border-2 px-0.5 py-2 disabled:opacity-45',
+									on
+										? 'border-kitchen-basil bg-kitchen-basil/20'
+										: 'border-transparent',
+								)}
+							>
+								<FoodFace food={food} timed={timed} />
+								{on ? (
+									<span
+										aria-hidden
+										className="bg-kitchen-basil text-background absolute -top-2 -right-1 grid size-5 place-items-center rounded-full"
+									>
+										<CheckIcon size={12} weight="bold" />
+									</span>
+								) : null}
+							</button>
+						</li>
+					)
+				})}
+				{foods.length ? (
+					<li className="min-w-0">
+						<button
+							type="button"
+							onClick={() => {
+								setLeading(picked)
+								setOpen(!open)
+							}}
+							className={cn(faceClassName, 'px-0.5 py-2')}
+						>
+							<span className="border-foreground/40 grid size-14 place-items-center rounded-xl border border-dashed">
+								{open ? (
+									<MinusIcon size={18} weight="bold" aria-hidden />
+								) : (
+									<PlusIcon size={18} weight="bold" aria-hidden />
+								)}
+							</span>
+							<span className="text-sm leading-tight">
+								{open
+									? 'show less'
+									: all.length > phoneFoods
+										? 'more food'
+										: 'add food'}
+							</span>
 						</button>
 					</li>
-				)
-			})}
-			{all.length > phoneFoods ? (
-				<li className={cn('min-w-0', all.length <= wideFoods && 'lg:hidden')}>
-					<button
-						type="button"
-						onClick={() => {
-							setLeading(picked)
-							setOpen(!open)
-						}}
-						className={cn(faceClassName, 'px-0.5 py-2')}
-					>
-						<span className="border-foreground/40 grid size-14 place-items-center rounded-xl border border-dashed">
-							{open ? (
-								<MinusIcon size={18} weight="bold" aria-hidden />
-							) : (
-								<PlusIcon size={18} weight="bold" aria-hidden />
-							)}
-						</span>
-						<span className="text-sm leading-tight">
-							{open ? 'show less' : 'more food'}
-						</span>
-					</button>
-				</li>
+				) : null}
+			</ul>
+			{open ? (
+				<div className="sm:max-w-xs">
+					<AddFoodField
+						label="add food to use up"
+						placeholder="something else…"
+						onAdd={onAdd}
+					/>
+				</div>
 			) : null}
-		</ul>
+		</div>
 	)
 }

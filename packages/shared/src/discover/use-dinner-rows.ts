@@ -1,6 +1,10 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import {
+	keepPreviousData,
+	useInfiniteQuery,
+	useQuery,
+} from '@tanstack/react-query'
 
-import { dinnerRows, dinnersUsing } from '@/lib/discover/server'
+import { dinnerRows, dinnersUsing, moreDinners } from '@/lib/discover/server'
 
 // The rows of dinners home offers, which its page may have read already; not
 // asked for while there is a dinner picked.
@@ -25,4 +29,20 @@ export const useDinnersUsing = (foods: readonly string[], enabled: boolean) =>
 		enabled: enabled && foods.length > 0,
 		placeholderData: keepPreviousData,
 		staleTime: 30_000,
+	})
+
+// More dinners of a kind than its row holds, a lot at a time. Nothing is read
+// until the first lot is asked for, but a country's, which has no row.
+export const useMoreDinners = (
+	why: 'popular' | 'quick' | 'country',
+	country?: string,
+) =>
+	useInfiniteQuery({
+		queryKey: ['dinner-rows', 'more', why, country],
+		queryFn: ({ pageParam }) =>
+			moreDinners({ data: { why, country, from: pageParam } }),
+		initialPageParam: 0,
+		getNextPageParam: (last) => last.next,
+		enabled: country !== undefined,
+		staleTime: 300_000,
 	})

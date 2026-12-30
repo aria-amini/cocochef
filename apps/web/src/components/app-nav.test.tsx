@@ -24,6 +24,7 @@ vi.mock('@/lib/home/server', () => ({
 vi.mock('@/lib/discover/server', () => ({
 	dinnerRows: async () => ({ uses: null, quick: [], popular: [] }),
 	dinnersUsing: async () => [],
+	moreDinners: async () => ({ dishes: [], next: null }),
 	popularRecipes: async () => ({ results: [] }),
 	searchRecipes: async () => ({ results: [] }),
 }))

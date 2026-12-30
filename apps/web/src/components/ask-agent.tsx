@@ -1,8 +1,9 @@
 import { RobotIcon, XIcon } from '@phosphor-icons/react'
-import { Link } from '@tanstack/react-router'
+import { Link, useRouterState } from '@tanstack/react-router'
 import { useState, useSyncExternalStore } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { useAgents } from '@/lib/mcp/use-agents'
 
 const closedKey = 'agent-tip-closed'
 
@@ -25,7 +26,7 @@ function keepClosed() {
 
 const never = () => () => undefined
 
-// On home until a cook has one or closes this: that an agent can look around this
+// On every page until a cook has one or closes this, but where it leads: that an agent can look around this
 // kitchen, and the way to let it. In the corner, where nothing on the page moves
 // it. Settings has the same way in.
 export function AskAgent() {
@@ -33,7 +34,14 @@ export function AskAgent() {
 	// The server can't tell, so it waits for the browser.
 	const before = useSyncExternalStore(never, wasClosed, () => true)
 
-	if (closed || before) return null
+	const { data: agents } = useAgents()
+
+	const there = useRouterState({
+		select: ({ location }) => location.pathname === '/settings/agent',
+	})
+
+	// Until it's known that there are none, it waits.
+	if (closed || before || there || agents?.length !== 0) return null
 
 	return (
 		<div className="animate-in slide-in-from-bottom-4 fade-in fixed right-6 bottom-6 z-10 hidden duration-500 motion-reduce:animate-none lg:block">

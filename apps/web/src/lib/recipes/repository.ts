@@ -246,7 +246,10 @@ async function publicPathFor(
 	userId: string,
 	recipe: { id: string; userId: string | null; finalizedAt: Date | null },
 ) {
-	const owners = [userId, ...(recipe.userId ? [recipe.userId] : [])]
+	// A site's recipe is at the site's address, never under a cook's name.
+	if (!recipe.userId) return null
+
+	const owners = [userId, recipe.userId]
 
 	const published = await database
 		.select({
@@ -294,9 +297,11 @@ export async function getRecipeForUser(
 			database
 				.select({ one: sql`1` })
 				.from(recipeShares)
+				.innerJoin(recipes, eq(recipes.id, recipeShares.recipeId))
 				.where(
 					and(
 						eq(recipeShares.userId, userIdColumn),
+						eq(recipes.userId, userIdColumn),
 						eq(recipeShares.visibility, 'public'),
 					),
 				),
@@ -642,6 +647,7 @@ export async function popularSharedRecipes(
 	limit = 12,
 	database: Database = getDb(),
 	ids?: string[],
+	skip = 0,
 ) {
 	return database
 		.select(sharedRecipe)
@@ -660,8 +666,9 @@ export async function popularSharedRecipes(
 				ids ? inArray(recipes.id, ids) : undefined,
 			),
 		)
-		.orderBy(desc(lovedScore()), desc(recipes.createdAt))
+		.orderBy(desc(lovedScore()), desc(recipes.createdAt), asc(recipes.id))
 		.limit(limit)
+		.offset(skip)
 }
 
 // Shared recipes cooks liked that have a photo, the most loved first: those
@@ -671,6 +678,7 @@ export async function lovedSharedRecipes(
 	search: Pick<RecipeSearch, 'query' | 'minutes'>,
 	limit: number,
 	database: Database = getDb(),
+	skip = 0,
 ) {
 	const { where, order } = visibleSearch(
 		userId,
@@ -682,8 +690,9 @@ export async function lovedSharedRecipes(
 		.select(sharedRecipe)
 		.from(recipes)
 		.where(and(where, isNull(recipes.userId), isNotNull(recipes.imageUrl)))
-		.orderBy(...order)
+		.orderBy(...order, asc(recipes.id))
 		.limit(limit)
+		.offset(skip)
 }
 
 // How many ratings a month a recipe is gaining: since its page was read a week
@@ -714,6 +723,7 @@ export async function risingSharedRecipes(
 	userId: string,
 	limit = 12,
 	database: Database = getDb(),
+	skip = 0,
 ) {
 	const monthly = ratingsAMonth()
 
@@ -735,8 +745,9 @@ export async function risingSharedRecipes(
 				gt(recipes.ratingCount, 0),
 			),
 		)
-		.orderBy(...byRising(), desc(recipes.createdAt))
+		.orderBy(...byRising(), desc(recipes.createdAt), asc(recipes.id))
 		.limit(limit)
+		.offset(skip)
 }
 
 // The shared recipes whose ratings were read longest ago, or never.

@@ -491,13 +491,6 @@ for (let run = 0; run < runs; run++) {
 		await page.waitForTimeout(1000)
 
 		for (const [name, target, path] of journey) {
-			// The shelf opens on the saved ones, which are the spares.
-			if (target === lentilSoup)
-				await page
-					.getByRole('button', { name: 'made by you' })
-					.locator('visible=true')
-					.click()
-
 			try {
 				add(taps, name, await tap(page, target, path))
 			} catch (cause) {

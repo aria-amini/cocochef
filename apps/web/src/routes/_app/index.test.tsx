@@ -1,7 +1,6 @@
 import { idleHome as idle } from '@tests/support/fixtures/home-now'
 import { renderRoute } from '@tests/support/render/route'
 import { expectPageScreenshot } from '@tests/support/screenshot'
-import { isPhone } from '@tests/support/viewport'
 import {
 	afterEach,
 	beforeEach,
@@ -26,6 +25,7 @@ const server = vi.hoisted(() => ({
 	popular: vi.fn(),
 	recipe: vi.fn(),
 	dinners: vi.fn(),
+	more: vi.fn(),
 }))
 
 vi.mock('@/lib/home/server', () => ({
@@ -74,6 +74,7 @@ vi.mock('@/lib/discover/server', () => ({
 	searchRecipes: server.search,
 	popularRecipes: server.popular,
 	dinnersUsing: async () => [],
+	moreDinners: server.more,
 }))
 
 vi.mock('@/lib/import/server', () => ({
@@ -168,7 +169,16 @@ function offersDinners() {
 	server.popular.mockResolvedValue({
 		results: [dinner('curry', 'green curry', 40)],
 		counts: {
-			cuisines: [{ name: 'thai', sprite: '', flag: 'th', count: 3 }],
+			cuisines: [
+				{ name: 'southeast asian', sprite: '', count: 3 },
+				{
+					name: 'thai',
+					sprite: '',
+					flag: 'th',
+					count: 3,
+					region: 'southeast asian',
+				},
+			],
 			flavors: [],
 			proteins: [],
 			forms: [],
@@ -204,6 +214,7 @@ describe('home', () => {
 		server.popular.mockReset().mockResolvedValue({ results: [] })
 		server.recipe.mockReset().mockResolvedValue(null)
 		server.dinners.mockReset().mockResolvedValue(noDinners)
+		server.more.mockReset().mockResolvedValue({ dishes: [], next: null })
 	})
 
 	afterEach(() => {
@@ -273,32 +284,7 @@ describe('home', () => {
 		expect(bar(finished.screen)).toEqual(Array(6).fill(done))
 	})
 
-	test('leads with the shop under way', async () => {
-		homeHas({
-			groceries: [
-				line('butter', { checkedAt: new Date() }),
-				...['1 onion', '2 limes', 'eggs', 'salmon', 'milk'].map((text) =>
-					line(text),
-				),
-			],
-		})
-
-		const { screen } = await renderRoute({ path: '/', session })
-		const groceries = screen.getByRole('region', { name: 'groceries' })
-
-		// What is in the cart is no longer to buy.
-		await expect.element(groceries.getByText('5 to buy')).toBeVisible()
-
-		// All of it is a tap away on a phone; wide, it's worked through here.
-		if (isPhone())
-			await expect
-				.element(groceries.getByRole('link', { name: '5 to buy' }))
-				.toHaveAttribute('href', '/groceries')
-
-		await expectPageScreenshot(screen.container, 'home-shopping')
-	})
-
-	test('leads with the list while a planned recipe needs it, then with the recipe', async () => {
+	test('leads to the list while a planned recipe needs it, then to its steps', async () => {
 		const onion = line('1 onion', {
 			recipes: [{ id: 'chili', title: 'green chili', made: true }],
 		})
@@ -307,17 +293,11 @@ describe('home', () => {
 
 		const before = await renderRoute({ path: '/', session })
 
-		await expect
-			.element(
-				before.screen
-					.getByRole('region', { name: 'groceries' })
-					.getByRole('checkbox', { name: /onion/ }),
-			)
-			.toBeVisible()
 		await expect.element(before.screen.getByText('green chili')).toBeVisible()
 		await expect
-			.element(before.screen.getByRole('link', { name: 'cook', exact: true }))
-			.not.toBeInTheDocument()
+			.element(before.screen.getByRole('link', { name: 'shop · 1 to buy' }))
+			.toHaveAttribute('href', '/groceries')
+		await expectPageScreenshot(before.screen.container, 'home-shopping')
 		await before.screen.unmount()
 
 		homeHas({
@@ -327,6 +307,9 @@ describe('home', () => {
 
 		const { screen } = await renderRoute({ path: '/', session })
 
+		await expect
+			.element(screen.getByRole('link', { name: /^shop/ }))
+			.not.toBeInTheDocument()
 		await expect
 			.element(screen.getByRole('link', { name: 'cook', exact: true }))
 			.toHaveAttribute('href', '/recipes/chili#steps')
@@ -346,8 +329,16 @@ describe('home', () => {
 		await expectPageScreenshot(screen.container, 'home')
 	})
 
-	test('changes the dinners by reason, and searches a country at a tap', async () => {
+	test('changes the dinners by reason, and by country or a whole region', async () => {
 		offersDinners()
+		server.more.mockImplementation(
+			async ({ data }: { data: { country?: string } }) => ({
+				dishes: data.country
+					? [dinner(data.country, `${data.country} noodles`, 30)]
+					: [],
+				next: null,
+			}),
+		)
 
 		const { screen } = await renderRoute({ path: '/', session })
 
@@ -360,14 +351,24 @@ describe('home', () => {
 			.element(screen.getByRole('link', { name: /green curry/ }))
 			.not.toBeInTheDocument()
 
-		// A country opens the search on every recipe from there.
-		await screen.getByRole('button', { name: 'thai' }).click()
+		await screen.getByRole('button', { name: 'country', exact: true }).click()
 		await expect
-			.element(screen.getByRole('dialog', { name: 'find a recipe' }))
+			.element(screen.getByRole('link', { name: /^thai noodles/ }))
 			.toBeVisible()
+
+		await screen.getByRole('button', { name: 'more', exact: true }).click()
+		await page.getByRole('button', { name: 'all southeast asian' }).click()
+		await expect
+			.element(screen.getByRole('link', { name: /^southeast asian noodles/ }))
+			.toBeVisible()
+
+		// All of them opens the search on every recipe from there.
+		await screen.getByRole('button', { name: 'all', exact: true }).click()
 		await expect
 			.poll(() => server.search.mock.calls[0]?.[0])
-			.toMatchObject({ data: { q: '', picks: { cuisine: ['thai'] } } })
+			.toMatchObject({
+				data: { q: '', picks: { cuisine: ['southeast asian'] } },
+			})
 	})
 
 	test('starts reading a recipe at the touch, before the tap lands', async () => {

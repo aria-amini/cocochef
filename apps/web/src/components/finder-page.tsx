@@ -10,8 +10,10 @@ import { InTopBar, useHomeTarget } from '@/components/app-nav'
 import type { FeelingPick } from '@/components/feeling'
 import { PageFrame } from '@/components/page-frame'
 import { RecipeSearch } from '@/components/recipe-finder'
+import { Button } from '@/components/ui/button'
 import type { popularRecipes } from '@/lib/discover/server'
 import { entryMemory, useEntryState } from '@/lib/use-entry-state'
+import { cn } from '@/lib/utils/ui'
 
 // The search over the page at each point in history: whether it was open, its
 // words, and its filters.
@@ -37,6 +39,7 @@ export type Browse = {
 export function FinderPage({
 	q,
 	popular,
+	busy = false,
 	onClose,
 	children,
 }: {
@@ -44,6 +47,8 @@ export function FinderPage({
 	q?: string | undefined
 	// What it opens on, when the page has read it already.
 	popular?: Awaited<ReturnType<typeof popularRecipes>> | undefined
+	// Finding a recipe isn't what's next: on a phone, the box is only its glass.
+	busy?: boolean
 	onClose?: (() => void) | undefined
 	children: (browse: Browse) => React.ReactNode
 }) {
@@ -93,14 +98,33 @@ export function FinderPage({
 							>
 								<AppName big />
 							</Link>
-							<PhoneAccount />
+							<div className="flex items-start gap-1">
+								{busy ? (
+									<Button
+										variant="frame"
+										size="icon"
+										aria-label="find a recipe"
+										onClick={search}
+									>
+										<MagnifyingGlassIcon
+											weight="bold"
+											aria-hidden
+											className="size-6"
+										/>
+									</Button>
+								) : null}
+								<PhoneAccount />
+							</div>
 						</div>
 						<InTopBar>
 							<button
 								type="button"
 								aria-label="find a recipe"
 								onClick={search}
-								className="bg-card text-muted-foreground flex min-h-14 w-full items-center gap-2.5 rounded-xl px-4 text-left text-lg md:h-12 md:min-h-0"
+								className={cn(
+									'bg-card text-muted-foreground flex min-h-14 w-full items-center gap-2.5 rounded-xl px-4 text-left text-lg md:h-12 md:min-h-0',
+									busy && 'max-md:hidden',
+								)}
 							>
 								<MagnifyingGlassIcon
 									size={20}
@@ -115,7 +139,7 @@ export function FinderPage({
 				}
 			>
 				{children({
-					pick: ({ kind, part }) => ask({ picks: { [kind]: [part.name] } }),
+					pick: ({ kind, names }) => ask({ picks: { [kind]: names } }),
 					find: (asked) => ask({ picks: {} }, asked),
 					rising: () => ask({ picks: {}, sort: 'rising' }),
 					quick: () =>
