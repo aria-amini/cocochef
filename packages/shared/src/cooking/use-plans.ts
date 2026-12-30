@@ -126,11 +126,18 @@ export function usePlanWrites() {
 	// On the stove, with what was in the cart put in the pantry. Says how much
 	// that was.
 	async function start(recipeId: string) {
-		// A tick still on its way counts as in the cart.
-		await groceriesSettled()
+		const sent = last.then(async () => {
+			// A tick still on its way counts as in the cart.
+			await groceriesSettled()
+
+			return startCook({ data: { recipeId } })
+		})
+
+		// In turn, so a recipe removed right after isn't put back.
+		last = sent.catch(() => undefined)
 
 		try {
-			return await startCook({ data: { recipeId } })
+			return await sent
 		} finally {
 			await refresh()
 		}

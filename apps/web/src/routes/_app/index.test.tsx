@@ -1,3 +1,4 @@
+import { inTurn } from '@cocochef/shared/groceries/use-next-grocery'
 import { idleHome as idle } from '@tests/support/fixtures/home-now'
 import { renderRoute } from '@tests/support/render/route'
 import { expectPageScreenshot } from '@tests/support/screenshot'
@@ -10,6 +11,7 @@ import {
 	test,
 	vi,
 } from 'vite-plus/test'
+import { page } from 'vitest/browser'
 
 import type { homeNow } from '@/lib/home/server'
 
@@ -20,6 +22,7 @@ const home = vi.hoisted(() => ({
 	addGroceries: vi.fn(),
 	dropPlan: vi.fn(),
 	planCook: vi.fn(),
+	startCook: vi.fn(async () => ({ putAway: 0 })),
 }))
 
 const server = vi.hoisted(() => ({
@@ -38,7 +41,7 @@ vi.mock('@/lib/cooking/server', () => ({
 	listActiveCooking: async () => [],
 	getCooking: async () => null,
 	listCooked: async () => [],
-	startCook: vi.fn(async () => ({ putAway: 0 })),
+	startCook: home.startCook,
 	updateCooking: vi.fn(),
 	listInProgress: () => home.inProgress(),
 	getPlan: async () => null,
@@ -357,6 +360,42 @@ describe('home', () => {
 		await expect.poll(() => home.planCook.mock.calls).toHaveLength(1)
 		expect(home.planCook.mock.calls[0]?.[0].data.groceries).toEqual(gone)
 		expect(home.dropPlan).toHaveBeenCalledTimes(1)
+	})
+
+	test('removes a recipe for good while its start waits for the groceries', async () => {
+		homeHas({
+			plans: [chili],
+			groceries: [
+				line('1 onion', {
+					checkedAt: new Date(),
+					recipes: [{ id: 'chili', title: 'green chili', made: true }],
+				}),
+			],
+		})
+		home.startCook.mockClear()
+		home.dropPlan.mockReset().mockResolvedValue(null)
+		let resolve: () => void = () => undefined
+
+		const tick = new Promise<void>((done) => {
+			resolve = done
+		})
+
+		void inTurn(() => tick)
+
+		const { screen } = await renderRoute({ path: '/', session })
+
+		await screen.getByRole('button', { name: 'start cooking' }).click()
+		await screen.getByRole('button', { name: 'green chili options' }).click()
+		await page.getByRole('menuitem', { name: 'remove' }).click()
+		await new Promise((done) => setTimeout(done, 200))
+		resolve()
+
+		await expect.poll(() => home.startCook.mock.calls).toHaveLength(1)
+		await expect.poll(() => home.dropPlan.mock.calls).toHaveLength(1)
+		// The removal lands last, so it's the one that holds.
+		expect(home.dropPlan.mock.invocationCallOrder[0]).toBeGreaterThan(
+			home.startCook.mock.invocationCallOrder[0] ?? Infinity,
+		)
 	})
 
 	test('puts food running out on the list at a tap', async () => {
