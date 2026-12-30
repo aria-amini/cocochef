@@ -4,9 +4,15 @@ import {
 	test,
 	type Database,
 } from '@tests/support/fixtures/db'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 
-import { cookedMeals, pantryItems, user } from '@/db/schema'
+import {
+	cookedMeals,
+	cookPlans,
+	groceryItems,
+	pantryItems,
+	user,
+} from '@/db/schema'
 import {
 	addGroceriesForUser,
 	listGroceriesForUser,
@@ -65,6 +71,46 @@ async function seedRecipe(db: Database, userId: string, title: string) {
 }
 
 describe('recipes in progress', () => {
+	test('a tick landing while a cook is finished does not bring it back', async ({
+		db,
+	}) => {
+		const userId = await seedUser(db)
+		const recipeId = await seedRecipe(db, userId, 'chili')
+
+		const [line] = await addGroceriesForUser(
+			userId,
+			[{ text: 'cilantro', recipeIds: [recipeId] }],
+			db,
+		)
+
+		// The tick holds the line, its plan written but not yet landed, until the
+		// finish is waiting for that line.
+		const finishing = await db.transaction(async (tick) => {
+			await tick
+				.update(groceryItems)
+				.set({ checkedAt: new Date() })
+				.where(eq(groceryItems.id, line!.id))
+			await tick.insert(cookPlans).values({ userId, recipeId, skipped: [] })
+
+			const finished = finishCookForUser(userId, { recipeId, usedUp: [] }, db)
+
+			await expect
+				.poll(async () => {
+					const waiting = await db.execute(
+						sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+					)
+
+					return waiting.rowCount
+				})
+				.toBe(1)
+
+			return { finished }
+		})
+
+		await finishing.finished
+		expect(await planIdsForUser(userId, db)).toEqual([])
+	})
+
 	test('a recipe goes in progress with its skips, and saving again replaces them', async ({
 		db,
 	}) => {

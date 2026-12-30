@@ -248,6 +248,11 @@ export async function finishCookForUser(
 		// The list before the pantry, as putting away locks them.
 		const groceries = await letGoOfRecipeForUser(userId, data.recipeId, tx)
 
+		// A tick that landed while its lines were waited for may have put it back
+		// in progress. The plan is still taken off before them too, as dropping
+		// one does, so the two never wait on each other.
+		await tx.delete(cookPlans).where(planOf(userId, data.recipeId))
+
 		const mine = and(
 			eq(pantryItems.userId, userId),
 			inArray(pantryItems.id, data.usedUp),
