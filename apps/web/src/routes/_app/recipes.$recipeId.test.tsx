@@ -265,6 +265,7 @@ const planState = vi.hoisted(() => {
 	const cooked: string[] = []
 	// The lines the last cook said it used up straight from the cart.
 	const fromCart: string[] = []
+	// The pantry's food it said it used up.
 	const usedUp: string[] = []
 
 	return { plans, stove, cooked, fromCart, usedUp }
