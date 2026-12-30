@@ -1,12 +1,8 @@
-import { toRestock } from '@cocochef/shared/groceries/restock'
 import { checkableStepIndexes } from '@cocochef/shared/recipes/step-groups'
 import { createServerFn } from '@tanstack/react-start'
 
 import { getAccountId } from '@/lib/auth/session'
-import {
-	inProgressWithPhotos,
-	myDishesWithPhotos,
-} from '@/lib/cooking/in-progress'
+import { inProgressWithPhotos } from '@/lib/cooking/in-progress'
 import { listActiveCookingForUser } from '@/lib/cooking/repository'
 import { siteNameFor } from '@/lib/discover/sites'
 import { listGroceriesForUser } from '@/lib/groceries/repository'
@@ -30,22 +26,18 @@ export const homeNow = createServerFn({ method: 'GET' }).handler(async () => {
 			inProgress: 0,
 			loose: 0,
 			plans: [],
-			mine: [],
 			groceries: [],
 			foods: [],
-			restock: [],
 			hasAgent: false,
 		}
 
-	const [sessions, groceries, planned, pantry, mine, agents] =
-		await Promise.all([
-			listActiveCookingForUser(accountId),
-			listGroceriesForUser(accountId),
-			inProgressWithPhotos(accountId),
-			pantryWithShelf(accountId),
-			myDishesWithPhotos(accountId, 6),
-			listAgentsForUser(accountId),
-		])
+	const [sessions, groceries, planned, pantry, agents] = await Promise.all([
+		listActiveCookingForUser(accountId),
+		listGroceriesForUser(accountId),
+		inProgressWithPhotos(accountId),
+		pantryWithShelf(accountId),
+		listAgentsForUser(accountId),
+	])
 
 	const latest = [...sessions].sort(
 		(a, b) => b.updatedAt.getTime() - a.updatedAt.getTime(),
@@ -108,16 +100,14 @@ export const homeNow = createServerFn({ method: 'GET' }).handler(async () => {
 		).length,
 		// Both in full, so home leads with them from the first draw.
 		plans: planned,
-		mine,
 		groceries,
-		// What to offer the list when there's little on it.
-		restock: toRestock(pantry),
 		// An agent such as Claude can already look around.
 		hasAgent: agents.length > 0,
 		// What the kitchen has to cook with.
 		foods: pantry
 			.filter((item) => !item.expired && item.level !== 'out')
-			.map(({ name, brand, spriteKey, category, spoils, daysLeft }) => ({
+			.map(({ id, name, brand, spriteKey, category, spoils, daysLeft }) => ({
+				id,
 				name,
 				brand,
 				spriteKey,

@@ -48,8 +48,8 @@ const answers = [
 	{ some: true, label: 'some left' },
 ] as const
 
-// Each fresh food, used up or with some left. Used up is the likelier, so
-// it's what each starts at.
+// Each fresh food, used up or with some left, starting at what the recipe's
+// amounts suggest.
 export function AnyLeft({
 	fresh,
 	onClose,
@@ -59,7 +59,9 @@ export function AnyLeft({
 	onClose: () => void
 	onDone: (usedUp: readonly FreshFood[]) => void
 }) {
-	const [left, setLeft] = useState<ReadonlySet<string>>(() => new Set())
+	const [left, setLeft] = useState<ReadonlySet<string>>(
+		() => new Set(fresh.flatMap((food) => (food.some ? [food.id] : []))),
+	)
 
 	const answer = (id: string, some: boolean) =>
 		setLeft((now) => {

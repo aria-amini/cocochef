@@ -195,64 +195,67 @@ function TopBar() {
 	const home = useHomeTarget()
 	const matches = useMatches()
 
-	if (matches.some((match) => match.staticData?.header === 'never')) return null
-
 	// Under a page's own search box, the link is only there to hold its place.
 	const covered = matches.some((match) => match.staticData?.ownSearch)
 
+	// Fixed, as home's search box over it is: were it sticky, a scroll that
+	// bounces past the page's end would move it and leave the box behind.
 	return (
-		<header className="bg-frame text-frame-foreground sticky top-0 z-20 hidden md:block">
-			<div className={barClassName}>
-				<div className="flex w-sm shrink-0 items-center lg:w-xl">
-					<Link {...home} aria-label="cocochef" className={barNameClassName}>
-						<AppName />
-					</Link>
-					<nav aria-label="Primary" className="flex items-center gap-1">
-						{navItems.map(({ label, name, to }) => {
-							const active = tab === label
+		<>
+			<div className="hidden h-18 shrink-0 md:block" />
+			<header className="bg-frame text-frame-foreground fixed inset-x-0 top-0 z-20 hidden md:block">
+				<div className={barClassName}>
+					<div className="flex w-sm shrink-0 items-center lg:w-xl">
+						<Link {...home} aria-label="cocochef" className={barNameClassName}>
+							<AppName />
+						</Link>
+						<nav aria-label="Primary" className="flex items-center gap-1">
+							{navItems.map(({ label, name, to }) => {
+								const active = tab === label
 
-							return (
-								<Link
-									key={to}
-									{...(to === '/' ? home : tabTarget(to, active))}
-									aria-current={active ? 'page' : undefined}
-									className={cn(
-										navFeedbackClassName,
-										'focus-visible:outline-frame-foreground flex min-h-10 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm font-semibold lg:px-3 lg:text-base',
-										active
-											? 'bg-kitchen-yolk text-foreground'
-											: 'hover:bg-frame-foreground/15',
-									)}
-								>
-									{name}
-									{label === 'groceries' ? <GroceryCount /> : null}
-								</Link>
-							)
-						})}
-					</nav>
+								return (
+									<Link
+										key={to}
+										{...(to === '/' ? home : tabTarget(to, active))}
+										aria-current={active ? 'page' : undefined}
+										className={cn(
+											navFeedbackClassName,
+											'focus-visible:outline-frame-foreground flex min-h-10 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm font-semibold lg:px-3 lg:text-base',
+											active
+												? 'bg-kitchen-yolk text-foreground'
+												: 'hover:bg-frame-foreground/15',
+										)}
+									>
+										{name}
+										{label === 'groceries' ? <GroceryCount /> : null}
+									</Link>
+								)
+							})}
+						</nav>
+					</div>
+					<Link
+						to="/"
+						search={{ q: '' }}
+						inert={covered}
+						className={cn(
+							barSearchClassName,
+							'bg-card text-muted-foreground flex h-12 items-center gap-2.5 rounded-xl px-4 text-base',
+						)}
+					>
+						<MagnifyingGlassIcon
+							size={20}
+							weight="bold"
+							aria-hidden
+							className="text-foreground shrink-0"
+						/>
+						<span className="truncate">search any recipe</span>
+					</Link>
+					<div className="ml-4 flex w-14 shrink-0 justify-end">
+						<AccountMenu />
+					</div>
 				</div>
-				<Link
-					to="/"
-					search={{ q: '' }}
-					inert={covered}
-					className={cn(
-						barSearchClassName,
-						'bg-card text-muted-foreground flex h-12 items-center gap-2.5 rounded-xl px-4 text-base',
-					)}
-				>
-					<MagnifyingGlassIcon
-						size={20}
-						weight="bold"
-						aria-hidden
-						className="text-foreground shrink-0"
-					/>
-					<span className="truncate">search any recipe</span>
-				</Link>
-				<div className="ml-4 flex w-14 shrink-0 justify-end">
-					<AccountMenu />
-				</div>
-			</div>
-		</header>
+			</header>
+		</>
 	)
 }
 
@@ -383,7 +386,7 @@ function TabBar() {
 								)}
 							</span>
 							{name}
-							{label === 'groceries' ? <GroceryCount /> : null}
+							{label === 'groceries' ? <GroceryCount onIcon /> : null}
 						</Link>
 					)
 				})}

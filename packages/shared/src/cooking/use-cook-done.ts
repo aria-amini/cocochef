@@ -1,14 +1,22 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { toast } from 'sonner'
 
+import { foodOf, spoilsSoon } from '../pantry/foods'
+import { ingredientCategory } from '../recipes/ingredient-groups'
 import type { RecipeShop } from '../recipes/use-recipe-shop'
 import { undoToast } from '../utils/undo-toast'
+import { leavesSome } from './leftovers'
 import { usePlan, usePlanWrites } from './use-plans'
 
 export type FreshFood = {
 	id: string
 	name: string
 	line: string
+	// Where it is: the pantry, the cart, or some of it in each.
+	pantryId?: string | undefined
+	cartId?: string | undefined
+	// Likely only some of it went in, as with parsley for a garnish.
+	some: boolean
 }
 
 // The end of a cook, wherever it's said: the recipe comes off what's in
@@ -20,20 +28,38 @@ export function useCookDone(recipeId: string, shop: RecipeShop) {
 
 	// Fresh food home that a meal is bought for, once each: what cooking
 	// most likely used up. What a kitchen keeps on hand isn't asked about.
-	const fresh = [
-		...new Map(
-			shop.rows.flatMap((row) =>
-				row.home && row.item?.spoils && !row.item.staple
-					? [
-							[
-								row.item.id,
-								{ id: row.item.id, name: row.item.name, line: row.line },
-							] as const,
-						]
-					: [],
-			),
-		).values(),
-	]
+	const foods = new Map<string, FreshFood>()
+
+	for (const { home, item, line, name, onList, staple } of shop.rows) {
+		const kept =
+			home && item?.spoils && !item.staple && item.level !== 'out'
+				? item
+				: undefined
+
+		// Bought and not put away. For another recipe too, it's still wanted.
+		const cart =
+			onList?.inCart &&
+			onList.recipes.length === 1 &&
+			!staple &&
+			spoilsSoon(name, ingredientCategory(line))
+				? onList
+				: undefined
+
+		const id = kept?.id ?? cart?.id
+
+		if (id)
+			foods.set(id, {
+				id,
+				name: kept?.name ?? foodOf(line)?.name ?? name,
+				line,
+				pantryId: kept?.id,
+				cartId: cart?.id,
+				// Asked for twice, one line that takes all of it is enough.
+				some: leavesSome(line) && (foods.get(id)?.some ?? true),
+			})
+	}
+
+	const fresh = [...foods.values()]
 
 	// Whether it was saved.
 	async function finish(usedUp: readonly FreshFood[]) {
@@ -42,7 +68,8 @@ export function useCookDone(recipeId: string, shop: RecipeShop) {
 		try {
 			const done = await plans.finish(
 				recipeId,
-				usedUp.map((food) => food.id),
+				usedUp.flatMap((food) => food.pantryId ?? []),
+				usedUp.flatMap((food) => food.cartId ?? []),
 			)
 
 			const message = usedUp.length
@@ -56,7 +83,35 @@ export function useCookDone(recipeId: string, shop: RecipeShop) {
 						void plans.unfinish(recipeId, done).catch(() => {
 							toast.error("couldn't undo that — try again")
 						}),
-					'recipe-cook',
+				)
+
+			return true
+		} catch {
+			toast.error("couldn't save that — try again")
+
+			return false
+		}
+	}
+
+	// Done, with nothing asked: what the amounts say it used up goes, and so does
+	// what was ticked for it on the list. Whether it was saved.
+	async function cooked() {
+		try {
+			const done = await plans.finish(
+				recipeId,
+				fresh.flatMap((food) => (food.some ? [] : (food.pantryId ?? []))),
+				shop.rows.flatMap(({ onList }) =>
+					onList?.inCart && onList.recipes.length === 1 ? [onList.id] : [],
+				),
+			)
+
+			if (done)
+				undoToast(
+					'cooked',
+					() =>
+						void plans.unfinish(recipeId, done).catch(() => {
+							toast.error("couldn't undo that — try again")
+						}),
 				)
 
 			return true
@@ -79,6 +134,7 @@ export function useCookDone(recipeId: string, shop: RecipeShop) {
 		asking,
 		stopAsking: () => setAsking(false),
 		finish,
+		cooked,
 	}
 }
 

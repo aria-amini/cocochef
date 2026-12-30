@@ -1,4 +1,3 @@
-import type { Readiness } from '@cocochef/shared/pantry/readiness'
 import { sizedPhoto } from '@cocochef/shared/photos/sized'
 import { tileColors, type TileColor } from '@cocochef/shared/recipes/tile-color'
 
@@ -25,25 +24,16 @@ export function recipeTileClassName({
 	)
 }
 
-// How ready a recipe is, in words to follow its name.
-const readyWords = ({ home, total }: Readiness) =>
-	home === total ? 'all home' : `${total - home} to buy`
-
 export function RecipeTileFace({
 	title,
 	imageUrl,
 	detail,
-	ready,
 }: {
 	title: string
 	imageUrl: string | null
 	// A short line under the name, such as how long it takes.
 	detail?: string | undefined
-	// What the kitchen has of it, once the pantry knows anything.
-	ready?: Readiness | undefined
 }) {
-	const words = [detail, ready ? readyWords(ready) : undefined].filter(Boolean)
-
 	if (imageUrl)
 		return (
 			<>
@@ -59,11 +49,9 @@ export function RecipeTileFace({
 					<h3 className="line-clamp-2 font-sans text-sm leading-tight font-bold wrap-anywhere lowercase">
 						{title}
 					</h3>
-					{words.map((line) => (
-						<p key={line} className="text-foreground/70 text-xs font-semibold">
-							{line}
-						</p>
-					))}
+					{detail ? (
+						<p className="text-foreground/70 text-xs font-semibold">{detail}</p>
+					) : null}
 				</div>
 			</>
 		)
@@ -79,11 +67,9 @@ export function RecipeTileFace({
 				<h3 className="line-clamp-4 text-xl leading-tight wrap-anywhere lowercase">
 					{title}
 				</h3>
-				{words.map((line) => (
-					<p key={line} className="text-foreground/70 text-xs font-semibold">
-						{line}
-					</p>
-				))}
+				{detail ? (
+					<p className="text-foreground/70 text-xs font-semibold">{detail}</p>
+				) : null}
 			</div>
 		</>
 	)

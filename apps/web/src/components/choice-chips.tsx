@@ -1,3 +1,5 @@
+import type { Icon } from '@phosphor-icons/react'
+
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils/ui'
 
@@ -11,7 +13,7 @@ export function ChoiceChips<Choice extends string>({
 }: {
 	label: string
 	// Each with the words on its chip, when they aren't its name.
-	choices: readonly { name: Choice; words?: string }[]
+	choices: readonly { name: Choice; words?: string; icon?: Icon }[]
 	picked: Choice
 	onPick: (choice: Choice) => void
 	className?: string
@@ -21,7 +23,7 @@ export function ChoiceChips<Choice extends string>({
 			aria-label={label}
 			className={cn('mb-1 flex flex-wrap gap-2', className)}
 		>
-			{choices.map(({ name, words }) => (
+			{choices.map(({ name, words, icon: Mark }) => (
 				<Button
 					key={name}
 					size="sm"
@@ -30,6 +32,7 @@ export function ChoiceChips<Choice extends string>({
 					aria-pressed={name === picked}
 					onClick={() => onPick(name)}
 				>
+					{Mark ? <Mark weight="fill" aria-hidden /> : null}
 					{words ?? name}
 				</Button>
 			))}

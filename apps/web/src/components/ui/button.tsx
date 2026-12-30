@@ -19,6 +19,11 @@ const buttonStyles = cva(
 				saved:
 					'border-kitchen-eggplant/35 bg-kitchen-eggplant/10 text-kitchen-eggplant hover:bg-kitchen-eggplant/20',
 				ghost: 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+				// Most likely too soon, so it's grey, but a tap still asks.
+				early: 'bg-muted text-muted-foreground hover:bg-muted/70',
+				// Something that could be here and isn't yet: a tap adds it.
+				ghosted:
+					'border-foreground/30 text-muted-foreground hover:border-foreground/60 hover:text-foreground border-dashed',
 				// At the top of a page: on blue on a phone, on paper wide.
 				frame:
 					'text-frame-foreground hover:bg-frame-foreground/15 focus-visible:outline-frame-foreground md:text-muted-foreground md:hover:bg-muted/60 md:hover:text-foreground md:focus-visible:outline-ring',

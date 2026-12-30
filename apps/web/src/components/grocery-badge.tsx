@@ -10,6 +10,7 @@ import { useSyncExternalStore } from 'react'
 
 import { authClient } from '@/lib/auth/client'
 import { countWaitingGroceries } from '@/lib/groceries/server'
+import { cn } from '@/lib/utils/ui'
 
 // Kept per account, so signing in or out never shows another's count. Asked
 // only once the session says who it is: signed out, there is no list.
@@ -24,15 +25,36 @@ const useWaiting = () => {
 	}).data
 }
 
-// The count as words for a screen reader, to follow the tab's name.
-export function GroceryCount() {
+const badgeClassName =
+	'min-w-5 rounded-full px-1.5 text-center text-xs leading-5 font-bold tabular-nums'
+
+const shownCount = (waiting: number) => (waiting > 99 ? '99+' : waiting)
+
+// How much there is to buy, to follow the tab's name: a number to see beside it,
+// unless the tab's icon has it, and words for a screen reader.
+export function GroceryCount({ onIcon = false }: { onIcon?: boolean }) {
 	const waiting = useWaiting()
 
-	return waiting ? <span className="sr-only">({waiting} to buy)</span> : null
+	if (!waiting) return null
+
+	return (
+		<>
+			{onIcon ? null : (
+				<span
+					aria-hidden
+					className={cn(badgeClassName, 'bg-card text-foreground')}
+				>
+					{shownCount(waiting)}
+				</span>
+			)}
+			<span className="sr-only">({waiting} to buy)</span>
+		</>
+	)
 }
 
-// The groceries tab's cart: it tips, and "+4" shows over it, when foods
-// were just added. The toast says it in words.
+// The groceries tab's cart, with how much there is to buy on its corner. It tips,
+// and "+4" shows there instead, when foods were just added. The toast says it in
+// words.
 export function GroceryTabIcon({
 	icon: TabIcon,
 	size,
@@ -43,6 +65,7 @@ export function GroceryTabIcon({
 	weight: 'fill' | 'regular'
 }) {
 	const reduceMotion = useReducedMotion()
+	const waiting = useWaiting()
 
 	const now = useSyncExternalStore(subscribeAdded, readAdded, () => undefined)
 
@@ -60,6 +83,17 @@ export function GroceryTabIcon({
 			>
 				<TabIcon size={size} weight={weight} aria-hidden />
 			</motion.span>
+			{waiting && !now ? (
+				<span
+					aria-hidden
+					className={cn(
+						badgeClassName,
+						'bg-secondary text-secondary-foreground absolute -top-2 left-3.5',
+					)}
+				>
+					{shownCount(waiting)}
+				</span>
+			) : null}
 			<AnimatePresence>
 				{now ? (
 					<motion.span

@@ -1,4 +1,3 @@
-import { useDinnerRows } from '@cocochef/shared/discover/use-dinner-rows'
 import type { GroceryItem } from '@cocochef/shared/groceries/use-grocery-list'
 import { groceriesSettled } from '@cocochef/shared/groceries/use-next-grocery'
 import { keepsAWhile } from '@cocochef/shared/pantry/kinds'
@@ -22,12 +21,13 @@ import {
 	timelineOf,
 } from '@cocochef/shared/pantry/words'
 import {
-	CheckIcon,
+	MagnifyingGlassIcon,
 	Minus,
 	Plus,
 	ShoppingCartIcon,
 	SnowflakeIcon,
 	TrashIcon,
+	XIcon,
 } from '@phosphor-icons/react'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { motion } from 'framer-motion'
@@ -36,21 +36,19 @@ import { z } from 'zod'
 
 import { BrandField, WithBrand } from '@/components/brand-field'
 import { CartStepper } from '@/components/cart-stepper'
-import { asDish, DinnerGrid } from '@/components/dinner-grid'
 import { FoodPicture } from '@/components/food-picture'
 import { GroceryList } from '@/components/grocery-list'
 import { ItemSheet, ItemSheetDone } from '@/components/item-sheet'
 import { PageFrame } from '@/components/page-frame'
 import { PendingPage } from '@/components/page-pending'
-import { PageSection } from '@/components/page-section'
 import { PantryNeed } from '@/components/pantry-need'
 import { PantrySprite } from '@/components/pantry-sprite'
-import { RecipeMenu } from '@/components/recipe-menu'
-import { buttonVariants } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { signInFirst } from '@/lib/auth/functions'
 import { listGroceries } from '@/lib/groceries/server'
 import { listPantry } from '@/lib/pantry/server'
+import { swipedAway } from '@/lib/swipe'
 import { cn } from '@/lib/utils/ui'
 
 // A kitchen page's place: the item whose details are open.
@@ -229,7 +227,8 @@ function Pantry({
 }
 
 // What the kitchen needs: the grocery list itself, to tick, change and add
-// to, and under it what the pantry says is low or out that isn't on it yet.
+// to, and under it what the pantry says is low or out that isn't on it yet. An
+// empty list is left empty.
 function Need({
 	list,
 	short,
@@ -241,49 +240,65 @@ function Need({
 }) {
 	return (
 		<GroceryList saved={list}>
-			{short.length ? (
+			{list.length && short.length ? (
 				<section
 					aria-labelledby="running-low"
-					className="mt-6 flex flex-col gap-1"
+					className="mt-6 flex flex-col gap-3"
 				>
 					<h2 id="running-low" className="text-lg">
 						running low at home
 					</h2>
-					<ShortList items={short} kitchen={kitchen} />
+					<ToAdd items={short} kitchen={kitchen} />
 				</section>
 			) : null}
-			{list.length ? null : <DinnersToShopFor />}
 		</GroceryList>
 	)
 }
 
-// Most of a list comes from what is for dinner, so an empty one offers some.
-function DinnersToShopFor() {
-	const dinners = useDinnerRows(true).data?.popular ?? []
-
-	if (!dinners.length) return null
-
+// Food that's low or out, as what the list could hold: dashed until a tap puts
+// it there, or the cross says it isn't kept any more.
+function ToAdd({ items, kitchen }: { items: PantryItem[]; kitchen: Kitchen }) {
 	return (
-		<div className="mt-6">
-			<PageSection title="or shop for a dinner">
-				<DinnerGrid dishes={dinners.slice(0, 6).map(asDish)} />
-			</PageSection>
-		</div>
+		<ul className="flex flex-wrap gap-2">
+			{items.map((item) => (
+				<li key={item.id} className="flex max-w-full items-center">
+					<Button
+						variant="ghosted"
+						size="lg"
+						docked
+						className="max-w-full"
+						aria-label={`add ${item.name} to your list`}
+						disabled={kitchen.isListing(item)}
+						onClick={() => kitchen.list(item)}
+					>
+						<Sprite item={item} className="size-7" />
+						<span className="truncate">{item.name}</span>
+						<Plus weight="bold" aria-hidden />
+					</Button>
+					<Button
+						variant="ghost"
+						size="icon"
+						aria-label={`stop suggesting ${item.name}`}
+						onClick={() => kitchen.remove(item)}
+					>
+						<XIcon weight="bold" aria-hidden />
+					</Button>
+				</li>
+			))}
+		</ul>
 	)
 }
 
 // Food that's low or out, as rows in one box as the list's aisles are: its
 // picture, name and which, then one control: a plus to put it on the list,
-// or how much once it's there. In the pantry the row opens the food's
-// details, which hold the other answers; on the list a menu holds them.
+// or how much once it's there. The row opens the food's details, which hold
+// the other answers.
 function ShortList({
 	items,
 	kitchen,
-	opens = false,
 }: {
 	items: PantryItem[]
 	kitchen: Kitchen
-	opens?: boolean
 }) {
 	return (
 		<ul className="bg-card border-border divide-border divide-y overflow-hidden rounded-xl border">
@@ -308,22 +323,16 @@ function ShortList({
 
 				return (
 					<li key={item.id} className="flex min-h-15 items-center gap-1 pr-2">
-						{opens ? (
-							<Link
-								to="/pantry"
-								search={{ item: item.id }}
-								resetScroll={false}
-								data-pantry={item.id}
-								aria-label={`${item.name}, ${out ? 'out' : 'running low'}`}
-								className="hover:bg-muted/40 flex min-h-15 min-w-0 flex-1 items-center gap-3.5 self-stretch pl-4 transition-colors"
-							>
-								{body}
-							</Link>
-						) : (
-							<span className="flex min-w-0 flex-1 items-center gap-3.5 pl-4">
-								{body}
-							</span>
-						)}
+						<Link
+							to="/pantry"
+							search={{ item: item.id }}
+							resetScroll={false}
+							data-pantry={item.id}
+							aria-label={`${item.name}, ${out ? 'out' : 'running low'}`}
+							className="hover:bg-muted/40 flex min-h-15 min-w-0 flex-1 items-center gap-3.5 self-stretch pl-4 transition-colors"
+						>
+							{body}
+						</Link>
 						{line ? (
 							<CartStepper
 								name={item.name}
@@ -342,26 +351,6 @@ function ShortList({
 							>
 								<Plus size={18} weight="bold" aria-hidden />
 							</button>
-						)}
-						{opens ? null : (
-							<RecipeMenu
-								label={`more for ${item.name}`}
-								size="size-10"
-								items={[
-									{
-										key: 'enough',
-										label: 'i have enough',
-										icon: CheckIcon,
-										onSelect: () => kitchen.setLevel(item, 'plenty'),
-									},
-									{
-										key: 'remove',
-										label: 'don’t keep this',
-										icon: TrashIcon,
-										onSelect: () => kitchen.remove(item),
-									},
-								]}
-							/>
 						)}
 					</li>
 				)
@@ -407,7 +396,7 @@ function Timeline({ kitchen }: { kitchen: Kitchen }) {
 			{freshShort.length ? (
 				<section aria-label="get more" className="flex flex-col gap-1">
 					<h2 className="text-lg">get more</h2>
-					<ShortList items={freshShort} kitchen={kitchen} opens />
+					<ShortList items={freshShort} kitchen={kitchen} />
 				</section>
 			) : null}
 			{toCheck.length ? <NotSure items={toCheck} kitchen={kitchen} /> : null}
@@ -536,9 +525,6 @@ function DaysLeft({ days }: { days: number }) {
 	)
 }
 
-// How far a row slides left before letting go takes it away.
-const swipeAway = 96
-
 // One food on the timeline: how long it has when that's worth saying, its
 // picture and name, and how much is left when the cook keeps track. It
 // opens its details; swiped left, it's gone, as the grocery list's rows
@@ -586,8 +572,7 @@ function FoodRow({
 				onDragEnd={(_, info) => {
 					setSwiping(false)
 
-					if (info.offset.x < -swipeAway || info.velocity.x < -800)
-						onRemove(item)
+					if (swipedAway(info)) onRemove(item)
 				}}
 				onClickCapture={(event) => {
 					if (!swiped.current) return
@@ -705,6 +690,14 @@ export function DetailPanel({
 				/>
 				<p className="min-w-0 flex-1 truncate text-lg font-bold">{item.name}</p>
 			</div>
+			<Link
+				to="/"
+				search={{ q: item.name }}
+				className={buttonVariants({ variant: 'secondary' })}
+			>
+				<MagnifyingGlassIcon size={16} weight="bold" aria-hidden />
+				dinners with it
+			</Link>
 			<BrandField
 				food={item.name}
 				brand={item.brand}

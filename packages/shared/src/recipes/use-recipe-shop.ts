@@ -2,7 +2,7 @@ import { authClient } from '@/lib/auth/client'
 
 import { buyingAmount, stepShopping } from '../groceries/amounts'
 import { groceryLine } from '../groceries/list'
-import { findInPantry, keptOnHand } from '../pantry/foods'
+import { findInPantry, isBasic, keptOnHand } from '../pantry/foods'
 import { foodsOf } from '../pantry/readiness'
 import { lineStatus } from '../pantry/status'
 import { useGroceryLines, usePantry } from '../pantry/use-pantry'
@@ -23,6 +23,7 @@ export function useRecipeShop(
 	const signedOut = !session.isPending && !signedIn
 	const pantry = usePantry(signedIn && enabled)
 	const list = useGroceryLines(signedIn && enabled)
+
 	const known = signedIn && pantry.isSuccess && list.isSuccess
 
 	// Still finding out what's home. A read that failed is done, with nothing
@@ -61,7 +62,12 @@ export function useRecipeShop(
 		const onList = forThis ? match : findInPantry(line, carted)
 		const elsewhere = forThis || onList ? undefined : match
 		const have = findInPantry(line, kept)
-		const home = have !== undefined && have.level !== 'out' && !have.stale
+
+		// Salt and the like are home until the cook says they're out.
+		const home = isBasic(line, ingredientCategory(line))
+			? have?.level !== 'out'
+			: have !== undefined && have.level !== 'out' && !have.stale
+
 		const bought = buyingAmount(line)
 
 		return [
@@ -89,7 +95,12 @@ export function useRecipeShop(
 	// say what's missing, only offer to shop for it.
 	const stocked = kept.length > 0
 
-	return { signedIn, signedOut, known, reading, rows, stocked }
+	// What the list still has to buy for it, however its lines were put since.
+	const waiting = items.filter((item) =>
+		item.recipes.some((recipe) => recipe.id === recipeId),
+	).length
+
+	return { signedIn, signedOut, known, reading, rows, stocked, waiting }
 }
 
 export type RecipeShop = ReturnType<typeof useRecipeShop>

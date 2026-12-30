@@ -2,40 +2,35 @@ import {
 	type Planned,
 	useInProgressRow,
 } from '@cocochef/shared/cooking/use-in-progress-row'
-import type { useNextGrocery } from '@cocochef/shared/groceries/use-next-grocery'
-import { TrashIcon, XIcon } from '@phosphor-icons/react'
+import { findInPantry } from '@cocochef/shared/pantry/foods'
+import { foodToUseSoon } from '@cocochef/shared/pantry/use-soon'
+import { TimerIcon, TrashIcon } from '@phosphor-icons/react'
 import { Link, useRouter } from '@tanstack/react-router'
 
 import {
 	DishCard,
 	dishTitleClassName,
 	pageFromHome,
+	stepsFromHome,
 } from '@/components/dish-card'
+import type { KitchenFood } from '@/components/kitchen-glance'
 import { RecipeMenu } from '@/components/recipe-menu'
 import { SiteName } from '@/components/site-icon'
 import { StageBadge } from '@/components/stage-badge'
-import { StartCookingAlone } from '@/components/start-cooking'
 import { Button, buttonVariants } from '@/components/ui/button'
 import type { homeNow } from '@/lib/home/server'
 import { cn } from '@/lib/utils/ui'
 
-type Groceries = ReturnType<typeof useNextGrocery>
-
-// What home leads with once a recipe is started: how far along it is, and the
-// way to the shop or to cook it.
+// What home leads with once a recipe is started and shopped for: how far along
+// it is, and the way to cook it.
 export function RecipeUpNext({
 	planned,
-	groceries,
+	foods,
 }: {
 	planned: Planned
-	groceries: Groceries
+	foods: readonly KitchenFood[]
 }) {
-	const { shop, stage, skipping, askedSince, keep, drop } =
-		useInProgressRow(planned)
-
-	const shopping = groceries.waiting.some((line) =>
-		line.recipes.some((recipe) => recipe.id === planned.recipeId),
-	)
+	const { stage, skipping, askedSince, keep, drop } = useInProgressRow(planned)
 
 	return (
 		<section aria-labelledby="up-next">
@@ -63,6 +58,9 @@ export function RecipeUpNext({
 						]}
 					/>
 				</div>
+				{stage?.at === 'ready' ? (
+					<CookBy ingredients={planned.ingredients} foods={foods} />
+				) : null}
 				{skipping ? (
 					<p className="text-muted-foreground text-sm">{skipping}</p>
 				) : null}
@@ -82,18 +80,53 @@ export function RecipeUpNext({
 						</Button>
 					</div>
 				) : null}
-				{/* One button: the shop while there's one to do, then the stove. */}
 				<div className="mt-auto grid gap-3">
-					{shopping ? (
-						<Link to="/groceries" className={buttonVariants({ size: 'lg' })}>
-							go shopping
-						</Link>
-					) : (
-						<StartCookingAlone recipeId={planned.recipeId} shop={shop} />
-					)}
+					<Link
+						{...stepsFromHome(planned.recipeId)}
+						className={buttonVariants({ size: 'lg' })}
+					>
+						cook
+					</Link>
 				</div>
 			</DishCard>
 		</section>
+	)
+}
+
+// How long there is to cook it: until the first of its food goes off.
+export function CookBy({
+	ingredients,
+	foods,
+}: {
+	ingredients: readonly string[]
+	foods: readonly KitchenFood[]
+}) {
+	const used = ingredients.flatMap((line) => findInPantry(line, foods) ?? [])
+	const [first] = foodToUseSoon(used, 1)
+
+	if (!first) return null
+
+	return (
+		<p className="flex items-start gap-2 text-base">
+			<TimerIcon
+				size={18}
+				weight="bold"
+				aria-hidden
+				className="mt-0.5 shrink-0"
+			/>
+			<span>
+				<span className="font-semibold">
+					{first.daysLeft <= 0
+						? 'cook it today'
+						: first.daysLeft === 1
+							? 'cook it by tomorrow'
+							: `cook it within ${first.daysLeft} days`}
+				</span>
+				<span className="text-muted-foreground">
+					, use the {first.name} first
+				</span>
+			</span>
+		</p>
 	)
 }
 
@@ -143,8 +176,7 @@ export function CookingUpNext({
 				) : null}
 				<div className="mt-auto grid gap-3">
 					<Link
-						to="/cooking"
-						search={{ recipe: cooking.recipeId }}
+						{...stepsFromHome(cooking.recipeId)}
 						className={buttonVariants({ size: 'lg' })}
 					>
 						keep cooking
@@ -155,22 +187,16 @@ export function CookingUpNext({
 	)
 }
 
-// Started by mistake, or not happening: off the stove, or off home.
+// Not happening: off home.
 function CookingMenu({ planned }: { planned: Planned }) {
 	const router = useRouter()
-	const { drop, stop } = useInProgressRow(planned)
+	const { drop } = useInProgressRow(planned)
 
 	return (
 		<RecipeMenu
 			label={`${planned.title} options`}
 			size="size-10"
 			items={[
-				{
-					key: 'stop',
-					label: 'stop cooking',
-					icon: XIcon,
-					onSelect: () => void stop().then(() => router.invalidate()),
-				},
 				{
 					key: 'remove',
 					label: 'remove',

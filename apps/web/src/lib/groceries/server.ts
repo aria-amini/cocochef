@@ -107,10 +107,9 @@ export const leaveGrocery = createServerFn({ method: 'POST' })
 	)
 
 // Clears the cart, putting every ticked line away in the pantry.
-export const clearCheckedGroceries = createServerFn({
-	method: 'POST',
-}).handler(async () =>
-	clearCheckedGroceriesForUser(await requireAccountId('keep a grocery list')),
+export const clearCheckedGroceries = createServerFn({ method: 'POST' }).handler(
+	async () =>
+		clearCheckedGroceriesForUser(await requireAccountId('keep a grocery list')),
 )
 
 const putAway = z.object({

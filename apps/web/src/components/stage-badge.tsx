@@ -8,7 +8,7 @@ import {
 import { cn } from '@/lib/utils/ui'
 
 const looks = {
-	buy: { icon: ShoppingCartIcon, tone: 'bg-kitchen-yolk' },
+	buy: { icon: ShoppingCartIcon, tone: 'bg-muted' },
 	ready: { icon: CheckIcon, tone: 'bg-kitchen-basil/20' },
 	cooking: { icon: CookingPotIcon, tone: 'bg-kitchen-tomato/15' },
 }

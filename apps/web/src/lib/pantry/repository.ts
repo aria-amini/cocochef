@@ -322,6 +322,7 @@ export async function restorePantryItemForUser(
 	return restored ?? null
 }
 
+// Hands back the whole item, for undo to put it back as it was.
 export async function deletePantryItemForUser(
 	userId: string,
 	id: string,
@@ -330,7 +331,7 @@ export async function deletePantryItemForUser(
 	const [item] = await database
 		.delete(pantryItems)
 		.where(and(eq(pantryItems.id, id), eq(pantryItems.userId, userId)))
-		.returning({ id: pantryItems.id })
+		.returning()
 
 	return item ?? null
 }

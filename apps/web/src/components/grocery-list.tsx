@@ -1,26 +1,13 @@
 import { shelved } from '@cocochef/shared/groceries/aisles'
-import {
-	shoppingUnitsFor,
-	stepShopping,
-} from '@cocochef/shared/groceries/amounts'
+import { shoppingUnitsFor } from '@cocochef/shared/groceries/amounts'
 import {
 	byRecipe,
 	type GroceryItem as Item,
-	type Sorting,
 	useGroceryList,
 } from '@cocochef/shared/groceries/use-grocery-list'
 import { pantryCategoryLabels } from '@cocochef/shared/pantry/model'
 import { ingredientItemLook } from '@cocochef/shared/pantry/sprites'
-import { amountOf, withAmount } from '@cocochef/shared/recipes/ingredient-line'
-import {
-	CheckIcon,
-	MinusIcon,
-	PencilSimpleIcon,
-	PlusIcon,
-	ShareNetworkIcon,
-	TrashIcon,
-	XIcon,
-} from '@phosphor-icons/react'
+import { PlusIcon, ShareNetworkIcon, TrashIcon } from '@phosphor-icons/react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useRouter } from '@tanstack/react-router'
 import {
@@ -33,21 +20,23 @@ import { useRef, useState } from 'react'
 
 import { AmountBar } from '@/components/amount-bar'
 import { BrandField } from '@/components/brand-field'
+import { EditLine } from '@/components/grocery-edit-line'
 import { useGroceryComposer } from '@/components/grocery-entry'
 import { forSeveral, GroceryLine } from '@/components/grocery-line'
 import { GrocerySharing } from '@/components/grocery-sharing'
 import { ItemSheet, ItemSheetDone } from '@/components/item-sheet'
 import { PageFrame } from '@/components/page-frame'
 import { PantrySprite } from '@/components/pantry-sprite'
-import { RecipeMenu } from '@/components/recipe-menu'
+import { SortSwitch } from '@/components/sort-switch'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { swipedAway } from '@/lib/swipe'
 import { useStayAwake } from '@/lib/use-stay-awake'
 import { cn } from '@/lib/utils/ui'
 
 // The grocery list, shelved by aisle in the order of a walk through the
-// shop, in the shop's own rows. What is ticked stays where it is. Edit turns
-// every row into one to change.
+// shop, in the shop's own rows. What is ticked stays where it is. A tap on an
+// item's words changes it in place.
 export function GroceryList({
 	saved,
 	children,
@@ -71,7 +60,7 @@ export function GroceryList({
 		remove,
 		rename,
 		brand,
-		putAway,
+		clearTicked,
 	} = useGroceryList(saved, async () => {
 		await Promise.all([
 			router.invalidate({ sync: true }),
@@ -81,15 +70,15 @@ export function GroceryList({
 		])
 	})
 
-	const [editing, setEditing] = useState(false)
+	// The item being changed in its row.
+	const [editId, setEditId] = useState<string>()
 	const [ending, setEnding] = useState(false)
 
-	// What was bought goes in the pantry, what wasn't stays listed, and home
-	// says what's next.
+	// With nothing left to buy, home says what's next.
 	async function finish() {
 		setEnding(true)
 
-		if (await putAway()) await router.navigate({ to: '/' })
+		if ((await clearTicked()) && !left) await router.navigate({ to: '/' })
 		setEnding(false)
 	}
 
@@ -110,16 +99,15 @@ export function GroceryList({
 			item={item}
 			sayFor={sayFor}
 			fresh={item.id === fresh}
+			editing={item.id === editId}
+			onEdit={() => setEditId(item.id)}
+			onEdited={() => setEditId((now) => (now === item.id ? undefined : now))}
+			onChange={(text) => rename(item, text)}
+			onUnits={() => setOpenId(item.id)}
 			onCheck={(checked) => check(item, checked)}
 			onRemove={() => remove(item)}
 		/>
 	)
-
-	// The aisles sit under the list's own heading.
-	const heading = 'h2'
-
-	// A short list is read at a glance: only a long one is worth sorting.
-	const long = items.length > 8
 
 	const left = items.length - inCart.length
 
@@ -129,54 +117,22 @@ export function GroceryList({
 			? 'all in the cart'
 			: 'nothing to buy'
 
-	// Changing the list is folded behind "⋯"; while it's being changed, done
-	// takes its place.
-	const editButton = editing ? (
+	const shareButton = (
 		<button
 			type="button"
-			onClick={() => setEditing(false)}
-			className={buttonVariants({
-				variant: 'frame',
-				size: 'lg',
-			})}
+			aria-label="share list"
+			onClick={() => setSharing(true)}
+			className={buttonVariants({ variant: 'frame', size: 'icon' })}
 		>
-			<CheckIcon size={14} weight="bold" aria-hidden />
-			done
+			<ShareNetworkIcon size={20} weight="bold" aria-hidden />
 		</button>
-	) : (
-		<RecipeMenu
-			label="list options"
-			onFrame
-			items={[
-				{
-					key: 'edit',
-					label: 'edit list',
-					icon: PencilSimpleIcon,
-					onSelect: () => setEditing(true),
-				},
-				{
-					key: 'share',
-					label: 'share list',
-					icon: ShareNetworkIcon,
-					onSelect: () => setSharing(true),
-				},
-			]}
-		/>
 	)
 
-	const list = editing ? (
-		<PlanList
-			items={items}
-			heading={heading}
-			onChange={(item, text) => rename(item, text)}
-			onUnits={(item) => setOpenId(item.id)}
-			onRemove={(item) => remove(item)}
-		/>
-	) : (
+	const list = (
 		<LayoutGroup>
 			<div className="flex flex-col">
 				<AnimatePresence initial={false}>
-					{(sorting === 'recipe' && long
+					{(sorting === 'recipe'
 						? byRecipe(items)
 						: shelved(items).map(({ category, items: aisle }) => ({
 								key: category,
@@ -234,8 +190,8 @@ export function GroceryList({
 	return (
 		<PageFrame
 			title={title}
-			// Only once there's a list to edit.
-			end={items.length || editing ? editButton : null}
+			// Only once there's a list to share.
+			end={items.length ? shareButton : null}
 			className="gap-3"
 		>
 			<GroceryBar done={inCart.length} total={items.length} />
@@ -249,7 +205,7 @@ export function GroceryList({
 			<div className="flex flex-col">
 				<div className="flex flex-col">
 					<AnimatePresence initial={false}>
-						{sortable && long ? (
+						{sortable ? (
 							<motion.div
 								key="sort"
 								initial={reduceMotion ? false : { opacity: 0, height: 0 }}
@@ -261,12 +217,7 @@ export function GroceryList({
 								}}
 								className="overflow-hidden"
 							>
-								{/* Editing hides it but keeps its room. */}
-								<SortSwitch
-									sorting={sorting}
-									onSort={setSorting}
-									hidden={editing}
-								/>
+								<SortSwitch sorting={sorting} onSort={setSorting} />
 								<div className="h-6" />
 							</motion.div>
 						) : null}
@@ -279,12 +230,12 @@ export function GroceryList({
 			{sheet}
 			<GrocerySharing open={sharing} onOpenChange={setSharing} />
 			<AnimatePresence initial={false}>
-				{inCart.length && !editing ? (
+				{inCart.length && !editId ? (
 					<ShopBar
 						key="shop"
-						left={left}
+						ticked={inCart.length}
 						disabled={ending}
-						onDone={() => void finish()}
+						onClear={() => void finish()}
 					/>
 				) : null}
 			</AnimatePresence>
@@ -296,13 +247,13 @@ export function GroceryList({
 // in thumb's reach, and at the foot of the list on a desk. The screen stays lit
 // while it's there, since the cook is walking the aisles.
 function ShopBar({
-	left,
+	ticked,
 	disabled,
-	onDone,
+	onClear,
 }: {
-	left: number
+	ticked: number
 	disabled: boolean
-	onDone: () => void
+	onClear: () => void
 }) {
 	useStayAwake()
 
@@ -321,12 +272,10 @@ function ShopBar({
 			className="bottom-fab bg-card floating sticky z-10 flex items-center gap-3 p-2 pl-4 md:bottom-4"
 		>
 			<p className="min-w-0 flex-1 text-sm font-semibold tabular-nums">
-				{left
-					? `${left} ${left === 1 ? 'stays' : 'stay'} on your list`
-					: 'all in the cart'}
+				{ticked} ticked
 			</p>
-			<Button disabled={disabled} onClick={onDone}>
-				done shopping
+			<Button disabled={disabled} onClick={onClear}>
+				clear ticked
 			</Button>
 		</motion.div>
 	)
@@ -350,48 +299,6 @@ function GroceryBar({ done, total }: { done: number; total: number }) {
 				style={filled}
 			/>
 		</span>
-	)
-}
-
-// The two ways to sort, as the recipe page's steps are: words with a line
-// under the one showing.
-function SortSwitch({
-	sorting,
-	onSort,
-	hidden = false,
-}: {
-	sorting: Sorting
-	onSort: (sorting: Sorting) => void
-	hidden?: boolean
-}) {
-	const option = (value: Sorting, label: string) => (
-		<button
-			type="button"
-			aria-pressed={sorting === value}
-			onClick={() => onSort(value)}
-			className={cn(
-				'-mb-px inline-flex min-h-9 items-center border-b-2 text-sm font-semibold transition-colors',
-				sorting === value
-					? 'border-foreground text-foreground font-bold'
-					: 'text-muted-foreground hover:text-foreground border-transparent',
-			)}
-		>
-			{label}
-		</button>
-	)
-
-	return (
-		<fieldset
-			inert={hidden}
-			className={cn(
-				'flex items-center justify-center gap-6',
-				hidden && 'invisible',
-			)}
-		>
-			<legend className="sr-only">sort by</legend>
-			{option('aisle', 'by aisle')}
-			{option('recipe', 'by recipe')}
-		</fieldset>
 	)
 }
 
@@ -435,23 +342,29 @@ function Aisle({
 	)
 }
 
-// How far a row slides left before letting go takes it off the list.
-const swipeAway = 96
-
-// A row on the list: all of it ticks, and in the shop it is a target a thumb
-// finds without looking. Swiped left, it comes off the list, bought or not,
-// so it never reaches the pantry; the toast brings it back. Changing the
-// item is for edit.
+// A row on the list: its box and picture tick, and its words open it to change
+// in place. Swiped left, it comes off the list, bought or not, so it never
+// reaches the pantry; the toast brings it back.
 function GroceryRow({
 	item,
 	sayFor,
 	fresh,
+	editing,
+	onEdit,
+	onEdited,
+	onChange,
+	onUnits,
 	onCheck,
 	onRemove,
 }: {
 	item: Item
 	sayFor: boolean
 	fresh: boolean
+	editing: boolean
+	onEdit: () => void
+	onEdited: () => void
+	onChange: (text: string) => void
+	onUnits: () => void
 	onCheck: (checked: boolean) => void
 	onRemove: () => void
 }) {
@@ -482,7 +395,8 @@ function GroceryRow({
 				</span>
 			) : null}
 			<motion.div
-				drag="x"
+				// Being typed in, a slide picks out words.
+				drag={editing ? false : 'x'}
 				dragDirectionLock
 				dragConstraints={{ left: 0, right: 0 }}
 				dragElastic={{ left: 0.8, right: 0 }}
@@ -494,7 +408,7 @@ function GroceryRow({
 				onDragEnd={(_, info) => {
 					setSwiping(false)
 
-					if (info.offset.x < -swipeAway || info.velocity.x < -800) onRemove()
+					if (swipedAway(info)) onRemove()
 				}}
 				onClickCapture={(event) => {
 					if (!swiped.current) return
@@ -509,186 +423,32 @@ function GroceryRow({
 					fresh && 'bg-kitchen-yolk/30',
 				)}
 			>
-				<GroceryLine
-					id={`tick-${item.id}`}
-					item={item}
-					checked={!!item.checkedAt}
-					sayFor={sayFor}
-					onCheck={onCheck}
-				/>
+				{editing ? (
+					<EditLine
+						item={item}
+						checked={!!item.checkedAt}
+						onChange={onChange}
+						onUnits={onUnits}
+						onCheck={onCheck}
+						onRemove={onRemove}
+						onDone={onEdited}
+					/>
+				) : (
+					<GroceryLine
+						id={`tick-${item.id}`}
+						item={item}
+						checked={!!item.checkedAt}
+						sayFor={sayFor}
+						onCheck={onCheck}
+						onEdit={onEdit}
+					/>
+				)}
 			</motion.div>
 		</motion.li>
 	)
 }
 
-// The list to change: each item's name to retype, its amount a step up or
-// down, and a cross to take it off, by aisle.
-function PlanList({
-	items,
-	heading: Heading,
-	onChange,
-	onUnits,
-	onRemove,
-}: {
-	items: Item[]
-	heading: 'h2' | 'h3'
-	onChange: (item: Item, text: string) => void
-	onUnits: (item: Item) => void
-	onRemove: (item: Item) => void
-}) {
-	const groups = shelved(items).map(({ category, items: aisle }) => ({
-		key: category,
-		label: pantryCategoryLabels[category],
-		items: aisle,
-	}))
-
-	return (
-		<div className="flex flex-col">
-			{groups.map((group) => (
-				<section key={group.key} aria-label={group.label} className="pb-5">
-					{/* As tall as the folding headings out of editing, so the list
-					    holds still between the two. */}
-					<Heading className="flex min-h-11 items-center text-lg">
-						{group.label}
-					</Heading>
-					<ul className="divide-border divide-y">
-						{group.items.map((item) => (
-							<PlanRow
-								key={item.id}
-								item={item}
-								onChange={(text) => onChange(item, text)}
-								onUnits={() => onUnits(item)}
-								onRemove={() => onRemove(item)}
-							/>
-						))}
-					</ul>
-				</section>
-			))}
-		</div>
-	)
-}
-
-// One item to change: its name in place, its amount on a stepper whose
-// label opens the units, and a cross.
-function PlanRow({
-	item,
-	onChange,
-	onUnits,
-	onRemove,
-}: {
-	item: Item
-	onChange: (text: string) => void
-	onUnits: () => void
-	onRemove: () => void
-}) {
-	const amount = amountOf(item.text)
-	const name = amount ? amount.rest : item.text
-	const [draft, setDraft] = useState(name)
-	// A rename made elsewhere (the sheet) starts the draft over; stepping the
-	// amount leaves the name, and the row's focus, alone.
-	const [seenName, setSeenName] = useState(name)
-
-	if (name !== seenName) {
-		setSeenName(name)
-		setDraft(name)
-	}
-
-	// Escape cancels the edit; the blur it causes must not save it.
-	const cancelled = useRef(false)
-	const look = ingredientItemLook(item.text)
-
-	// The name as typed, kept with the amount it had.
-	function commit() {
-		if (cancelled.current) {
-			cancelled.current = false
-
-			return
-		}
-
-		const next = draft.trim()
-
-		if (!next || next === name) {
-			setDraft(name)
-
-			return
-		}
-
-		onChange(amount ? withAmount(amount.quantity, amount.unit, next) : next)
-	}
-
-	const step =
-		'grid size-9 shrink-0 place-items-center rounded-md transition-colors hover:bg-muted/60 disabled:opacity-40'
-
-	return (
-		<li data-grocery={item.id} className="min-h-14 py-1.5 pr-1.5 pl-3">
-			<div className="flex items-center gap-2">
-				<span aria-hidden className="grid size-7 shrink-0 place-items-center">
-					{look ? <PantrySprite look={look} className="size-7" /> : null}
-				</span>
-				<input
-					aria-label={`name of ${item.text}`}
-					value={draft}
-					maxLength={200}
-					onChange={(event) => setDraft(event.target.value)}
-					onBlur={commit}
-					onKeyDown={(event) => {
-						if (event.key === 'Enter') event.currentTarget.blur()
-
-						if (event.key === 'Escape') {
-							cancelled.current = true
-							setDraft(name)
-							event.currentTarget.blur()
-						}
-					}}
-					className={cn(
-						'border-input/60 focus:border-foreground min-w-0 flex-1 border-b border-dashed bg-transparent py-1 text-base outline-none',
-						item.checkedAt && 'text-muted-foreground line-through',
-					)}
-				/>
-				<div className="border-input flex shrink-0 items-center rounded-md border">
-					<button
-						type="button"
-						aria-label={`less ${name}`}
-						disabled={!amount}
-						onClick={() => onChange(stepShopping(item.text, -1))}
-						className={step}
-					>
-						<MinusIcon size={14} weight="bold" aria-hidden />
-					</button>
-					<button
-						type="button"
-						aria-label={`amount of ${name}, change units`}
-						aria-haspopup="dialog"
-						onClick={onUnits}
-						className="hover:bg-muted/60 min-w-10 px-1 text-sm font-bold tabular-nums transition-colors"
-					>
-						{amount ? withAmount(amount.quantity, amount.unit, '').trim() : '–'}
-					</button>
-					<button
-						type="button"
-						aria-label={`more ${name}`}
-						onClick={() => onChange(stepShopping(item.text, 1))}
-						className={step}
-					>
-						<PlusIcon size={14} weight="bold" aria-hidden />
-					</button>
-				</div>
-				<button
-					type="button"
-					aria-label={`remove ${item.text}`}
-					onClick={onRemove}
-					className="text-muted-foreground hover:text-foreground hover:bg-muted/60 grid size-10 shrink-0 place-items-center rounded-md transition-colors"
-				>
-					<XIcon size={16} weight="bold" aria-hidden />
-				</button>
-			</div>
-			<ForRecipes recipes={item.recipes} className="pb-1 pl-9" />
-		</li>
-	)
-}
-
-// The recipes a line is for, each a way back to it. In the shop the row stays
-// the food's name alone; the reason is here, where the list is changed.
+// The recipes a line is for, each a way back to it.
 function ForRecipes({
 	recipes,
 	onNavigate,

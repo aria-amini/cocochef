@@ -6,7 +6,6 @@ import {
 	type PartCount,
 	proteinGroupOf,
 } from '../assistant/meal-parts'
-import { toBuy } from './effort-choices'
 
 export type Dinner = FoundRecipe & { recipeId: string; imageUrl: string }
 
@@ -77,21 +76,23 @@ export function dinners(
 	)
 }
 
-// Its time, and what is still to buy for a kitchen that has some of it.
+// Its time.
 export function dinnerFacts(recipe: FoundRecipe) {
-	const buy = recipe.stock?.have ? toBuy(recipe) : undefined
-
 	return [
 		recipe.totalMinutes
 			? recipe.totalMinutes < 120
 				? `${recipe.totalMinutes} min`
 				: `${Math.round(recipe.totalMinutes / 60)} hours`
 			: null,
-		buy === undefined ? null : buy ? `${buy} to buy` : 'all home',
 	].filter((fact) => fact !== null)
 }
 
 export type Craving = { part: PartCount; photo: string }
+
+// American food is most of what there is, so it is no answer to what sounds
+// good. Indian takes its place at the front.
+const cravingRank = ({ name, count }: PartCount) =>
+	name === 'indian' ? Infinity : count
 
 // The countries with the most dishes, each with the photo of one of them.
 export function cravings(
@@ -102,8 +103,8 @@ export function cravings(
 	const taken = new Set<string>()
 
 	return cuisines
-		.filter((part) => part.flag && part.count > 0)
-		.sort((a, b) => b.count - a.count)
+		.filter((part) => part.flag && part.count > 0 && part.name !== 'american')
+		.sort((a, b) => cravingRank(b) - cravingRank(a))
 		.flatMap((part) => {
 			const dish = recipes
 				.filter(isDinner)

@@ -1,11 +1,7 @@
 import { siteNameFor } from '@/lib/discover/sites'
 import { resolveStoredImage } from '@/lib/s3'
 
-import {
-	listCookedForUser,
-	listInProgressForUser,
-	listMyDishesForUser,
-} from './plans'
+import { listCookedForUser, listInProgressForUser } from './plans'
 
 // Uploaded photos are stored as keys, and need a fetchable address; one that
 // can't be signed is left off. Each says the site it is from, if any.
@@ -31,7 +27,3 @@ export const inProgressWithPhotos = async (userId: string) =>
 // The last meals cooked, ready to draw.
 export const cookedWithPhotos = async (userId: string) =>
 	withPhotos(await listCookedForUser(userId))
-
-// The cook's own dishes for home, ready to draw.
-export const myDishesWithPhotos = async (userId: string, limit: number) =>
-	withPhotos(await listMyDishesForUser(userId, limit))

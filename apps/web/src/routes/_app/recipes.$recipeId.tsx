@@ -30,7 +30,11 @@ export const Route = createFileRoute('/_app/recipes/$recipeId')({
 			const [, first = '', second = '', third = ''] =
 				recipe.publicPath.split('/')
 
-			const redirection = { replace: true, state: location.state }
+			const redirection = {
+				replace: true,
+				state: location.state,
+				hash: location.hash,
+			}
 
 			if (first === 'sites')
 				throw redirect({

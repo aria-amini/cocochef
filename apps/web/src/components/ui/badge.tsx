@@ -14,10 +14,11 @@ const badgeSizes = {
 }
 
 // `beta` marks what is still settling in, apart from the purple that marks
-// the assistant itself.
+// the assistant itself. `urgent` is what can't wait past tomorrow.
 const badgeTones = {
 	default: '',
 	beta: 'border-kitchen-tomato/40 text-kitchen-tomato',
+	urgent: 'border-kitchen-tomato/40 text-kitchen-tomato',
 }
 
 function Badge({

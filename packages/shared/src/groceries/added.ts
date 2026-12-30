@@ -30,3 +30,9 @@ export function showAdded(count: number) {
 }
 
 export const readAdded = () => added
+
+// What clearing the ticked lines did, for its toast.
+export const clearedWords = (put: number) =>
+	put
+		? `put ${put} ${put === 1 ? 'food' : 'foods'} in your pantry`
+		: 'cleared your list'

@@ -7,15 +7,16 @@ import {
 	listCooked,
 	listInProgress,
 	planCook,
-	startCook,
 	unfinishCook,
-	updateCooking,
 } from '@/lib/cooking/server'
 
 import { groceryCountKey } from '../groceries/added'
 import { cookingKey } from './use-ticks'
 
-export type Plan = { skipped: string[]; plannedAt: Date }
+export type Plan = {
+	skipped: string[]
+	plannedAt: Date
+}
 
 // Also read again when groceries are ticked: food bought for a recipe puts it in
 // progress.
@@ -98,37 +99,20 @@ export function usePlanWrites() {
 		}
 	}
 
-	const plan = (recipeId: string, skipped: string[], plannedAt?: Date) =>
-		write(
+	const plan = (recipeId: string, skipped: string[], plannedAt?: Date) => {
+		return write(
 			recipeId,
 			{ skipped, plannedAt: plannedAt ?? new Date() },
 			async () => {
 				await planCook({ data: { recipeId, skipped, plannedAt } })
 			},
 		)
+	}
 
 	const drop = (recipeId: string) =>
 		write(recipeId, null, async () => {
 			await dropPlan({ data: { recipeId } })
 		})
-
-	// On the stove, with what was in the cart put in the pantry. Says how much
-	// that was.
-	async function start(recipeId: string) {
-		try {
-			return await startCook({ data: { recipeId } })
-		} finally {
-			await refresh()
-		}
-	}
-
-	async function stop(recipeId: string) {
-		try {
-			await updateCooking({ data: { recipeId, action: 'pause' } })
-		} finally {
-			await refresh()
-		}
-	}
 
 	// Not happening: off what's in progress, and its groceries off the list.
 	// Hands back those, for undo.
@@ -152,13 +136,18 @@ export function usePlanWrites() {
 	const restore = (recipeId: string, before: Plan | null) =>
 		before ? plan(recipeId, before.skipped, before.plannedAt) : drop(recipeId)
 
-	// Cooked: off what's in progress, and the food it used up out of the pantry. Hands back
-	// how things stood, for undo.
-	async function finish(recipeId: string, usedUp: string[]) {
+	// Cooked: off what's in progress, and the food it used up out of the pantry,
+	// or out of the cart when it never got there. Hands back how things stood,
+	// for undo.
+	async function finish(
+		recipeId: string,
+		usedUp: string[],
+		fromCart: string[],
+	) {
 		let done: Cooked | undefined
 
 		await write(recipeId, null, async () => {
-			done = await finishCook({ data: { recipeId, usedUp } })
+			done = await finishCook({ data: { recipeId, usedUp, fromCart } })
 		})
 
 		return done
@@ -171,7 +160,7 @@ export function usePlanWrites() {
 		)
 	}
 
-	return { plan, start, stop, drop, remove, putBack, restore, finish, unfinish }
+	return { plan, drop, remove, putBack, restore, finish, unfinish }
 }
 
 type LetGo = NonNullable<Awaited<ReturnType<typeof dropPlan>>>['groceries']
