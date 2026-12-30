@@ -229,6 +229,37 @@ function useShopTaps(recipeId: string) {
 		}
 	}
 
+	// One food left out or wanted after all, whatever else is being skipped: undo
+	// changes only this food too.
+	async function leaveOut(
+		line: string,
+		leave: boolean,
+	): Promise<TakeBack | undefined> {
+		const before = plans.current(recipeId)
+
+		if (!before) return undefined
+
+		const change = async (skipped: boolean, plannedAt?: Date) => {
+			const now = plans.current(recipeId)
+
+			// Cooked or dropped since, there's nothing to skip it for.
+			if (!now) return
+			const rest = now.skipped.filter((other) => other !== line)
+
+			await plans.plan(recipeId, skipped ? [...rest, line] : rest, plannedAt)
+		}
+
+		try {
+			await change(leave)
+
+			return () => change(!leave, before.plannedAt)
+		} catch {
+			toast.error("couldn't save that — try again")
+
+			return undefined
+		}
+	}
+
 	// Said once the writes land, with one undo for all of them.
 	function said(message: string, takeBacks: readonly TakeBack[]) {
 		undoToast(
@@ -248,18 +279,12 @@ function useShopTaps(recipeId: string) {
 	const home = (row: Row) =>
 		!listed(row) && !gone.has(row.line) && (row.home || kept.has(row.line))
 
-	// Still going into the pantry: until it's there, it can't be marked out.
-	const keeping = (row: Row) => kept.has(row.line)
-
-	const planned = () => plans.current(recipeId)
-
 	return {
 		send,
 		out,
 		keep,
-		keeping,
 		plan,
-		planned,
+		leaveOut,
 		said,
 		listed,
 		home,
@@ -285,82 +310,103 @@ export function useFoodSays(recipeId: string, shop: RecipeShop) {
 					? ('skipped' as const)
 					: ('missing' as const)
 
-	async function have(row: Row) {
-		const takeBack = await taps.keep(row)
+	// One change at a time for each food, so a second tap or an undo never
+	// passes a save still going.
+	const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set())
 
-		if (takeBack) taps.said(`put ${row.name} in your pantry`, [takeBack])
+	async function alone(row: Row, change: () => Promise<void>) {
+		setSaving(withLine(row.line))
+
+		try {
+			await change()
+		} finally {
+			setSaving(withoutLines([row.line]))
+		}
 	}
 
-	async function ranOut(row: Row) {
-		const takeBack = await taps.out(row)
+	const said = (row: Row, message: string, takeBacks: readonly TakeBack[]) =>
+		taps.said(message, [
+			() =>
+				alone(row, async () => {
+					await Promise.all(takeBacks.map((takeBack) => takeBack()))
+					await taps.refresh()
+				}),
+		])
 
-		if (takeBack) taps.said(`you're out of ${row.name}`, [takeBack])
-	}
+	const have = (row: Row) =>
+		alone(row, async () => {
+			const takeBack = await taps.keep(row)
+
+			if (takeBack) said(row, `put ${row.name} in your pantry`, [takeBack])
+		})
+
+	const ranOut = (row: Row) =>
+		alone(row, async () => {
+			const takeBack = await taps.out(row)
+
+			if (takeBack) said(row, `you're out of ${row.name}`, [takeBack])
+		})
 
 	// Onto the list, and nothing more: whether that starts the recipe is asked.
-	async function buy(row: Row) {
-		const sent = await taps.send([row])
+	const buy = (row: Row) =>
+		alone(row, async () => {
+			const sent = await taps.send([row])
 
-		if (!sent) return
-		const takeBacks: (TakeBack | undefined)[] = [sent]
+			if (!sent) return
 
-		// Skipped before, it's wanted after all. Read now, the plan has what was
-		// skipped while the list was saving.
-		const now = taps.planned()
+			// Skipped before, it's wanted after all.
+			const wanted = skips.includes(row.line)
+				? await taps.leaveOut(row.line, false)
+				: undefined
 
-		if (now?.skipped.includes(row.line))
-			takeBacks.push(
-				await taps.plan(
-					now.skipped.filter((line) => line !== row.line),
-					now,
-				),
+			said(
+				row,
+				`added ${row.name} to your list`,
+				wanted ? [sent, wanted] : [sent],
 			)
-
-		const landed = takeBacks.flatMap((takeBack) => (takeBack ? [takeBack] : []))
-
-		taps.said(`added ${row.name} to your list`, landed)
-	}
+		})
 
 	// Off the list again, but for what another recipe wants or the cook typed
 	// in themselves.
-	async function unlist(row: Row) {
-		const line = row.onList
+	const unlist = (row: Row) =>
+		alone(row, async () => {
+			const line = row.onList
 
-		if (!line) return
+			if (!line) return
 
-		const rest = apart(line.text, row.adds)
-		const made = line.recipes.some(({ id, made }) => id === recipeId && made)
+			const rest = apart(line.text, row.adds)
+			const made = line.recipes.some(({ id, made }) => id === recipeId && made)
 
-		const stays = line.recipes.length > 1 || (!made && rest !== undefined)
+			const stays = line.recipes.length > 1 || (!made && rest !== undefined)
 
-		try {
-			await inTurn(async () => {
-				if (stays)
-					await leaveGrocery({
-						data: { id: line.id, recipeId, text: rest ?? line.text },
-					})
-				else await deleteGrocery({ data: { id: line.id } })
-			})
-			toast(`took ${row.name} off your list`)
-		} catch {
-			toast.error("couldn't update the list — try again")
-		}
+			try {
+				await inTurn(async () => {
+					if (stays)
+						await leaveGrocery({
+							data: { id: line.id, recipeId, text: rest ?? line.text },
+						})
+					else await deleteGrocery({ data: { id: line.id } })
+				})
+				toast(`took ${row.name} off your list`)
+			} catch {
+				toast.error("couldn't update the list — try again")
+			}
 
-		await taps.refresh()
-	}
+			await taps.refresh()
+		})
 
 	// Made without it: only said of a recipe in progress, and only for this
 	// cook of it.
-	async function skip(row: Row) {
-		if (!plan.data) return
-		const takeBack = await taps.plan([...skips, row.line], plan.data)
+	const skip = (row: Row) =>
+		alone(row, async () => {
+			const takeBack = await taps.leaveOut(row.line, true)
 
-		if (takeBack) taps.said(`leaving out ${row.name}`, [takeBack])
-	}
+			if (takeBack) said(row, `leaving out ${row.name}`, [takeBack])
+		})
 
 	return {
 		stateOf,
-		saving: taps.keeping,
+		saving: (row: Row) => saving.has(row.line),
 		have,
 		ranOut,
 		buy,

@@ -912,10 +912,45 @@ describe('recipe detail', () => {
 			.poll(() => planState.plans.get('recipe-1')?.skipped)
 			.toEqual(['½ cup cilantro', '1 avocado'])
 
+		// Not on the list yet, it can't come off.
+		await mark(screen, 'cilantro: on your list').click()
+		await expect
+			.element(page.getByRole('menuitem', { name: 'take off my list' }))
+			.toHaveAttribute('aria-disabled', 'true')
+		await userEvent.keyboard('{Escape}')
+
 		list.resolve()
 		await expect
 			.poll(() => planState.plans.get('recipe-1')?.skipped)
 			.toEqual(['1 avocado'])
+	})
+
+	test('undoing one food left out keeps another still saving', async () => {
+		if (!recipeState.recipe) throw new Error('recipe was not seeded')
+		recipeState.recipe.ingredients = ['½ cup cilantro', '1 avocado']
+		pantryState.items = [kept('milk')]
+		planState.plans.set('recipe-1', { skipped: [], plannedAt: new Date() })
+
+		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
+
+		await mark(screen, 'cilantro: missing').click()
+		await page.getByRole('menuitem', { name: 'leave it out' }).click()
+		const undo = page.getByRole('button', { name: 'undo' })
+		await expect.element(undo).toBeVisible()
+
+		const { promise, resolve } = held()
+		gate.now.plan = promise
+		await mark(screen, 'avocado: missing').click()
+		await page.getByRole('menuitem', { name: 'leave it out' }).click()
+		await expect.element(mark(screen, 'avocado: leaving it out')).toBeVisible()
+		await undo.click()
+		await expect.element(mark(screen, 'cilantro: missing')).toBeVisible()
+
+		resolve()
+		await expect
+			.poll(() => planState.plans.get('recipe-1')?.skipped)
+			.toEqual(['1 avocado'])
+		await expect.element(mark(screen, 'avocado: leaving it out')).toBeVisible()
 	})
 
 	test('waits for a food to reach the pantry before it can run out', async () => {

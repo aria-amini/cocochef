@@ -48,7 +48,6 @@ export function FoodMark({
 		key: 'out',
 		label: "i'm out of it",
 		icon: XIcon,
-		disabled: says.saving(row),
 		onSelect: () => void says.ranOut(row),
 	}
 
@@ -79,7 +78,7 @@ export function FoodMark({
 			label={`${row.name}: ${look.says}`}
 			mark={look.mark}
 			tone={look.tone}
-			items={items}
+			items={items.map((item) => ({ ...item, disabled: says.saving(row) }))}
 		/>
 	)
 }
