@@ -28,6 +28,7 @@ type ShelfState = {
 	hang: boolean
 	// The last meals cooked.
 	cooked: Awaited<ReturnType<typeof listCooked>>
+	cookedFails?: boolean
 	// The next read of the shelf waits for this.
 	read?: Promise<void> | undefined
 }
@@ -66,7 +67,11 @@ vi.mock('@/lib/home/server', () => ({
 
 vi.mock('@/lib/cooking/server', async (importOriginal) => ({
 	...(await importOriginal<object>()),
-	listCooked: async () => shelfState.cooked,
+	listCooked: async () => {
+		if (shelfState.cookedFails) throw new Error('unavailable')
+
+		return shelfState.cooked
+	},
 	listInProgress: async () => [],
 }))
 
@@ -163,6 +168,7 @@ describe('recipes shelf', () => {
 		shelfState.read = undefined
 		shelfState.cooked = []
 		gallery.publish.mockReset().mockResolvedValue({ handle: 'cook' })
+		shelfState.cookedFails = false
 		saves.remove.mockReset().mockResolvedValue(null)
 		saves.save.mockReset().mockResolvedValue(null)
 		discovery.import
@@ -221,6 +227,25 @@ describe('recipes shelf', () => {
 		await expect
 			.poll(() => gallery.publish.mock.calls)
 			.toEqual([[{ data: { publish: ['recipe-1'], unpublish: ['recipe-2'] } }]])
+	})
+
+	test('says when what was cooked could not be read, and tries again', async () => {
+		shelfState.cookedFails = true
+
+		const { screen } = await renderRoute({
+			path: '/recipes',
+			session: testSession,
+		})
+
+		await screen.getByRole('button', { name: 'cooked', exact: true }).click()
+		const again = screen.getByRole('button', { name: 'try again' })
+		await expect.element(again).toBeVisible()
+
+		shelfState.cookedFails = false
+		await again.click()
+		await expect
+			.element(screen.getByText('recipes you finish cooking show here'))
+			.toBeVisible()
 	})
 
 	test('shows what was cooked lately, and when', async () => {

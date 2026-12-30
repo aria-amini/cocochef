@@ -126,7 +126,8 @@ function Shelf() {
 	const account = authClient.useSession().data?.user
 	const me = viewerId ?? account?.id
 
-	const cooked = useCooked(!!me).data
+	const meals = useCooked(!!me)
+	const cooked = meals.data
 	const { mine, drafts } = shelfSections(recipes, [], me)
 	const written = new Set(drafts)
 	const finished = recipes.filter((recipe) => !written.has(recipe))
@@ -209,6 +210,13 @@ function Shelf() {
 					<MealLog meals={cooked} />
 				) : cooked ? (
 					<None>{noneYet.cooked}</None>
+				) : meals.isError ? (
+					<div className="flex flex-col items-start gap-3">
+						<None>couldn&apos;t load what you cooked</None>
+						<Button variant="outline" onClick={() => void meals.refetch()}>
+							try again
+						</Button>
+					</div>
 				) : null}
 			</PageSection>
 		</ClearOff>
