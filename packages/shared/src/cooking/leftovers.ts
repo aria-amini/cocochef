@@ -30,12 +30,21 @@ export function leavesSome(line: string) {
 	)
 }
 
-// Whether the cook bought more than a recipe needed: two bunches for its one.
-export function boughtMore(bought: string, needed: string) {
+// Whether the cook bought more than a recipe's lines for it needed between
+// them: two bunches for its one.
+export function boughtMore(bought: string, needed: readonly string[]) {
 	const has = amountOf(bought)
-	const takes = amountOf(needed)
 
-	return (
-		!!has && !!takes && has.unit === takes.unit && has.quantity > takes.quantity
-	)
+	if (!has) return false
+
+	let left = has.quantity
+
+	for (const line of needed) {
+		const takes = amountOf(line)
+
+		if (takes?.unit !== has.unit) return false
+		left -= takes.quantity
+	}
+
+	return left > 0
 }

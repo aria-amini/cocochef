@@ -226,7 +226,10 @@ describe('groceries', () => {
 			db,
 		)
 
-		expect((await listGroceriesForUser(userId, db))[0]?.recipes).toEqual(
+		const [onion] = await listGroceriesForUser(userId, db)
+
+		expect(onion?.recipes).toHaveLength(2)
+		expect(onion?.recipes).toEqual(
 			expect.arrayContaining([
 				{ id: pasta, title: 'pasta', made: true },
 				{ id: soup, title: 'soup', made: false },

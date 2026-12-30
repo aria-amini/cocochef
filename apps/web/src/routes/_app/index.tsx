@@ -278,7 +278,8 @@ function Dinners({
 			? rows.uses.dishes.map((dish) => ({ ...dish, uses: usingUp }))
 			: undefined
 
-	const takers = using.data ?? usingFirst
+	const usable = using.data ?? usingFirst
+	const takers = usable && fresh(usable)
 	const title = started.length ? 'make something else' : 'what to make'
 
 	const lots = ({ data }: typeof morePopular) =>
@@ -326,7 +327,7 @@ function Dinners({
 			words: 'use up',
 			icon: TimerIcon,
 			dishes: usingUp.length
-				? fresh(takers ?? []).map((dish) => ({
+				? (takers ?? []).map((dish) => ({
 						...asDish(dish),
 						// Which of them it takes, when that isn't all.
 						detail:

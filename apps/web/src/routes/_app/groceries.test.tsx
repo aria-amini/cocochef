@@ -461,6 +461,19 @@ describe('groceries', () => {
 		await expectIsolatedScreenshot(sheet, 'groceries-item')
 		await sheet.getByRole('button', { name: 'done' }).click()
 		await expect.poll(() => list.items[0]?.text).toBe('1 lb red onion')
+
+		// A name still being typed as the units open is kept.
+		await screen.getByRole('button', { name: 'edit 1 lb red onion' }).click()
+		await screen
+			.getByRole('textbox', { name: 'name of 1 lb red onion' })
+			.fill('shallots')
+		await screen
+			.getByRole('button', { name: 'amount of red onion, change units' })
+			.click()
+		await expect.poll(() => list.items[0]?.text).toBe('1 lb shallots')
+		await page.getByRole('button', { name: 'done', exact: true }).click()
+		await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
+		expect(list.items[0]?.text).toBe('1 lb shallots')
 	})
 
 	test('says when everything is in the cart', async () => {
