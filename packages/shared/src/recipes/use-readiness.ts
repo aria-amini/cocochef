@@ -26,6 +26,7 @@ import {
 import { groceryCountKey, showAdded } from '../groceries/added'
 import { stepShopping } from '../groceries/amounts'
 import { inTurn } from '../groceries/use-next-grocery'
+import { beforeKept } from '../pantry/before-kept'
 import { foodKey, type Readiness as ReadyCount } from '../pantry/readiness'
 import { undoToast } from '../utils/undo-toast'
 import { type RecipeShop, together, withAmountSaid } from './use-recipe-shop'
@@ -191,12 +192,13 @@ function useShopTaps(recipeId: string) {
 
 			if (item) {
 				// Past its days, it's still there but no fresher.
-				const now =
-					item.stale && item.spoils && item.level !== 'out'
-						? await keepPantryItem({ data: { id: item.id } })
-						: await setPantryItemLevel({
-								data: { id: item.id, level: 'plenty' },
-							})
+				const aged = item.stale && item.spoils && item.level !== 'out'
+
+				const now = aged
+					? await keepPantryItem({ data: { id: item.id } })
+					: await setPantryItemLevel({
+							data: { id: item.id, level: 'plenty' },
+						})
 
 				await client.invalidateQueries({ queryKey: ['pantry'] })
 				// Read again, the pantry says it: what it says from here on wins.
@@ -208,6 +210,7 @@ function useShopTaps(recipeId: string) {
 						await restorePantryItem({
 							data: {
 								...item,
+								...beforeKept(item, now, !aged),
 								spriteKey: item.spriteKey ?? undefined,
 								over: now.confirmedAt,
 							},

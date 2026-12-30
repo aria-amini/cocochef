@@ -150,6 +150,7 @@ type KeptFood = {
 	level: 'plenty' | 'low' | 'out'
 	stale: boolean
 	spoils: boolean
+	quantity?: number
 	confirmedAt: Date
 }
 
@@ -253,8 +254,10 @@ const planState = vi.hoisted(() => {
 	const cooked: string[] = []
 	// The lines the last cook said it used up straight from the cart.
 	const fromCart: string[] = []
+	// The pantry's food it said it used up.
+	const usedUp: string[] = []
 
-	return { plans, stove, cooked, fromCart }
+	return { plans, stove, cooked, fromCart, usedUp }
 })
 
 vi.mock('@/lib/cooking/server', () => ({
@@ -312,7 +315,7 @@ vi.mock('@/lib/cooking/server', () => ({
 	finishCook: async ({
 		data,
 	}: {
-		data: { recipeId: string; fromCart?: string[] }
+		data: { recipeId: string; usedUp: string[]; fromCart?: string[] }
 	}) => {
 		await gate.now.finish
 		const plan = planState.plans.get(data.recipeId) ?? null
@@ -321,6 +324,7 @@ vi.mock('@/lib/cooking/server', () => ({
 		planState.stove.delete(data.recipeId)
 		planState.cooked.push(data.recipeId)
 		planState.fromCart = data.fromCart ?? []
+		planState.usedUp = data.usedUp
 
 		return { plan, items: [] }
 	},
@@ -908,6 +912,28 @@ describe('recipe detail', () => {
 		await screen.getByRole('button', { name: 'done cooking' }).click()
 		await expect.poll(() => planState.cooked).toEqual(['recipe-1'])
 		expect(planState.fromCart).toEqual(['ribs'])
+	})
+
+	test('uses up what a cook took all of, and leaves the rest at home', async () => {
+		if (!recipeState.recipe) throw new Error('recipe was not seeded')
+		recipeState.recipe.ingredients = [
+			'1 avocado',
+			'2 cucumbers',
+			'2 tbsp cilantro',
+		]
+		recipeState.recipe.steps = []
+		pantryState.items = [
+			{ ...kept('avocados'), spoils: true, quantity: 4 },
+			{ ...kept('cucumbers'), spoils: true, quantity: 2 },
+			{ ...kept('cilantro'), spoils: true },
+		]
+
+		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
+
+		await expect.element(tick(screen, 'avocado')).toBeChecked()
+		await screen.getByRole('button', { name: 'done cooking' }).click()
+		await expect.poll(() => planState.cooked).toEqual(['recipe-1'])
+		expect(planState.usedUp).toEqual([kept('cucumbers').id])
 	})
 
 	test('stays where the cook went when a cook finishes after they leave', async () => {
