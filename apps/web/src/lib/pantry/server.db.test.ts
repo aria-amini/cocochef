@@ -4,13 +4,15 @@ import {
 	test,
 	type Database,
 } from '@tests/support/fixtures/db'
+import { eq } from 'drizzle-orm'
 
-import { user } from '@/db/schema'
+import { pantryItems, user } from '@/db/schema'
 
 import {
 	createPantryItemForUser,
 	createPantryItemsForUser,
 	deletePantryItemForUser,
+	keepPantryItemForUser,
 	listPantryForUser,
 	restockPantryForUser,
 	restorePantryItemForUser,
@@ -202,6 +204,48 @@ describe('pantry', () => {
 		expect(await restorePantryItemForUser(other, back, db)).toBeNull()
 		await restorePantryItemForUser(userId, back, db)
 		expect(await listPantryForUser(userId, db)).toEqual([item])
+	})
+
+	test('takes back food said to be still there, dates and all', async ({
+		db,
+	}) => {
+		const userId = await seedUser(db)
+		const bought = new Date('2026-01-01T12:00:00Z')
+
+		const made = await createPantryItemForUser(
+			userId,
+			{ name: 'lemons', category: 'fruit' },
+			db,
+		)
+
+		if (!made) throw new Error('lemons were not added')
+
+		const [old] = await db
+			.update(pantryItems)
+			.set({ boughtAt: bought, confirmedAt: bought })
+			.where(eq(pantryItems.id, made.id))
+			.returning()
+
+		const kept = await keepPantryItemForUser(userId, made.id, db)
+
+		if (!old || !kept) throw new Error('lemons were not seeded')
+
+		const was = { ...old, spriteKey: undefined }
+		await restorePantryItemForUser(
+			userId,
+			{ ...was, over: kept.confirmedAt },
+			db,
+		)
+		expect(await listPantryForUser(userId, db)).toEqual([old])
+
+		// Changed again since, it's left alone.
+		const out = await setPantryItemLevelForUser(userId, made.id, 'out', db)
+		await restorePantryItemForUser(
+			userId,
+			{ ...was, over: kept.confirmedAt },
+			db,
+		)
+		expect(await listPantryForUser(userId, db)).toEqual([out])
 	})
 
 	test('puts shopping away: tops up what is kept, adds the rest', async ({

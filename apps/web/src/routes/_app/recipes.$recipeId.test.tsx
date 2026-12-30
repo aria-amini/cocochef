@@ -1050,6 +1050,8 @@ describe('recipe detail', () => {
 			'2 lb short ribs',
 			'1 tbsp fish sauce',
 			'2 tbsp chopped parsley',
+			'1 bunch cilantro',
+			'2 tbsp fresh cilantro',
 		]
 		// With no steps to tick, it's still cooked.
 		recipeState.recipe.steps = []
@@ -1058,6 +1060,8 @@ describe('recipe detail', () => {
 			['ribs', '2 lb short ribs'],
 			['sauce', '1 bottle fish sauce'],
 			['parsley', '1 bunch parsley'],
+			// The spoonful leaves most of the second.
+			['cilantro', '2 bunches cilantro'],
 		].map(([id = '', text = '']) => ({
 			id,
 			text,

@@ -107,8 +107,12 @@ export function useCookDone(recipeId: string, shop: RecipeShop) {
 	// pantry and from the cart. The rest of a bottle or a bunch stays in the cart,
 	// for clearing it to put away. Whether it was saved.
 	async function cooked() {
+		// A spoonful takes none of another bunch: what it's bought as isn't what it
+		// uses.
 		const neededOf = (id: string) =>
-			shop.rows.flatMap((row) => (row.onList?.id === id ? [row.adds] : []))
+			shop.rows.flatMap((row) =>
+				row.onList?.id === id && !leavesSome(row.line) ? [row.adds] : [],
+			)
 
 		try {
 			const done = await plans.finish(
