@@ -33,7 +33,10 @@ const list = vi.hoisted(() => {
 	// The next read of the list waits for this.
 	const read: HeldRead = {}
 
-	return { items, signedOut: false, stocked, read }
+	// Clearing the cart waits for this.
+	const clear: HeldRead = {}
+
+	return { items, signedOut: false, stocked, read, clear }
 })
 
 const make = (text: string, extra: Partial<Item> = {}): Item => ({
@@ -131,17 +134,18 @@ vi.mock('@/lib/groceries/server', () => ({
 
 		return Promise.resolve()
 	},
-	clearCheckedGroceries: () => {
+	clearCheckedGroceries: async () => {
+		await list.clear.held
 		const ticked = list.items.filter((item) => item.checkedAt)
 		list.stocked.push(...ticked.map((item) => item.id))
 		list.items = list.items.filter((item) => !item.checkedAt)
 
-		return Promise.resolve({
+		return {
 			cleared: ticked.length,
 			restocked: 0,
 			added: ticked.length,
 			undo: { lines: [], topped: [], made: [] },
-		})
+		}
 	},
 	restoreCart: () => Promise.resolve([]),
 	leaveGrocery: vi.fn(),
@@ -198,6 +202,7 @@ describe('groceries', () => {
 		list.items = []
 		list.signedOut = false
 		list.read.held = undefined
+		list.clear.held = undefined
 		list.stocked.length = 0
 		kept.items = []
 		sharing.link = null
@@ -502,6 +507,31 @@ describe('groceries', () => {
 		await expect
 			.poll(() => router.state.location.pathname, { timeout: 10_000 })
 			.toBe('/')
+	})
+
+	test('clearing the list stays where the cook went meanwhile', async () => {
+		list.items = [make('milk', { checkedAt: new Date() })]
+		let resolve: () => void = () => undefined
+
+		const promise = new Promise<void>((done) => {
+			resolve = done
+		})
+
+		list.clear.held = promise
+
+		const { screen, router } = await renderRoute({
+			path: '/groceries',
+			session,
+		})
+
+		await screen.getByRole('button', { name: 'clear ticked' }).click()
+		// The kitchen waits for the list to settle, so its page is still loading.
+		void router.navigate({ to: '/pantry' })
+		await expect.poll(() => router.state.location.pathname).toBe('/pantry')
+		resolve()
+		await expect.poll(() => list.stocked).toHaveLength(1)
+		await new Promise((done) => setTimeout(done, 200))
+		expect(router.state.location.pathname).toBe('/pantry')
 	})
 
 	test('finishes a food from its first letters, and steps its amount', async () => {

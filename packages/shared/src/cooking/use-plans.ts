@@ -28,7 +28,13 @@ const planKey = (recipeId: string) => [...plansKey, 'recipe', recipeId]
 export function usePlan(recipeId: string, enabled: boolean) {
 	return useQuery({
 		queryKey: planKey(recipeId),
-		queryFn: () => getPlan({ data: { recipeId } }),
+		// Read before a change lands, it would show without it, and the next
+		// change would be made on top of that.
+		queryFn: async () => {
+			await last
+
+			return getPlan({ data: { recipeId } })
+		},
 		enabled,
 		staleTime: 0,
 	})

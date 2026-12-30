@@ -12,7 +12,7 @@ import {
 	resolveSpriteLook,
 } from '@cocochef/shared/pantry/sprites'
 import { PlusIcon, ShareNetworkIcon, TrashIcon } from '@phosphor-icons/react'
-import { Link } from '@tanstack/react-router'
+import { Link, useRouter } from '@tanstack/react-router'
 import {
 	AnimatePresence,
 	LayoutGroup,
@@ -111,15 +111,21 @@ export function GroceryList({
 		clearTicked,
 	} = groceries
 
+	const router = useRouter()
+
 	// The item being changed in its row.
 	const [editId, setEditId] = useState<string>()
 	const [ending, setEnding] = useState(false)
 	const left = items.length - inCart.length
 
 	async function finish() {
+		const entry = () => router.state.location.state.__TSR_key
+		const here = entry()
+
 		setEnding(true)
 
-		if ((await clearTicked()) && !left) onCleared?.()
+		// Left meanwhile, the cook stays where they went.
+		if ((await clearTicked()) && !left && entry() === here) onCleared?.()
 		setEnding(false)
 	}
 

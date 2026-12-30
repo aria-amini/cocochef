@@ -141,16 +141,21 @@ function useShopTaps(recipeId: string) {
 			// Off the list again: lines this made go, and ones shared with
 			// another recipe go back to that recipe's share.
 			return async () => {
-				await inTurn(() =>
-					Promise.all([
+				await inTurn(async () => {
+					// All of them land before the next change does, even when one fails.
+					const done = await Promise.allSettled([
 						...fresh.map((line) => deleteGrocery({ data: { id: line.id } })),
 						...shared.map((line) =>
 							leaveGrocery({
 								data: { id: line.id, recipeId, text: line.text.slice(0, 200) },
 							}),
 						),
-					]),
-				)
+					])
+
+					const failed = done.find((each) => each.status === 'rejected')
+
+					if (failed) throw failed.reason
+				})
 			}
 		} catch {
 			toast.error("couldn't add those — try again")
