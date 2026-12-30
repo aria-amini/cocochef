@@ -11,9 +11,10 @@ import { toBuy } from './effort-choices'
 export type Dinner = FoundRecipe & { recipeId: string; imageUrl: string }
 
 // Goes beside dinner rather than being it. A sauce or rice is that only by
-// itself: "chicken with peanut sauce" is dinner.
+// itself: "chicken with peanut sauce" is dinner. So are cabbage rolls, where
+// dinner rolls are bread.
 const besideDinner =
-	/\b(?:bread|focaccia|pita bread|biscuits?|rolls|scones?|pancakes?|waffles?|torta|deviled eggs)\b|^(?!.*\b(?:with|in)\b).*\b(?:hummus|dip|sauce|dressing|(?:basmati|jasmine|white|brown) rice)$/i
+	/\b(?:bread|focaccia|pita bread|biscuits?|(?:dinner|yeast|crescent|garlic|potato|cinnamon) rolls|scones?|pancakes?|waffles?|torta|deviled eggs)\b|^(?!.*\b(?:with|in)\b).*\b(?:hummus|dip|sauce|dressing|(?:basmati|jasmine|white|brown) rice)$/i
 
 // What makes a dish dinner on its own: what it is made of, or its kind. A
 // salad or a tray of vegetables with neither goes beside one.

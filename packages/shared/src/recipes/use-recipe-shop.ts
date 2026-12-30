@@ -28,7 +28,8 @@ export function useRecipeShop(
 	// Still finding out what's home. A read that failed is done, with nothing
 	// known.
 	const reading =
-		session.isPending || (signedIn && (pantry.isPending || list.isPending))
+		enabled &&
+		(session.isPending || (signedIn && (pantry.isPending || list.isPending)))
 
 	const kept = pantry.data ?? []
 

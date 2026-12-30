@@ -447,6 +447,8 @@ export type PutAway = {
 		text: string
 		brand?: string | null | undefined
 		recipes: string[]
+		// Which of those made the line. A put-away from an older app doesn't say.
+		madeFor?: string[] | undefined
 		checkedAt: string
 		createdAt: string
 	}[]
@@ -517,6 +519,9 @@ export async function clearCheckedGroceriesForUser(
 				brand: line.brand,
 				recipes: marks
 					.filter((mark) => mark.itemId === line.id)
+					.map((mark) => mark.recipeId),
+				madeFor: marks
+					.filter((mark) => mark.itemId === line.id && mark.made)
 					.map((mark) => mark.recipeId),
 				checkedAt: (line.checkedAt ?? new Date()).toISOString(),
 				createdAt: line.createdAt.toISOString(),
@@ -595,7 +600,11 @@ export async function restoreCartForUser(
 		const wanted = undo.lines
 			.filter((line) => came.has(line.id))
 			.flatMap((line) =>
-				line.recipes.map((recipeId) => ({ itemId: line.id, recipeId })),
+				line.recipes.map((recipeId) => ({
+					itemId: line.id,
+					recipeId,
+					made: line.madeFor?.includes(recipeId) ?? false,
+				})),
 			)
 
 		await markRecipes(tx, userId, wanted)

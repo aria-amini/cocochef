@@ -437,6 +437,28 @@ describe('groceries', () => {
 			expect(await listGroceriesForUser(userId, db)).toHaveLength(2)
 		})
 
+		test('still knows which recipe made a line once a put-away is taken back', async ({
+			db,
+		}) => {
+			const userId = await seedUser(db)
+			const pasta = await seedRecipe(db, userId, 'pasta')
+
+			const [lemon] = await addGroceriesForUser(
+				userId,
+				[{ text: 'lemon', recipeIds: [pasta] }],
+				db,
+			)
+
+			await setGroceryCheckedForUser(userId, lemon!.id, true, db)
+			const { undo } = await clearCheckedGroceriesForUser(userId, db)
+			await restoreCartForUser(userId, undo, db)
+			await setGroceryCheckedForUser(userId, lemon!.id, false, db)
+
+			expect((await recipeLinesForUser(userId, pasta, db)).going).toEqual([
+				lemon!.id,
+			])
+		})
+
 		test('makes one item of two lines for the same food', async ({ db }) => {
 			const userId = await seedUser(db)
 

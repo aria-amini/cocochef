@@ -33,7 +33,11 @@ vi.mock('@/lib/cooking/server', () => ({
 
 			server.active = true
 		} else if (!server.active) throw new Error('Start cooking first')
-		else if (data.item) server.checked.push(data.item)
+		else if (data.item) {
+			server.checked = server.checked.filter((item) => item !== data.item)
+
+			if (data.done) server.checked.push(data.item)
+		}
 	},
 }))
 
