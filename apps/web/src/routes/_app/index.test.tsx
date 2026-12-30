@@ -10,6 +10,7 @@ import {
 	test,
 	vi,
 } from 'vite-plus/test'
+import { page } from 'vite-plus/test/browser'
 
 import type { homeNow } from '@/lib/home/server'
 
@@ -33,7 +34,6 @@ vi.mock('@/lib/home/server', () => ({
 
 // Nothing in progress unless a test says so.
 vi.mock('@/lib/cooking/server', () => ({
-	listActiveCooking: async () => [],
 	getCooking: async () => null,
 	listCooked: async () => [],
 	startCook: vi.fn(async () => ({ putAway: 0 })),
@@ -224,6 +224,21 @@ describe('home', () => {
 			.element(tonight.getByRole('link', { name: 'keep cooking' }))
 			.toHaveAttribute('href', '/recipes/pasta#steps')
 		await expectPageScreenshot(screen.container, 'home-cooking')
+	})
+
+	test('takes a recipe never planned off the stove', async () => {
+		homeHas({ cooking })
+
+		const { screen } = await renderRoute({ path: '/', session })
+
+		await screen
+			.getByRole('button', { name: 'miso butter pasta options' })
+			.click()
+		homeHas({})
+		await page.getByRole('menuitem', { name: 'remove' }).click()
+		await expect
+			.element(screen.getByRole('link', { name: 'keep cooking' }))
+			.not.toBeInTheDocument()
 	})
 
 	test('fills the progress bar once every step is done', async () => {

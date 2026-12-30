@@ -482,6 +482,30 @@ describe('a recipe and its groceries', () => {
 		expect(await getPlanForUser(userId, recipeId, db)).not.toBeNull()
 	})
 
+	test("undo leaves a line the cook typed as theirs, not the recipe's", async ({
+		db,
+	}) => {
+		const { userId, recipeId, ids } = await seedShop(db)
+		await addGroceriesForUser(
+			userId,
+			[{ text: 'milk', recipeIds: [recipeId] }],
+			db,
+		)
+		await setGroceryCheckedForUser(userId, ids.m, true, db)
+
+		const done = await finishCookForUser(
+			userId,
+			{ recipeId, usedUp: [], fromCart: [ids.m] },
+			db,
+		)
+
+		expect(await texts(db, userId)).not.toContain('milk')
+		await unfinishCookForUser(userId, { recipeId, ...done }, db)
+		await setGroceryCheckedForUser(userId, ids.m, false, db)
+		await dropPlanForUser(userId, recipeId, db, true)
+		expect(await texts(db, userId)).toContain('milk')
+	})
+
 	test('not in progress, taking it off leaves its groceries on the list', async ({
 		db,
 	}) => {

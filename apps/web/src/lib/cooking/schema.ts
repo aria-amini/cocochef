@@ -38,6 +38,7 @@ const letGo = z.object({
 				createdAt: z.iso.datetime(),
 				// In the cart when it went.
 				checkedAt: z.iso.datetime().nullish(),
+				made: z.boolean().optional(),
 			}),
 		)
 		.max(500),

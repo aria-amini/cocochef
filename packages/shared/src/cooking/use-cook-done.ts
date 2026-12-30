@@ -93,15 +93,22 @@ export function useCookDone(recipeId: string, shop: RecipeShop) {
 		}
 	}
 
-	// Done, with nothing asked: what the amounts say it used up goes, and so does
-	// what was ticked for it on the list. Whether it was saved.
+	// Done, with nothing asked: what the amounts say it used up goes, from the
+	// pantry and from the cart. The rest of a bottle or a bunch stays in the cart,
+	// for clearing it to put away. Whether it was saved.
 	async function cooked() {
 		try {
 			const done = await plans.finish(
 				recipeId,
 				fresh.flatMap((food) => (food.some ? [] : (food.pantryId ?? []))),
-				shop.rows.flatMap(({ onList }) =>
-					onList?.inCart && onList.recipes.length === 1 ? [onList.id] : [],
+				shop.rows.flatMap(({ line, onList }) =>
+					onList?.inCart &&
+					onList.recipes.length === 1 &&
+					// A food the catalog doesn't know goes by its amount alone.
+					!foodOf(line)?.staple &&
+					!leavesSome(line)
+						? [onList.id]
+						: [],
 				),
 			)
 

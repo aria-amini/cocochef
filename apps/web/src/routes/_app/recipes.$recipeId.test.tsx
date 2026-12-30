@@ -48,7 +48,6 @@ const updateCalls = vi.hoisted(() => {
 })
 
 vi.mock('@/lib/recipes/server', () => ({
-	listShelfReadiness: async () => ({}),
 	deleteRecipes: () => Promise.resolve({ removed: 0 }),
 	removeSavedRecipe: async ({ data }: { data: { id: string } }) => {
 		updateCalls.deleted.push(data.id)
@@ -240,12 +239,13 @@ const planState = vi.hoisted(() => {
 	const plans = new Map<string, { skipped: string[]; plannedAt: Date }>()
 	const stove = new Map<string, { active: boolean; checked: string[] }>()
 	const cooked: string[] = []
+	// The lines the last cook said it used up straight from the cart.
+	const fromCart: string[] = []
 
-	return { plans, stove, cooked }
+	return { plans, stove, cooked, fromCart }
 })
 
 vi.mock('@/lib/cooking/server', () => ({
-	listActiveCooking: async () => [],
 	getCooking: async ({ data }: { data: { recipeId: string } }) =>
 		planState.stove.get(data.recipeId) ?? null,
 	listCooked: async () => [],
@@ -297,13 +297,18 @@ vi.mock('@/lib/cooking/server', () => ({
 
 		return Promise.resolve(plan)
 	},
-	finishCook: async ({ data }: { data: { recipeId: string } }) => {
+	finishCook: async ({
+		data,
+	}: {
+		data: { recipeId: string; fromCart?: string[] }
+	}) => {
 		await gate.now.finish
 		const plan = planState.plans.get(data.recipeId) ?? null
 
 		planState.plans.delete(data.recipeId)
 		planState.stove.delete(data.recipeId)
 		planState.cooked.push(data.recipeId)
+		planState.fromCart = data.fromCart ?? []
 
 		return { plan, items: [] }
 	},
@@ -858,6 +863,35 @@ describe('recipe detail', () => {
 		await asked.getByRole('button', { name: 'not yet' }).click()
 		await expect.element(asked).not.toBeInTheDocument()
 		expect(planState.cooked).toEqual([])
+	})
+
+	test('leaves the rest of a bottle in the cart when a cook is done', async () => {
+		if (!recipeState.recipe) throw new Error('recipe was not seeded')
+		recipeState.recipe.ingredients = [
+			'2 lb short ribs',
+			'1 tbsp fish sauce',
+			'2 tbsp chopped parsley',
+		]
+		// With no steps to tick, it's still cooked.
+		recipeState.recipe.steps = []
+		pantryState.items = [kept('salt')]
+		groceryWaiting.items = [
+			['ribs', '2 lb short ribs'],
+			['sauce', '1 bottle fish sauce'],
+			['parsley', '1 bunch parsley'],
+		].map(([id = '', text = '']) => ({
+			id,
+			text,
+			checkedAt: new Date(),
+			recipes: [{ id: 'recipe-1', title: 'miso butter pasta' }],
+		}))
+
+		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
+
+		await expect.element(tick(screen, 'fish sauce')).toBeChecked()
+		await screen.getByRole('button', { name: 'done cooking' }).click()
+		await expect.poll(() => planState.cooked).toEqual(['recipe-1'])
+		expect(planState.fromCart).toEqual(['ribs'])
 	})
 
 	test('stays where the cook went when a cook finishes after they leave', async () => {

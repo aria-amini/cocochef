@@ -259,7 +259,7 @@ export function RecipeBody({
 							</li>
 						)}
 					</ol>
-					{marked && recipe.steps.length ? (
+					{marked ? (
 						<Cooked
 							recipeId={recipe.id}
 							shop={shopFor}
@@ -320,7 +320,8 @@ function StayAwake() {
 }
 
 // The end of a cook, after its last step. Grey until every step is ticked, and
-// asked about before then.
+// asked about before then. A recipe with none is still cooked, from its
+// ingredients.
 function Cooked({
 	recipeId,
 	shop,

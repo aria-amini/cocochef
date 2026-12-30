@@ -44,7 +44,7 @@ const withoutLines =
 		new Set([...now].filter((line) => !lines.includes(line)))
 
 // A write that can be taken back: how, once it's made, or nothing when it
-// failed.
+// failed or left nothing to take back.
 type TakeBack = () => Promise<void>
 
 // What a save just did, counted at once while the pantry and the list catch
@@ -200,6 +200,9 @@ function useShopTaps(recipeId: string) {
 
 			await client.invalidateQueries({ queryKey: ['pantry'] })
 			setKept(withoutLines([row.line]))
+
+			// Kept there all along, too old to show: nothing new to take out again.
+			if (!made.addedIds.length) return undefined
 
 			return async () => {
 				await Promise.all(

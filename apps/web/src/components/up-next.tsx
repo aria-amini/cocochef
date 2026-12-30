@@ -2,10 +2,12 @@ import {
 	type Planned,
 	useInProgressRow,
 } from '@cocochef/shared/cooking/use-in-progress-row'
+import { usePlanWrites } from '@cocochef/shared/cooking/use-plans'
 import { findInPantry } from '@cocochef/shared/pantry/foods'
 import { foodToUseSoon } from '@cocochef/shared/pantry/use-soon'
 import { TimerIcon, TrashIcon } from '@phosphor-icons/react'
 import { Link, useRouter } from '@tanstack/react-router'
+import { toast } from 'sonner'
 
 import {
 	DishCard,
@@ -149,7 +151,11 @@ export function CookingUpNext({
 						<SiteName url={cooking.sourceUrl} name={cooking.siteName} />
 						<StageBadge stage={{ at: 'cooking', label: 'cooking' }} />
 					</div>
-					{planned ? <CookingMenu planned={planned} /> : null}
+					{planned ? (
+						<PlannedMenu planned={planned} />
+					) : (
+						<UnplannedMenu cooking={cooking} />
+					)}
 				</div>
 				{cooking.steps ? (
 					<div aria-hidden className="flex gap-1">
@@ -187,14 +193,45 @@ export function CookingUpNext({
 	)
 }
 
-// Not happening: off home.
-function CookingMenu({ planned }: { planned: Planned }) {
-	const router = useRouter()
+function PlannedMenu({ planned }: { planned: Planned }) {
 	const { drop } = useInProgressRow(planned)
+
+	return <CookingMenu title={planned.title} drop={drop} />
+}
+
+// On the stove from a step ticked, never planned: only its ticks go.
+function UnplannedMenu({
+	cooking: { recipeId, title },
+}: {
+	cooking: { recipeId: string; title: string }
+}) {
+	const plans = usePlanWrites()
+
+	return (
+		<CookingMenu
+			title={title}
+			drop={() =>
+				plans.drop(recipeId).catch(() => {
+					toast.error("couldn't save that — try again")
+				})
+			}
+		/>
+	)
+}
+
+// Not happening: off home.
+function CookingMenu({
+	title,
+	drop,
+}: {
+	title: string
+	drop: () => Promise<void>
+}) {
+	const router = useRouter()
 
 	return (
 		<RecipeMenu
-			label={`${planned.title} options`}
+			label={`${title} options`}
 			size="size-10"
 			items={[
 				{

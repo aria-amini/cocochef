@@ -749,6 +749,8 @@ export type LetGo = {
 		createdAt: string
 		// Set on one used up straight from the cart.
 		checkedAt?: string | null | undefined
+		// Whether the recipe put it on the list. An older app doesn't say.
+		made?: boolean | undefined
 	}[]
 	marks: { id: string; made: boolean }[]
 }
@@ -831,12 +833,13 @@ export async function letGoOfRecipeForUser(
 		)
 
 		return {
-			lines: gone.map(({ id, text, brand, createdAt, checkedAt }) => ({
+			lines: gone.map(({ id, text, brand, createdAt, checkedAt, made }) => ({
 				id,
 				text,
 				brand,
 				createdAt: createdAt.toISOString(),
 				checkedAt: checkedAt?.toISOString(),
+				made,
 			})),
 			marks: kept.map(({ id, made }) => ({ id, made })),
 		}
@@ -886,7 +889,11 @@ export async function takeUpRecipeForUser(
 			: []
 
 		await markRecipes(tx, userId, [
-			...back.map(({ id }) => ({ itemId: id, recipeId, made: true })),
+			...back.map(({ id }) => ({
+				itemId: id,
+				recipeId,
+				made: was.lines.find((line) => line.id === id)?.made ?? true,
+			})),
 			...was.marks
 				.filter((mark) => there.some(({ id }) => id === mark.id))
 				.map(({ id, made }) => ({ itemId: id, recipeId, made })),

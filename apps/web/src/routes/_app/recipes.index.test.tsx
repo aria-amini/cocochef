@@ -19,8 +19,6 @@ type ShelfState = {
 	viewerId: string | null
 	// The shelf never arrives, so the page stays on its skeleton.
 	hang: boolean
-	// What the kitchen has of each recipe, read after the shelf.
-	readiness: Record<string, { home: number; listed: number; total: number }>
 	// The last meals cooked.
 	cooked: Awaited<ReturnType<typeof listCooked>>
 	// The next read of the shelf waits for this.
@@ -32,7 +30,6 @@ const shelfState = vi.hoisted<ShelfState>(() => ({
 	signedIn: true,
 	viewerId: null,
 	hang: false,
-	readiness: {},
 	cooked: [],
 }))
 
@@ -79,7 +76,6 @@ vi.mock('@/lib/recipes/server', () => ({
 			inProgress: [],
 		}
 	},
-	listShelfReadiness: async () => shelfState.readiness,
 	getRecipe: ({ data }: { data: { id: string } }) => {
 		const recipe = shelfState.recipes.find((recipe) => recipe.id === data.id)
 
@@ -148,7 +144,6 @@ describe('recipes shelf', () => {
 		shelfState.viewerId = null
 		shelfState.hang = false
 		shelfState.read = undefined
-		shelfState.readiness = {}
 		shelfState.cooked = []
 		saves.remove.mockReset().mockResolvedValue(null)
 		saves.save.mockReset().mockResolvedValue(null)
@@ -352,39 +347,6 @@ describe('recipes shelf', () => {
 		expect(photo.getBoundingClientRect().bottom).toBeLessThanOrEqual(
 			title.getBoundingClientRect().top + 1,
 		)
-	})
-
-	test('says how much of each recipe is still to buy', async () => {
-		shelfState.recipes = [
-			{ ...dal, imageUrl: '/sprites/pantry/apple.png' },
-			{ ...misoButterPasta, id: 'scampi', title: 'shrimp scampi' },
-			{ ...misoButterPasta, id: 'toast', title: 'toast' },
-			{ ...misoButterPasta, id: 'plain', title: 'plain rice' },
-		]
-		shelfState.readiness = {
-			[dal.id]: { home: 7, listed: 0, total: 8 },
-			scampi: { home: 6, listed: 4, total: 10 },
-			toast: { home: 2, listed: 0, total: 2 },
-		}
-
-		const { screen } = await renderRoute({
-			path: '/recipes',
-			session: testSession,
-		})
-
-		await expect
-			.element(screen.getByRole('link', { name: 'dal 1 to buy' }))
-			.toBeVisible()
-		await expect
-			.element(screen.getByRole('link', { name: 'shrimp scampi 4 to buy' }))
-			.toBeVisible()
-		await expect
-			.element(screen.getByRole('link', { name: 'toast all home' }))
-			.toBeVisible()
-		// A recipe the kitchen knows nothing of says nothing.
-		await expect
-			.element(screen.getByRole('link', { name: 'plain rice', exact: true }))
-			.toBeVisible()
 	})
 
 	test('keeps drafts apart, saying how far each has got', async () => {
