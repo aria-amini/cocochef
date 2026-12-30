@@ -3,13 +3,13 @@ import {
 	type Picks,
 	usePublishing,
 } from '@cocochef/shared/sharing/use-publishing'
+import { goingPrivate } from '@cocochef/shared/sharing/use-recipe-share'
 import { ShareNetworkIcon } from '@phosphor-icons/react'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
 import { PageSection } from '@/components/page-section'
-import { goingPrivate } from '@/components/recipe-sharing'
 import { RecipeThumb } from '@/components/recipe-thumb'
 import { TickBox } from '@/components/tick-box'
 import { Button } from '@/components/ui/button'

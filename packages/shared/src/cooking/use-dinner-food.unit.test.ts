@@ -206,3 +206,30 @@ test.each([
 	expect(left(canned!)).toEqual([['3 tomatoes', undefined]])
 	expect(dinnerFood(both, [canned!, fresh!], [])).toEqual([])
 })
+
+test.each([
+	// A cup is a carton, and a gallon two.
+	['1 cup milk', '2 gallons milk', '5 cartons milk'],
+	['2 gallons milk', '1 cup milk', '5 cartons milk'],
+	// No telling how these compare, so neither is lost.
+	['1 bag spinach', '2 bunches spinach', '3 bags spinach'],
+])('dinners that need %s and %s buy enough for both', (first, second, text) => {
+	expect(
+		dinnerFood([dinner('a', first), dinner('b', second)], [], []),
+	).toMatchObject([{ text }])
+})
+
+test('food skipped for one dinner leaves none for the next', () => {
+	const first = {
+		...dinner('a', '¾ onion', '½ onion, minced'),
+		skipped: ['½ onion, minced'],
+	}
+
+	const [onion] = dinnerFood(
+		[first, dinner('b', '½ onion')],
+		listedFor('a', '1 onion'),
+		[],
+	)
+
+	expect(onion).toMatchObject({ text: '2 onion', onto: 'line' })
+})

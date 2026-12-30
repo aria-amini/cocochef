@@ -1,4 +1,7 @@
-import { useRecipeShare } from '@cocochef/shared/sharing/use-recipe-share'
+import {
+	goingPrivate,
+	useRecipeShare,
+} from '@cocochef/shared/sharing/use-recipe-share'
 import { ShareNetworkIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
@@ -12,10 +15,6 @@ import {
 	DialogTitle,
 } from '@/components/ui/dialog'
 import { shareLink } from '@/lib/utils/share-link'
-
-// What others lose when a recipe stops being public.
-export const goingPrivate =
-	'links you sent to a private recipe stop working, and cooks who saved one you made can’t open it.'
 
 // Sharing a recipe of the cook's own: in their gallery, with a
 // link to send. Opened from the recipe's menu.

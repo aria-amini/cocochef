@@ -205,6 +205,11 @@ const soldBy = new Set([
 	'head',
 ])
 
+// Whether a unit is a container, which counts as one of another when there's no
+// telling how they compare: a bag of spinach and 2 bunches are 3 to buy.
+export const isContainer = (unit: string) =>
+	soldBy.has(unit) && unit !== 'dozen' && unit !== 'gallon'
+
 // What a recipe's line says is bought, and how many: 2 cans for "2 (15-oz) cans
 // beans", and nothing for "2 cups broth".
 function soldAs(line: string): Need | undefined {
@@ -375,8 +380,12 @@ function needOfAll(lines: readonly string[]): Need | undefined {
 
 	if (weight) return weight
 
-	// One by weight and one by the pack: both by the pack, where that's known.
-	const pack = needs.find((need) => !grams.has(need.unit))?.unit
+	// One by weight and one by the pack: both by the pack, where that's known. A
+	// gallon is a measure of cartons.
+	const pack = needs.find(
+		(need) => !grams.has(need.unit) && need.unit !== 'gallon',
+	)?.unit
+
 	let quantity = 0
 
 	for (const [at, need] of needs.entries()) {

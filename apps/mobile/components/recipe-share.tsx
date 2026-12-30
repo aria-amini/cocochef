@@ -1,6 +1,9 @@
-import { useRecipeShare } from '@cocochef/shared/sharing/use-recipe-share'
+import {
+	goingPrivate,
+	useRecipeShare,
+} from '@cocochef/shared/sharing/use-recipe-share'
 import { ExportIcon } from 'phosphor-react-native'
-import { Share } from 'react-native'
+import { Alert, Share } from 'react-native'
 
 import { Sheet } from '~/components/sheet'
 import { Broken, Button, Loading, Text } from '~/components/ui'
@@ -23,6 +26,16 @@ export function RecipeShareSheet({
 
 		if (path) await Share.share({ url: `${serverUrl}${path}` })
 	}
+
+	const confirmPrivate = () =>
+		Alert.alert('make it private?', goingPrivate, [
+			{ text: 'go back', style: 'cancel' },
+			{
+				text: 'make private',
+				style: 'destructive',
+				onPress: () => void unpublish().catch(() => undefined),
+			},
+		])
 
 	return (
 		<Sheet title="share recipe" onClose={onClose}>
@@ -55,10 +68,7 @@ export function RecipeShareSheet({
 						{listed ? 'send its link' : 'add to gallery and send link'}
 					</Button>
 					{listed ? (
-						<Button
-							disabled={update.isPending}
-							onPress={() => void unpublish().catch(() => undefined)}
-						>
+						<Button disabled={update.isPending} onPress={confirmPrivate}>
 							make private
 						</Button>
 					) : null}

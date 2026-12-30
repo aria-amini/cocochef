@@ -4,6 +4,7 @@ import {
 	addWeights,
 	buyingAmount,
 	buyingForAll,
+	isContainer,
 	stepShopping,
 } from '../groceries/amounts'
 import { groceryLine, shoppingLine } from '../groceries/list'
@@ -206,12 +207,16 @@ export function amountShown(text: string) {
 	return amount ? withAmount(amount.quantity, amount.unit, '') : '1'
 }
 
-// What the recipes a list line is for ask of it, as they put it, or nothing when
-// one of them can't be read.
+// What the recipes a list line is for ask of it, as they put it and without what's
+// skipped for them, or nothing when one of them can't be read.
 export function wantedBy(
 	line: string,
 	recipes: readonly { id: string }[],
-	plans: readonly { recipeId: string; ingredients: string[] }[],
+	plans: readonly {
+		recipeId: string
+		ingredients: string[]
+		skipped: string[]
+	}[],
 ) {
 	const wanted: string[] = []
 
@@ -220,19 +225,33 @@ export function wantedBy(
 
 		if (!plan) return undefined
 
-		wanted.push(...asksFor(line, plan.ingredients))
+		// Lines folded into a skipped one are skipped with it.
+		const skipped = new Set(
+			plan.skipped.map((each) => sameItem(shoppingLine(each))),
+		)
+
+		wanted.push(
+			...asksFor(line, plan.ingredients).filter(
+				(each) => !skipped.has(sameItem(shoppingLine(each))),
+			),
+		)
 	}
 
 	return wanted
 }
 
 // Two amounts of one food as one line: added up when they're in the same
-// unit ("1 can" and "1 can" is "2 cans"), else the first a step bigger.
+// unit ("1 can" and "1 can" is "2 cans") or both in containers, else the first a
+// step bigger.
 export function together(onList: string, more: string) {
 	const a = amountOf(withAmountSaid(onList))
 	const b = amountOf(withAmountSaid(more))
 
-	if (a && b && a.unit === b.unit)
+	if (
+		a &&
+		b &&
+		(a.unit === b.unit || (isContainer(a.unit) && isContainer(b.unit)))
+	)
 		return withAmount(a.quantity + b.quantity, a.unit, a.rest)
 
 	const weight = a && b && addWeights([a, b])

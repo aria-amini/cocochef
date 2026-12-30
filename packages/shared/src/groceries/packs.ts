@@ -71,6 +71,7 @@ const spoons = new Map([
 	['cup', 16],
 	['ml', 1 / 14.8],
 	['l', 67.6],
+	['gallon', 256],
 ])
 
 const weights = new Map([
