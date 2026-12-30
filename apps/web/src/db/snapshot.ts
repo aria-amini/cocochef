@@ -5,7 +5,8 @@
 // Only what is listed here is ever saved: shared recipes from the sites the
 // catalogue is seeded from, and the rows that hang off them. A page a cook
 // imported from elsewhere is a shared recipe too, but says what they cook, so
-// it stays out.
+// it stays out. So does web_recipe_links, which gains a row when a recipe is
+// first opened.
 //
 // `vp run db:migrate` runs this as plain Node, so it imports only Node builtins
 // and `pg`, never app code.
@@ -31,7 +32,6 @@ const tables = [
 	{ name: 'recipe_steps', recipe: 'recipe_id' },
 	{ name: 'recipe_pages', recipe: 'recipe_id' },
 	{ name: 'recipe_rating_counts', recipe: 'recipe_id' },
-	{ name: 'web_recipe_links', recipe: 'recipe_id' },
 	{ name: 'meal_tags', recipe: null },
 ] as const
 
