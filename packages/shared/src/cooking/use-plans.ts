@@ -11,7 +11,7 @@ import {
 } from '@/lib/cooking/server'
 
 import { groceryCountKey } from '../groceries/added'
-import { groceriesSettled } from '../groceries/in-turn'
+import { groceriesSettled, kitchenChanged } from '../groceries/in-turn'
 import { cookingKey } from './use-ticks'
 
 export type Plan = {
@@ -69,14 +69,19 @@ export function useCooked(enabled: boolean) {
 // order made.
 let last: Promise<unknown> = Promise.resolve()
 
+// Once every change so far has landed.
+export const plansSettled = () => last
+
 // Putting a recipe in progress and taking it off. The recipe's own plan changes
 // at once, so its pill counts right while the write lands; home's list
 // catches up after.
 export function usePlanWrites() {
 	const client = useQueryClient()
 
-	const refresh = () =>
-		Promise.all([
+	const refresh = () => {
+		kitchenChanged()
+
+		return Promise.all([
 			client.invalidateQueries({ queryKey: plansKey }),
 			client.invalidateQueries({ queryKey: cookingKey }),
 			// A recipe takes its groceries with it, or puts them in the pantry.
@@ -84,6 +89,7 @@ export function usePlanWrites() {
 			client.invalidateQueries({ queryKey: groceryCountKey }),
 			client.invalidateQueries({ queryKey: ['pantry'] }),
 		])
+	}
 
 	async function write(
 		recipeId: string,

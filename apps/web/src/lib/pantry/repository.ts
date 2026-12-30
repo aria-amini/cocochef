@@ -13,7 +13,7 @@ import {
 	type PantryItemInput,
 	type PantryLevel,
 } from '@cocochef/shared/pantry/model'
-import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, sql } from 'drizzle-orm'
 import { union } from 'drizzle-orm/pg-core'
 
 import { type Database, getDb, type Queryable } from '@/db/connection'
@@ -290,7 +290,8 @@ export async function setPantryItemFrozenForUser(
 }
 
 // A removed item put back as it was, under its own id, with its dates and
-// count: undoing a delete loses nothing.
+// count: undoing a delete loses nothing. One still there but said to be out is
+// home again the same way.
 export async function restorePantryItemForUser(
 	userId: string,
 	item: PantryItemInput & {
@@ -316,7 +317,16 @@ export async function restorePantryItemForUser(
 			boughtAt: item.boughtAt,
 			frozenAt: item.frozenAt ?? null,
 		})
-		.onConflictDoNothing()
+		.onConflictDoUpdate({
+			target: pantryItems.id,
+			set: {
+				level: data.level ?? 'plenty',
+				quantity: data.quantity ?? null,
+				confirmedAt: item.confirmedAt,
+				boughtAt: item.boughtAt,
+			},
+			setWhere: sql`${pantryItems.userId} = ${userId} and ${pantryItems.level} = 'out'`,
+		})
 		.returning()
 
 	return restored ?? null

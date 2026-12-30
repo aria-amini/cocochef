@@ -13,3 +13,18 @@ export function inTurn<T>(send: () => Promise<T>): Promise<T> {
 
 // Once every change so far has landed.
 export const groceriesSettled = () => last
+
+// The pages open now that read the kitchen with their route, which a query
+// marked stale doesn't reach.
+const open = new Set<() => Promise<void>>()
+
+export function whenKitchenChanges(reread: () => Promise<void>) {
+	open.add(reread)
+
+	return () => {
+		open.delete(reread)
+	}
+}
+
+// Said by a change made from another page, such as an undo tapped after leaving it.
+export const kitchenChanged = () => open.forEach((reread) => void reread())

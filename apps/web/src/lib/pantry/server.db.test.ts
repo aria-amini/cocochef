@@ -194,6 +194,14 @@ describe('pantry', () => {
 			db,
 		)
 		expect(await listPantryForUser(userId, db)).toEqual([item])
+
+		// So does undoing that it ran out, for its owner only.
+		await setPantryItemLevelForUser(userId, item.id, 'out', db)
+		const back = { ...item, spriteKey: undefined }
+		const other = await seedUser(db)
+		expect(await restorePantryItemForUser(other, back, db)).toBeNull()
+		await restorePantryItemForUser(userId, back, db)
+		expect(await listPantryForUser(userId, db)).toEqual([item])
 	})
 
 	test('puts shopping away: tops up what is kept, adds the rest', async ({

@@ -1,6 +1,9 @@
 import { useDinnerFood } from '@cocochef/shared/cooking/use-dinner-food'
-import { useInProgress } from '@cocochef/shared/cooking/use-plans'
-import { groceriesSettled } from '@cocochef/shared/groceries/in-turn'
+import { plansSettled, useInProgress } from '@cocochef/shared/cooking/use-plans'
+import {
+	groceriesSettled,
+	whenKitchenChanges,
+} from '@cocochef/shared/groceries/in-turn'
 import {
 	type GroceryItem,
 	useGroceryList,
@@ -38,7 +41,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { motion } from 'framer-motion'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 
 import { BrandField, WithBrand } from '@/components/brand-field'
@@ -77,8 +80,8 @@ export async function loadKitchen({
 }: {
 	location: { href: string }
 }) {
-	// What home has just added or ticked is in what's read.
-	await groceriesSettled()
+	// What was just changed on another page is in what's read.
+	await Promise.all([groceriesSettled(), plansSettled()])
 
 	const [pantry, groceries] = await Promise.all([listPantry(), listGroceries()])
 
@@ -160,6 +163,11 @@ function Pantry({
 		// (sync), so a change shown stays until it lands.
 		refresh: () => router.invalidate({ sync: true }),
 	})
+
+	useEffect(
+		() => whenKitchenChanges(() => router.invalidate({ sync: true })),
+		[router],
+	)
 
 	const { items, kept } = kitchen
 	const selected = items.find((i) => i.id === selectedId) ?? null

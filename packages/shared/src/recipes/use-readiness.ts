@@ -13,6 +13,7 @@ import {
 import {
 	deletePantryItem,
 	haveFood,
+	restorePantryItem,
 	setPantryItemLevel,
 } from '@/lib/pantry/server'
 
@@ -24,7 +25,7 @@ import {
 } from '../cooking/use-plans'
 import { groceryCountKey, showAdded } from '../groceries/added'
 import { buyingAmount, enoughFor, stepShopping } from '../groceries/amounts'
-import { inTurn } from '../groceries/in-turn'
+import { inTurn, kitchenChanged } from '../groceries/in-turn'
 import { foodKey, type Readiness as ReadyCount } from '../pantry/readiness'
 import { undoToast } from '../utils/undo-toast'
 import {
@@ -63,12 +64,15 @@ function useShopTaps(recipeId: string) {
 	const [kept, setKept] = useState<ReadonlySet<string>>(() => new Set())
 	const plans = usePlanWrites()
 
-	const refresh = () =>
-		Promise.all([
+	const refresh = () => {
+		kitchenChanged()
+
+		return Promise.all([
 			client.invalidateQueries({ queryKey: ['groceries'] }),
 			client.invalidateQueries({ queryKey: groceryCountKey }),
 			client.invalidateQueries({ queryKey: ['pantry'] }),
 		])
+	}
 
 	// Every food goes on the list in the amount the recipe needs. One already
 	// there for another recipe stays one line, with this recipe's share added.
@@ -87,32 +91,35 @@ function useShopTaps(recipeId: string) {
 		const sharing = rows.filter((row) => row.elsewhere)
 
 		try {
-			// What the other recipes ask of a food says whether one of it is enough.
-			const inProgress = sharing.length
-				? await client.fetchQuery({
-						queryKey: [...plansKey, 'in-progress'],
-						queryFn: () => listInProgress(),
-					})
-				: []
+			let shared: { id: string; text: string; next: string }[] = []
 
-			const shared = sharing.flatMap((row) => {
-				const onList = row.elsewhere
-
-				if (!onList) return []
-
-				const usual = buyingAmount(row.line)
-				const wanted = wantedBy(row.line, onList.recipes, inProgress)
-
-				// An amount the cook picked goes on in full.
-				const text =
-					wanted && row.adds === `${usual.amount} ${usual.name}`
-						? enoughFor(onList.text, wanted, row.line)
-						: undefined
-
-				return [{ ...onList, next: text ?? together(onList.text, row.adds) }]
-			})
-
+			// Read in turn too, so what waits for the list waits for all of this.
 			await inTurn(async () => {
+				// What the other recipes ask of a food says whether one of it is enough.
+				const inProgress = sharing.length
+					? await client.fetchQuery({
+							queryKey: [...plansKey, 'in-progress'],
+							queryFn: () => listInProgress(),
+						})
+					: []
+
+				shared = sharing.flatMap((row) => {
+					const onList = row.elsewhere
+
+					if (!onList) return []
+
+					const usual = buyingAmount(row.line)
+					const wanted = wantedBy(row.line, onList.recipes, inProgress)
+
+					// An amount the cook picked goes on in full.
+					const text =
+						wanted && row.adds === `${usual.amount} ${usual.name}`
+							? enoughFor(onList.text, wanted, row.line)
+							: undefined
+
+					return [{ ...onList, next: text ?? together(onList.text, row.adds) }]
+				})
+
 				if (fresh.length)
 					await addGroceries({
 						data: fresh.map((line) => ({
@@ -159,6 +166,8 @@ function useShopTaps(recipeId: string) {
 			}
 		} catch {
 			toast.error("couldn't add those — try again")
+			// Some may have landed, and trying again mustn't add them twice.
+			await refresh()
 
 			return undefined
 		} finally {
@@ -187,11 +196,11 @@ function useShopTaps(recipeId: string) {
 			// Read again, the pantry says it: what it says from here on wins.
 			setGone(withoutLines([row.line]))
 
-			// Home again, at the level it had.
+			// Home again as it was, with its count and the day it was bought.
 			return async () => {
 				if (item)
-					await setPantryItemLevel({
-						data: { id: item.id, level: item.level },
+					await restorePantryItem({
+						data: { ...item, spriteKey: item.spriteKey ?? undefined },
 					})
 				else
 					await Promise.all(
@@ -302,7 +311,8 @@ export function useFoodTicks(recipeId: string) {
 		() => new Map(),
 	)
 
-	// How to take back food ticked here, so a slip leaves nothing in the pantry.
+	// How to take back each food's last tap here, so a slip leaves the pantry as
+	// it was.
 	const slips = useRef(new Map<string, TakeBack>())
 
 	const here = (row: Row) =>
@@ -320,12 +330,15 @@ export function useFoodTicks(recipeId: string) {
 		const takeBack = slips.current.get(row.line)
 		slips.current.delete(row.line)
 
-		if (have) {
-			const undo = await taps.keep(row)
+		if (takeBack) {
+			await takeBack()
 
-			if (undo) slips.current.set(row.line, undo)
-		} else if (takeBack) await takeBack()
-		else await taps.out(row)
+			return
+		}
+
+		const undo = await (have ? taps.keep(row) : taps.out(row))
+
+		if (undo) slips.current.set(row.line, undo)
 	}
 
 	async function toggle(row: Row) {
@@ -607,7 +620,10 @@ export function useReadiness(recipeId: string, shop: RecipeShop) {
 
 		if (!landed.length) return
 
-		const message = buying.length
+		// The list comes first, and says for itself when it failed.
+		const added = takeBacks[0] && buying.length
+
+		const message = added
 			? `added ${count(buying.length, 'food', 'foods')} to your list`
 			: homes.length === 1
 				? `put ${homes[0]?.name ?? 'it'} in your pantry`
