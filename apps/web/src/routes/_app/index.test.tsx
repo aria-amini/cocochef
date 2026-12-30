@@ -73,6 +73,7 @@ vi.mock('@/lib/discover/server', () => ({
 	dinnerRows: server.dinners,
 	searchRecipes: server.search,
 	popularRecipes: server.popular,
+	dinnersUsing: async () => [],
 }))
 
 vi.mock('@/lib/import/server', () => ({
@@ -213,7 +214,7 @@ describe('home', () => {
 		homeHas({ cooking })
 
 		const { screen } = await renderRoute({ path: '/', session })
-		const tonight = screen.getByRole('region', { name: 'tonight' })
+		const tonight = screen.getByRole('region', { name: 'your dinners' })
 
 		await expect
 			.element(tonight.getByRole('link', { name: 'miso butter pasta' }))
@@ -221,7 +222,7 @@ describe('home', () => {
 		await expect.element(tonight.getByText('step 3 of 6')).toBeVisible()
 		await expect
 			.element(tonight.getByRole('link', { name: 'keep cooking' }))
-			.toHaveAttribute('href', '/cooking?recipe=pasta')
+			.toHaveAttribute('href', '/recipes/pasta#steps')
 		await expectPageScreenshot(screen.container, 'home-cooking')
 	})
 
@@ -272,31 +273,17 @@ describe('home', () => {
 
 		// What is in the cart is no longer to buy.
 		await expect.element(groceries.getByText('5 to buy')).toBeVisible()
-		await expect
-			.element(
-				groceries.getByRole('link', {
-					name: isPhone() ? '5 to buy' : 'keep shopping',
-				}),
-			)
-			.toHaveAttribute('href', '/groceries')
+
+		// All of it is a tap away on a phone; wide, it's worked through here.
+		if (isPhone())
+			await expect
+				.element(groceries.getByRole('link', { name: '5 to buy' }))
+				.toHaveAttribute('href', '/groceries')
+
 		await expectPageScreenshot(screen.container, 'home-shopping')
 	})
 
-	test('points to the groceries as soon as the list has anything on it', async () => {
-		homeHas({ groceries: [line('milk'), line('eggs')] })
-
-		const { screen } = await renderRoute({ path: '/', session })
-
-		await expect
-			.element(
-				screen.getByRole('region', { name: 'groceries' }).getByRole('link', {
-					name: isPhone() ? '2 to buy' : 'start shopping',
-				}),
-			)
-			.toHaveAttribute('href', '/groceries')
-	})
-
-	test('sends a planned recipe to the shop while its food is on the list, then to the stove', async () => {
+	test('leads with the list while a planned recipe needs it, then with the recipe', async () => {
 		const onion = line('1 onion', {
 			recipes: [{ id: 'chili', title: 'green chili', made: true }],
 		})
@@ -304,14 +291,17 @@ describe('home', () => {
 		homeHas({ plans: [chili], groceries: [onion] })
 
 		const before = await renderRoute({ path: '/', session })
-		const tonight = before.screen.getByRole('region', { name: 'tonight' })
 
-		await expect.element(tonight.getByText('1 to buy')).toBeVisible()
 		await expect
-			.element(tonight.getByRole('link', { name: 'go shopping' }))
-			.toHaveAttribute('href', '/groceries')
+			.element(
+				before.screen
+					.getByRole('region', { name: 'groceries' })
+					.getByRole('checkbox', { name: /onion/ }),
+			)
+			.toBeVisible()
+		await expect.element(before.screen.getByText('green chili')).toBeVisible()
 		await expect
-			.element(tonight.getByRole('button', { name: 'start cooking' }))
+			.element(before.screen.getByRole('link', { name: 'cook', exact: true }))
 			.not.toBeInTheDocument()
 		await before.screen.unmount()
 
@@ -322,30 +312,9 @@ describe('home', () => {
 
 		const { screen } = await renderRoute({ path: '/', session })
 
-		await expect.element(screen.getByText('ready to cook')).toBeVisible()
 		await expect
-			.element(screen.getByRole('button', { name: 'start cooking' }))
-			.toBeVisible()
-		await expect
-			.element(screen.getByRole('link', { name: 'go shopping' }))
-			.not.toBeInTheDocument()
-	})
-
-	test('puts food running out on the list at a tap', async () => {
-		homeHas({ restock: [{ name: 'milk', brand: 'Oatly', level: 'low' }] })
-
-		const { screen } = await renderRoute({ path: '/', session })
-
-		await screen
-			.getByRole('button', {
-				name: isPhone() ? 'milk on your list' : 'add milk to your list',
-			})
-			.click()
-		await expect
-			.poll(() => home.addGroceries.mock.calls[0]?.[0])
-			.toEqual({
-				data: [{ id: expect.any(String), text: 'milk', brand: 'Oatly' }],
-			})
+			.element(screen.getByRole('link', { name: 'cook', exact: true }))
+			.toHaveAttribute('href', '/recipes/chili#steps')
 	})
 
 	test('offers ways to choose a dinner when nothing is under way', async () => {

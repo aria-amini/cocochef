@@ -172,6 +172,7 @@ vi.mock('@/lib/cooking/server', async (importOriginal) => ({
 
 vi.mock('@/lib/discover/server', () => ({
 	dinnerRows: async () => ({ uses: null, quick: [], popular: [] }),
+	dinnersUsing: async () => [],
 	searchRecipes: async () => ({ results: [] }),
 	popularRecipes: async () => ({ results: [] }),
 }))
@@ -227,13 +228,13 @@ describe('groceries', () => {
 		await expect
 			.element(screen.getByRole('heading', { name: 'nothing to buy' }))
 			.toBeVisible()
-		// Nothing to change, so no menu to change it by.
+		// Nothing to change, so nothing to share.
 		await expect
-			.element(screen.getByRole('button', { name: 'list options' }))
+			.element(screen.getByRole('button', { name: 'share list' }))
 			.not.toBeInTheDocument()
-		// Nothing in the cart, so no shop to finish.
+		// Nothing in the cart, so nothing to clear.
 		await expect
-			.element(screen.getByRole('button', { name: 'done shopping' }))
+			.element(screen.getByRole('button', { name: 'clear ticked' }))
 			.not.toBeInTheDocument()
 		await expectPageScreenshot(screen.container, 'groceries-empty')
 
@@ -269,9 +270,9 @@ describe('groceries', () => {
 		await expect
 			.element(screen.getByRole('heading', { name: '3 to buy' }))
 			.toBeVisible()
-		// Nothing is ticked yet, so there is no shop to finish.
+		// Nothing is ticked yet, so there is nothing to clear.
 		await expect
-			.element(screen.getByRole('button', { name: 'done shopping' }))
+			.element(screen.getByRole('button', { name: 'clear ticked' }))
 			.not.toBeInTheDocument()
 		await expectPageScreenshot(screen.container, 'groceries')
 
@@ -303,7 +304,7 @@ describe('groceries', () => {
 		await expect
 			.element(screen.getByRole('heading', { name: '3 to buy' }))
 			.toBeVisible()
-		await expect.element(screen.getByText('3 stay on your list')).toBeVisible()
+		await expect.element(screen.getByText('1 ticked')).toBeVisible()
 		await settled()
 		expect(order()).toEqual(['2 cloves garlic', '1 onion'])
 		await expectPageScreenshot(screen.container, 'groceries-shopping')
@@ -337,7 +338,7 @@ describe('groceries', () => {
 		expect(list.items).toHaveLength(2)
 	})
 
-	test('in the shop, a tap anywhere on a row ticks it, and another takes it back', async () => {
+	test('ticks a food at its box, and opens it to change at its name', async () => {
 		list.items = [make('1 onion'), make('milk')]
 
 		const { screen } = await renderRoute({
@@ -347,17 +348,15 @@ describe('groceries', () => {
 
 		const onion = screen.getByRole('checkbox', { name: '1 onion' })
 
-		// The name is part of the target: there is nothing to open in the shop.
-		await screen.getByText('onion', { exact: true }).click()
+		await onion.click()
 		await expect.poll(() => list.items[0]?.checkedAt).toBeInstanceOf(Date)
 		await expect.element(onion).toBeChecked()
-		await expect
-			.element(screen.getByRole('textbox', { name: /name of/ }))
-			.not.toBeInTheDocument()
 
-		await screen.getByText('onion', { exact: true }).click()
-		await expect.poll(() => list.items[0]?.checkedAt).toBeNull()
-		await expect.element(onion).not.toBeChecked()
+		await screen.getByRole('button', { name: 'edit 1 onion' }).click()
+		await expect
+			.element(screen.getByRole('textbox', { name: 'name of 1 onion' }))
+			.toHaveFocus()
+		expect(list.items[0]?.checkedAt).toBeInstanceOf(Date)
 	})
 
 	test('keeps ticks shown while the list is slow to read again', async () => {
@@ -381,9 +380,9 @@ describe('groceries', () => {
 		list.read.held = new Promise((resolve) => {
 			arrive = resolve
 		})
-		await screen.getByText('onion', { exact: true }).click()
+		await screen.getByRole('checkbox', { name: '1 onion' }).click()
 		await expect.poll(() => list.items[0]?.checkedAt).toBeInstanceOf(Date)
-		await screen.getByText('milk').click()
+		await screen.getByRole('checkbox', { name: 'milk' }).click()
 		await expect.poll(() => list.items[1]?.checkedAt).toBeInstanceOf(Date)
 		await new Promise((resolve) => setTimeout(resolve, 300))
 		expect(ticked('1 onion')).toBe(true)
@@ -454,29 +453,13 @@ describe('groceries', () => {
 			session,
 		})
 
-		// In the shop a row says only how many dishes it is for: which ones is
-		// said where the list is changed.
+		// A row says only how many dishes it is for: which ones is said up close.
 		await expect.element(screen.getByText(/for 2 dishes/)).toBeVisible()
 		await expect
 			.element(screen.getByText('french onion soup'))
 			.not.toBeInTheDocument()
 
-		await screen.getByRole('button', { name: 'list options' }).click()
-		await page.getByRole('menuitem', { name: 'edit list' }).click()
-		// Each recipe it is for is a way back to it.
-		await expect
-			.element(screen.getByRole('link', { name: 'french onion soup' }))
-			.toHaveAttribute('href', '/recipes/recipe-2')
-		await expect
-			.element(screen.getByRole('link', { name: 'miso butter pasta' }))
-			.toHaveAttribute('href', '/recipes/recipe-1')
-		// Done takes the menu's place while the list is being changed.
-		await expect
-			.element(screen.getByRole('button', { name: 'done' }))
-			.toBeVisible()
-		await expect
-			.element(screen.getByRole('button', { name: 'list options' }))
-			.not.toBeInTheDocument()
+		await screen.getByRole('button', { name: 'edit 1 onion' }).click()
 
 		// The amount steps in a shop's units, right on the row.
 		const more = screen.getByRole('button', { name: 'more onion' })
@@ -493,6 +476,14 @@ describe('groceries', () => {
 		await name.fill('red onion')
 		await userEvent.keyboard('{Enter}')
 		await expect.poll(() => list.items[0]?.text).toBe('2 red onion')
+
+		// Kept, the row closes.
+		const row = screen.getByRole('button', { name: 'edit 2 red onion' })
+
+		await row.click()
+		await expect
+			.element(screen.getByRole('textbox', { name: 'name of 2 red onion' }))
+			.toHaveFocus()
 		await expectPageScreenshot(screen.container, 'groceries-edit')
 
 		// Escape takes an edit back: nothing is saved for it.
@@ -500,10 +491,11 @@ describe('groceries', () => {
 
 		await renamed.fill('purple onion')
 		await userEvent.keyboard('{Escape}')
-		await expect.element(renamed).toHaveValue('red onion')
+		await expect.element(renamed).not.toBeInTheDocument()
 		expect(list.items[0]?.text).toBe('2 red onion')
 
 		// The amount's label opens its units; a new unit starts over.
+		await row.click()
 		await screen
 			.getByRole('button', { name: 'amount of red onion, change units' })
 			.click()
@@ -522,15 +514,6 @@ describe('groceries', () => {
 		await expectIsolatedScreenshot(sheet, 'groceries-item')
 		await sheet.getByRole('button', { name: 'done' }).click()
 		await expect.poll(() => list.items[0]?.text).toBe('1 lb red onion')
-
-		// Done goes back to the shop, where each row ticks again.
-		await screen.getByRole('button', { name: 'done' }).click()
-		await expect
-			.element(screen.getByRole('checkbox', { name: '1 lb red onion' }))
-			.toBeVisible()
-		await expect
-			.element(screen.getByRole('textbox', { name: /name of/ }))
-			.not.toBeInTheDocument()
 	})
 
 	test('says when everything is in the cart', async () => {
@@ -541,7 +524,6 @@ describe('groceries', () => {
 			session,
 		})
 
-		await expect.element(screen.getByText('1 stays on your list')).toBeVisible()
 		await screen.getByRole('checkbox', { name: '1 onion' }).click()
 		await expect
 			.element(screen.getByRole('heading', { name: 'all in the cart' }))
@@ -550,7 +532,7 @@ describe('groceries', () => {
 		await expectPageScreenshot(screen.container, 'groceries-done')
 	})
 
-	test('done shopping puts the cart away, says so, and goes home', async () => {
+	test('clears what is ticked into the pantry, and goes home once nothing is left', async () => {
 		const milk = make('milk', { checkedAt: new Date() })
 		const eggs = make('eggs', { checkedAt: new Date() })
 		list.items = [milk, eggs, make('1 onion')]
@@ -560,21 +542,24 @@ describe('groceries', () => {
 			session,
 		})
 
-		await screen.getByRole('button', { name: 'done shopping' }).click()
+		await screen.getByRole('button', { name: 'clear ticked' }).click()
 
 		await expect
-			.element(screen.getByText('put 2 things in your pantry'))
-			.toBeVisible()
-		await expect.poll(() => router.state.location.pathname).toBe('/')
-		// Home's code is loaded here for the first time, which takes a while.
-		await expect
-			.element(screen.getByRole('button', { name: 'find a recipe' }), {
-				timeout: 10_000,
-			})
+			.element(screen.getByText('put 2 foods in your pantry'))
 			.toBeVisible()
 		expect(list.stocked).toEqual([milk.id, eggs.id])
-		// What wasn't bought stays listed.
-		expect(list.items.map((item) => item.text)).toEqual(['1 onion'])
+		// What wasn't bought stays listed, and the cook with it.
+		await expect
+			.element(screen.getByRole('heading', { name: '1 to buy' }))
+			.toBeVisible()
+		expect(router.state.location.pathname).toBe('/groceries')
+
+		await screen.getByRole('checkbox', { name: '1 onion' }).click()
+		await screen.getByRole('button', { name: 'clear ticked' }).click()
+		// Home's code is loaded here for the first time, which takes a while.
+		await expect
+			.poll(() => router.state.location.pathname, { timeout: 10_000 })
+			.toBe('/')
 	})
 
 	test('finishes a food from its first letters, and steps its amount', async () => {
@@ -671,28 +656,31 @@ describe('groceries', () => {
 		await expect.element(page.getByText('removed milk')).toBeVisible()
 	})
 
-	test('editing, takes an item off with undo', async () => {
-		list.items = [make('1 onion')]
+	// A phone's row is swiped off instead.
+	test.runIf(window.innerWidth >= 768)(
+		'editing, takes an item off with undo',
+		async () => {
+			list.items = [make('1 onion')]
 
-		const { screen } = await renderRoute({
-			path: '/groceries',
-			session,
-		})
+			const { screen } = await renderRoute({
+				path: '/groceries',
+				session,
+			})
 
-		await screen.getByRole('button', { name: 'list options' }).click()
-		await page.getByRole('menuitem', { name: 'edit list' }).click()
-		await screen.getByRole('button', { name: 'remove 1 onion' }).click()
-		await expect
-			.element(screen.getByRole('textbox', { name: 'name of 1 onion' }))
-			.not.toBeInTheDocument()
-		expect(list.items).toEqual([])
+			await screen.getByRole('button', { name: 'edit 1 onion' }).click()
+			await screen.getByRole('button', { name: 'remove 1 onion' }).click()
+			await expect
+				.element(screen.getByRole('checkbox', { name: '1 onion' }))
+				.not.toBeInTheDocument()
+			expect(list.items).toEqual([])
 
-		await screen.getByRole('button', { name: 'undo' }).click()
-		await expect
-			.element(screen.getByRole('textbox', { name: 'name of 1 onion' }))
-			.toBeVisible()
-		expect(list.items.map((item) => item.text)).toEqual(['1 onion'])
-	})
+			await screen.getByRole('button', { name: 'undo' }).click()
+			await expect
+				.element(screen.getByRole('checkbox', { name: '1 onion' }))
+				.toBeVisible()
+			expect(list.items.map((item) => item.text)).toEqual(['1 onion'])
+		},
+	)
 
 	test('steps an amount on a phone without closing the row', async () => {
 		if (window.innerWidth >= 768) return
@@ -730,8 +718,7 @@ describe('groceries', () => {
 
 		const { screen } = await renderRoute({ path: '/groceries', session })
 
-		await screen.getByRole('button', { name: 'list options' }).click()
-		await screen.getByRole('menuitem', { name: 'share list' }).click()
+		await screen.getByRole('button', { name: 'share list' }).click()
 
 		const dialog = screen.getByRole('dialog', { name: 'share list' })
 		await dialog.getByRole('button', { name: 'share list' }).click()

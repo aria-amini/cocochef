@@ -1,5 +1,4 @@
 import { dinners } from '@cocochef/shared/discover/ideas'
-import { toRestock } from '@cocochef/shared/groceries/restock'
 import { describe, expect, test } from 'vite-plus/test'
 
 const isDinner = (title: string, proteins: string[], forms: string[] = []) =>
@@ -33,13 +32,4 @@ describe('dinners', () => {
 		expect(isDinner('Pork Salad', ['pork'], ['salad'])).toBe(true)
 		expect(isDinner('Roast Pork', ['pork', 'bacon', 'pork chops'])).toBe(true)
 	})
-})
-
-test('food both low and past its days is offered to the list once', () => {
-	const names = toRestock([
-		{ name: 'eggs', brand: null, level: 'low', expired: true },
-	]).map((food) => food.name)
-
-	expect(names).toContain('eggs')
-	expect(new Set(names).size).toBe(names.length)
 })

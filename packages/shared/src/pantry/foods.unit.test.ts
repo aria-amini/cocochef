@@ -17,6 +17,13 @@ describe('foodOf', () => {
 		expect(foodOf('3 large eggs')?.name).toBe('eggs')
 	})
 
+	test('takes the food, not what more of it is for', () => {
+		expect(foodOf('½ tsp table salt, plus salt for cooking pasta')?.name).toBe(
+			'salt',
+		)
+		expect(foodOf('1 cup plus 2 tbsp flour')?.name).toBe('flour')
+	})
+
 	test('prefers the most specific food', () => {
 		expect(foodOf('1 can coconut milk')?.name).toBe('coconut milk')
 		expect(foodOf('2 tbsp tomato paste')?.name).toBe('tomato paste')
@@ -82,6 +89,16 @@ describe('neverBuy', () => {
 })
 
 describe('findInPantry', () => {
+	test('takes stock, with no more said, for any broth', () => {
+		const pantry = [{ name: 'stock' }]
+
+		expect(
+			findInPantry('3 1/2 cups low-sodium chicken broth', pantry)?.name,
+		).toBe('stock')
+		expect(findInPantry('1 cup beef stock', pantry)?.name).toBe('stock')
+		expect(findInPantry('2 chicken thighs', pantry)).toBeUndefined()
+	})
+
 	const pantry = [
 		{ name: 'garlic', level: 'plenty' as const },
 		{ name: 'milk', level: 'low' as const },
@@ -95,6 +112,16 @@ describe('findInPantry', () => {
 
 	test('never takes one food for another inside its name', () => {
 		expect(findInPantry('1 can coconut milk', pantry)).toBeUndefined()
+	})
+
+	test('keeps green onions apart from onions', () => {
+		const yellow = [{ name: 'yellow onion' }]
+		const green = [{ name: 'scallions' }]
+
+		expect(findInPantry('8 sprigs green onion', yellow)).toBeUndefined()
+		expect(findInPantry('8 sprigs green onion', green)).toBeDefined()
+		expect(findInPantry('4 spring onions', green)).toBeDefined()
+		expect(findInPantry('2 onions', yellow)).toBeDefined()
 	})
 
 	test('matches food outside the catalog by its words', () => {

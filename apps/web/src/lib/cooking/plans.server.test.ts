@@ -32,7 +32,6 @@ import {
 	finishCookForUser,
 	getPlanForUser,
 	listCookedForUser,
-	listMyDishesForUser,
 	listInProgressForUser,
 	planCookForUser,
 	planIdsForUser,
@@ -399,19 +398,6 @@ describe('recipes in progress', () => {
 		expect(await log()).toEqual(['chili', 'soup', 'chili'])
 		expect(await log(other)).toEqual([])
 
-		// Its own cook's dishes, the most cooked first; nobody else's counts.
-		const mine = async (id: string) =>
-			(await listMyDishesForUser(id, 6, db)).map(({ title, times }) => [
-				title,
-				times,
-			])
-
-		expect(await mine(userId)).toEqual([
-			['chili', 2],
-			['soup', 1],
-		])
-		expect(await mine(other)).toEqual([])
-
 		await unfinishCookForUser(userId, { recipeId: chili, ...again }, db)
 
 		expect(await log()).toEqual(['soup', 'chili'])
@@ -452,29 +438,47 @@ describe('a recipe and its groceries', () => {
 		return { userId, recipeId, ids }
 	}
 
-	test('starting to cook puts the cart in the pantry and says it is cooking', async ({
+	test('starting to cook leaves the list and the pantry alone, and says it is cooking', async ({
 		db,
 	}) => {
 		const { userId, recipeId } = await seedShop(db)
 
-		expect(await startCookForUser(userId, recipeId, db)).toEqual({ putAway: 1 })
-		expect(await texts(db, userId)).toEqual(['1 box salt', 'milk'])
-		expect(await listPantryForUser(userId, db)).toHaveLength(1)
+		await startCookForUser(userId, recipeId, db)
+		expect(await texts(db, userId)).toEqual([
+			'1 box salt',
+			'1 bunch cilantro',
+			'milk',
+		])
+		expect(await listPantryForUser(userId, db)).toEqual([])
 		expect((await listInProgressForUser(userId, db))[0]?.cooking).toBe(true)
 	})
 
 	test('cooked, what was left to buy for it goes, and undo brings it back', async ({
 		db,
 	}) => {
-		const { userId, recipeId } = await seedShop(db)
+		const { userId, recipeId, ids } = await seedShop(db)
 		await startCookForUser(userId, recipeId, db)
-		const done = await finishCookForUser(userId, { recipeId, usedUp: [] }, db)
+
+		// The cilantro, used up straight from the cart, goes too.
+		const done = await finishCookForUser(
+			userId,
+			{ recipeId, usedUp: [], fromCart: [ids.c] },
+			db,
+		)
 
 		expect(await texts(db, userId)).toEqual(['milk'])
 
 		await unfinishCookForUser(userId, { recipeId, ...done }, db)
 
-		expect(await texts(db, userId)).toEqual(['1 box salt', 'milk'])
+		expect(await texts(db, userId)).toEqual([
+			'1 box salt',
+			'1 bunch cilantro',
+			'milk',
+		])
+		expect(
+			(await listGroceriesForUser(userId, db)).find((line) => line.id === ids.c)
+				?.checkedAt,
+		).not.toBeNull()
 		expect(await getPlanForUser(userId, recipeId, db)).not.toBeNull()
 	})
 

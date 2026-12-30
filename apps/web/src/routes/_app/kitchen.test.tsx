@@ -36,13 +36,14 @@ const gone = vi.hoisted<{ items: KnownItem[] }>(() => ({ items: [] }))
 
 const bought = vi.hoisted(() => {
 	const calls: { text: string }[][] = []
+	const list: object[] = []
 
-	return { calls }
+	return { calls, list }
 })
 
 vi.mock('@/lib/groceries/server', async (importOriginal) => ({
 	...(await importOriginal<typeof import('@/lib/groceries/server')>()),
-	listGroceries: () => Promise.resolve(state.signedOut ? null : []),
+	listGroceries: () => Promise.resolve(state.signedOut ? null : bought.list),
 	countWaitingGroceries: () => Promise.resolve(0),
 	addGroceries: ({ data }: { data: { text: string }[] }) => {
 		bought.calls.push(data)
@@ -56,6 +57,7 @@ vi.mock('@/lib/groceries/server', async (importOriginal) => ({
 // An empty grocery list offers dinners to shop for.
 vi.mock('@/lib/discover/server', () => ({
 	dinnerRows: async () => ({ uses: null, quick: [], popular: [] }),
+	dinnersUsing: async () => [],
 	searchRecipes: vi.fn(),
 	popularRecipes: vi.fn(),
 }))
@@ -192,6 +194,7 @@ describe('pantry and groceries', () => {
 		state.hang = false
 		state.held = undefined
 		bought.calls.length = 0
+		bought.list = []
 	})
 
 	test.each([
@@ -258,6 +261,20 @@ describe('pantry and groceries', () => {
 		state.items = [
 			{ ...item('garlic', 'vegetables'), level: 'low' },
 			item('rice', 'grains'),
+		]
+		bought.list = [
+			{
+				id: 'eggs',
+				userId: 'user-1',
+				text: 'eggs',
+				category: 'dairy',
+				brand: null,
+				checkedAt: null,
+				stockedId: null,
+				stockedWas: null,
+				createdAt: new Date(2026, 2, 2),
+				recipes: [],
+			},
 		]
 
 		const { screen } = await renderRoute({ path: '/groceries', session })
@@ -437,7 +454,7 @@ describe('pantry and groceries', () => {
 			.not.toBeInTheDocument()
 	})
 
-	test('adds a typed food the shelves don’t offer, with undo', async () => {
+	test('adds a typed food the shelves don’t offer', async () => {
 		const { screen } = await renderRoute({ path: '/pantry/staples', session })
 
 		await screen
@@ -447,11 +464,6 @@ describe('pantry and groceries', () => {
 		await expect
 			.poll(() => state.items.map((entry) => entry.name))
 			.toContain('aleppo pepper')
-
-		await page.getByRole('button', { name: 'undo' }).click()
-		await expect
-			.poll(() => state.items.map((entry) => entry.name))
-			.not.toContain('aleppo pepper')
 	})
 
 	test('finds what is kept or offered instead of adding it twice', async () => {

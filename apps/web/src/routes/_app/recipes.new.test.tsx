@@ -53,6 +53,7 @@ const online = vi.hoisted<Online>(() => ({ results: [], recipe: null }))
 
 vi.mock('@/lib/discover/server', () => ({
 	dinnerRows: async () => ({ uses: null, quick: [], popular: [] }),
+	dinnersUsing: async () => [],
 	searchRecipes: () =>
 		Promise.resolve({
 			results: online.results.map((recipe) => ({
