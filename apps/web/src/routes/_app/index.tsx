@@ -300,6 +300,10 @@ function Dinners({
 	const takers = usable && fresh(usable)
 	const title = started.length ? 'make something else' : 'what to make'
 
+	// Whether there are more to read, or to try again.
+	const goesOn = ({ data, isError, hasNextPage }: typeof morePopular) =>
+		isError || !data || hasNextPage
+
 	const lots = ({ data }: typeof morePopular) =>
 		data?.pages.flatMap(({ dishes }) => dishes) ?? []
 
@@ -357,9 +361,13 @@ function Dinners({
 			all: usingUp.length ? () => browse.find(usingUp.join(' ')) : undefined,
 		},
 	].filter(
-		({ name, dishes }) =>
+		({ name, dishes, more }) =>
 			name === 'uses' ||
-			(name === 'country' ? countries.length > 0 : dishes.length > 0),
+			(name === 'country'
+				? countries.length > 0
+				: dishes.length > 0 ||
+					// All of its first ones are started, but not all of them.
+					(!!rows?.[name].length && !!more && goesOn(more))),
 	)
 
 	const reason = reasons.find(({ name }) => name === picked) ?? reasons[0]
@@ -386,7 +394,7 @@ function Dinners({
 
 	const forFood = reason.name === 'uses' && usingUp.length > 0
 	const { more } = reason
-	const unread = !!more && !more.isError && (!more.data || more.hasNextPage)
+	const unread = !!more && !more.isError && goesOn(more)
 
 	const showMore = () => {
 		if (shown < reason.dishes.length) setShown(shown + dinnersShown)

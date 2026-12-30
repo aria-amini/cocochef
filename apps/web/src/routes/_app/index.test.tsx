@@ -25,6 +25,12 @@ const home = vi.hoisted(() => ({
 	planCook: vi.fn(),
 }))
 
+const pantry = vi.hoisted(() => {
+	const items: { id: string; name: string; level: string }[] = []
+
+	return { items, create: vi.fn() }
+})
+
 const server = vi.hoisted(() => ({
 	search: vi.fn(),
 	popular: vi.fn(),
@@ -74,6 +80,8 @@ vi.mock('@/lib/groceries/server', () => ({
 vi.mock('@/lib/pantry/server', async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	pantryOnHand: async () => [],
+	listPantry: async () => [...pantry.items],
+	createPantryItems: pantry.create,
 }))
 
 vi.mock('@/lib/discover/server', () => ({
@@ -498,6 +506,58 @@ describe('home', () => {
 		await expect
 			.element(screen.getByRole('link', { name: /teriyaki salmon/ }))
 			.toBeVisible()
+	})
+
+	test('goes on to more dinners when the first ones are all started', async () => {
+		offersDinners()
+		homeHas({ plans: [{ ...chili, recipeId: 'curry', title: 'green curry' }] })
+		server.more.mockResolvedValue({
+			dishes: [dinner('laksa', 'laksa', 40)],
+			next: null,
+		})
+
+		const { screen } = await renderRoute({ path: '/', session })
+
+		await screen.getByRole('button', { name: 'popular', exact: true }).click()
+		await expect
+			.element(screen.getByRole('link', { name: /laksa/ }))
+			.toBeVisible()
+	})
+
+	test('keeps one of a food added twice in a row', async () => {
+		offersDinners()
+		pantry.items = []
+		pantry.create.mockImplementation(
+			async ({ data }: { data: { name: string }[] }) => {
+				await new Promise((done) => setTimeout(done, 100))
+
+				const made = data.map(({ name }) => ({
+					id: crypto.randomUUID(),
+					name,
+					level: 'plenty',
+				}))
+
+				pantry.items = [...pantry.items, ...made]
+
+				return made
+			},
+		)
+
+		const { screen } = await renderRoute({ path: '/', session })
+
+		await screen.getByRole('button', { name: 'use up', exact: true }).click()
+
+		const box = screen.getByRole('combobox', { name: 'add food to use up' })
+
+		for (let time = 0; time < 2; time++) {
+			await box.fill('rice')
+			await screen.getByRole('button', { name: 'add', exact: true }).click()
+		}
+
+		await expect
+			.element(page.getByText('you already have rice'))
+			.toBeInTheDocument()
+		expect(pantry.items.map((item) => item.name)).toEqual(['rice'])
 	})
 
 	test('starts reading a recipe at the touch, before the tap lands', async () => {

@@ -358,7 +358,10 @@ export function addWeights(needs: readonly Need[]): Need | undefined {
 
 	const step = unit === 'g' ? 50 : unit === 'oz' ? 1 : 0.25
 
-	return { unit, quantity: Math.ceil(total / step - 0.05) * step }
+	// Two grams over is only how the units convert: 454 g is a pound.
+	const least = to ? total - 2 / to : total
+
+	return { unit, quantity: Math.ceil(least / step) * step }
 }
 
 // What several recipes' lines for one food take between them, in one unit, or
@@ -434,9 +437,17 @@ export function enoughFor(
 // Nothing when it can't be told.
 export function atLeast(onList: string, asks: readonly string[]) {
 	const now = amountOf(onList)
-	const need = needOfAll(asks)
+	const asked = needOfAll(asks)
 
-	if (!now || !need || now.unit !== need.unit) return undefined
+	if (!now || !asked) return undefined
+
+	// One weight can be told in another's unit.
+	const need =
+		now.unit === asked.unit
+			? asked
+			: addWeights([{ quantity: 0, unit: now.unit }, asked])
+
+	if (!need) return undefined
 
 	return withAmount(Math.max(now.quantity, rounded(need)), now.unit, now.rest)
 }

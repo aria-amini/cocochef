@@ -44,6 +44,9 @@ test.each([
 	[['1 cup chopped onion', '1 cup chopped onion'], '2'],
 	[['¼ cup chopped onion', '½ onion'], '1'],
 	[['1 kg shrimp', '100 g shrimp'], '1 ¼ kg'],
+	[['0.51 kg shrimp', '500 g shrimp'], '1 ¼ kg'],
+	// The same pound twice, not a little over.
+	[['1 lb shrimp', '454 g shrimp'], '2 lb'],
 	[['2 bunches fresh thyme', '1 sprig thyme'], '3 bunches'],
 ])('%j together take %s', (lines, amount) => {
 	expect(buyingForAll(lines)?.trim()).toBe(amount)

@@ -77,6 +77,22 @@ test.each([
 })
 
 test.each([
+	['500 g shrimp', '1 kg shrimp', '1000 g shrimp'],
+	['1 lb shrimp', '454 g shrimp', undefined],
+	['3 lb shrimp', '500 g shrimp', undefined],
+])('%s typed by hand, for %s, offers %s', (typed, asks, text) => {
+	const [line] = listedFor('a', typed)
+
+	const offered = dinnerFood(
+		[dinner('a', asks)],
+		[{ ...line!, recipes: [] }],
+		[],
+	)
+
+	expect(offered[0]?.text).toBe(text)
+})
+
+test.each([
 	// The recipe's words for a can don't matter.
 	[
 		'2 (15-ounce) cans black beans',
