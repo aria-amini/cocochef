@@ -241,7 +241,19 @@ function Dinners({
 	const countries = cravings(cuisines, results ?? [])
 	const [pickedCountry, setCountry] = useEntryState(keptCountry, undefined)
 	const country = pickedCountry ?? countries[0]?.part.name
-	const onlyOthers = !rows?.popular.length && !rows?.quick.length
+
+	const fresh = <Each extends { recipeId: string }>(
+		dishes: readonly Each[],
+	) => [
+		...new Map(
+			dishes.flatMap((dish) =>
+				started.includes(dish.recipeId) ? [] : [[dish.recipeId, dish] as const],
+			),
+		).values(),
+	]
+
+	const onlyOthers =
+		!fresh(rows?.popular ?? []).length && !fresh(rows?.quick ?? []).length
 
 	const fromCountry = useMoreDinners(
 		'country',
@@ -268,16 +280,6 @@ function Dinners({
 
 	const takers = using.data ?? usingFirst
 	const title = started.length ? 'make something else' : 'what to make'
-
-	const fresh = <Each extends { recipeId: string }>(
-		dishes: readonly Each[],
-	) => [
-		...new Map(
-			dishes.flatMap((dish) =>
-				started.includes(dish.recipeId) ? [] : [[dish.recipeId, dish] as const],
-			),
-		).values(),
-	]
 
 	const lots = ({ data }: typeof morePopular) =>
 		data?.pages.flatMap(({ dishes }) => dishes) ?? []

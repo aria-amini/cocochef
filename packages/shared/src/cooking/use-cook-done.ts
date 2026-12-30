@@ -5,7 +5,7 @@ import { foodOf, spoilsSoon } from '../pantry/foods'
 import { ingredientCategory } from '../recipes/ingredient-groups'
 import type { RecipeShop } from '../recipes/use-recipe-shop'
 import { undoToast } from '../utils/undo-toast'
-import { leavesSome } from './leftovers'
+import { boughtMore, leavesSome } from './leftovers'
 import { usePlan, usePlanWrites } from './use-plans'
 
 export type FreshFood = {
@@ -101,12 +101,13 @@ export function useCookDone(recipeId: string, shop: RecipeShop) {
 			const done = await plans.finish(
 				recipeId,
 				fresh.flatMap((food) => (food.some ? [] : (food.pantryId ?? []))),
-				shop.rows.flatMap(({ line, onList }) =>
+				shop.rows.flatMap(({ line, onList, adds }) =>
 					onList?.inCart &&
 					onList.recipes.length === 1 &&
 					// A food the catalog doesn't know goes by its amount alone.
 					!foodOf(line)?.staple &&
-					!leavesSome(line)
+					!leavesSome(line) &&
+					!boughtMore(onList.text, adds)
 						? [onList.id]
 						: [],
 				),

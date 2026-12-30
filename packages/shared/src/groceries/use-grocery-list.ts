@@ -408,17 +408,25 @@ export function useGroceryList(saved: Item[], refresh: () => Promise<void>) {
 	function restore(item: Item) {
 		const back: Item = { ...item, id: crypto.randomUUID() }
 
-		const input: GroceryInput = {
-			id: back.id,
-			text: back.text,
-			brand: back.brand,
-		}
+		const idsOf = (made: boolean) =>
+			back.recipes.flatMap((each) => (each.made === made ? [each.id] : []))
 
-		if (back.recipes.length)
-			input.recipeIds = back.recipes.map((recipe) => recipe.id)
+		// The recipes the line was added for, then the ones it was only shared
+		// with, whose going leaves it on the list.
+		const input: GroceryInput[] = [
+			{
+				id: back.id,
+				text: back.text,
+				brand: back.brand,
+				recipeIds: idsOf(true),
+			},
+		]
+
+		if (idsOf(false).length)
+			input.push({ text: back.text, recipeIds: idsOf(false) })
 
 		void change({ kind: 'add', items: [back] }, async () => {
-			await addGroceries({ data: [input] })
+			await addGroceries({ data: input })
 
 			if (back.checkedAt)
 				await setGroceryChecked({ data: { id: back.id, checked: true } })

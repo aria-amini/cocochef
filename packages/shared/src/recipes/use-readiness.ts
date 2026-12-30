@@ -339,7 +339,8 @@ export function useFoodTicks(recipeId: string) {
 
 		const undo = await (have ? taps.keep(row) : taps.out(row))
 
-		if (undo) slips.current.set(row.line, { have, undo })
+		// Food the pantry kept too long to trust goes back to out, not to that.
+		if (undo && !(have && row.item)) slips.current.set(row.line, { have, undo })
 	}
 
 	async function toggle(row: Row) {
