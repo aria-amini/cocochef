@@ -248,7 +248,23 @@ function useShopTaps(recipeId: string) {
 	const home = (row: Row) =>
 		!listed(row) && !gone.has(row.line) && (row.home || kept.has(row.line))
 
-	return { send, out, keep, plan, said, listed, home, refresh }
+	// Still going into the pantry: until it's there, it can't be marked out.
+	const keeping = (row: Row) => kept.has(row.line)
+
+	const planned = () => plans.current(recipeId)
+
+	return {
+		send,
+		out,
+		keep,
+		keeping,
+		plan,
+		planned,
+		said,
+		listed,
+		home,
+		refresh,
+	}
 }
 
 // Where each of a recipe's foods stands, and saying otherwise about one of
@@ -288,12 +304,15 @@ export function useFoodSays(recipeId: string, shop: RecipeShop) {
 		if (!sent) return
 		const takeBacks: (TakeBack | undefined)[] = [sent]
 
-		// Skipped before, it's wanted after all.
-		if (plan.data && skips.includes(row.line))
+		// Skipped before, it's wanted after all. Read now, the plan has what was
+		// skipped while the list was saving.
+		const now = taps.planned()
+
+		if (now?.skipped.includes(row.line))
 			takeBacks.push(
 				await taps.plan(
-					skips.filter((line) => line !== row.line),
-					plan.data,
+					now.skipped.filter((line) => line !== row.line),
+					now,
 				),
 			)
 
@@ -341,6 +360,7 @@ export function useFoodSays(recipeId: string, shop: RecipeShop) {
 
 	return {
 		stateOf,
+		saving: taps.keeping,
 		have,
 		ranOut,
 		buy,

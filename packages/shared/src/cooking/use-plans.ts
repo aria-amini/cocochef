@@ -98,6 +98,10 @@ export function usePlanWrites() {
 		}
 	}
 
+	// The plan as it stands, for a change made after waiting on something else.
+	const current = (recipeId: string) =>
+		client.getQueryData<Plan | null>(planKey(recipeId)) ?? null
+
 	const plan = (recipeId: string, skipped: string[], plannedAt?: Date) =>
 		write(
 			recipeId,
@@ -171,7 +175,18 @@ export function usePlanWrites() {
 		)
 	}
 
-	return { plan, start, stop, drop, remove, putBack, restore, finish, unfinish }
+	return {
+		current,
+		plan,
+		start,
+		stop,
+		drop,
+		remove,
+		putBack,
+		restore,
+		finish,
+		unfinish,
+	}
 }
 
 type LetGo = NonNullable<Awaited<ReturnType<typeof dropPlan>>>['groceries']

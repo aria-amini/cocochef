@@ -48,6 +48,7 @@ export function FoodMark({
 		key: 'out',
 		label: "i'm out of it",
 		icon: XIcon,
+		disabled: says.saving(row),
 		onSelect: () => void says.ranOut(row),
 	}
 

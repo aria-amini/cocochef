@@ -139,6 +139,8 @@ const groceryWaiting = vi.hoisted(() => {
 
 // Server answers held until a test lets them go.
 type Gate = {
+	have?: Promise<void>
+	list?: Promise<void>
 	pantry?: Promise<void>
 	plan?: Promise<void>
 	finish?: Promise<void>
@@ -222,11 +224,12 @@ vi.mock('@/lib/pantry/server', async (importOriginal) => ({
 
 		return Promise.resolve({ item: null, listed: false })
 	},
-	haveFood: ({ data }: { data: { text: string } }) => {
+	haveFood: async ({ data }: { data: { text: string } }) => {
+		await gate.now.have
 		pantryState.marked.push(data.text)
 		pantryState.items = [...pantryState.items, kept(data.text)]
 
-		return Promise.resolve({ addedIds: [data.text], restockedIds: [] })
+		return { addedIds: [data.text], restockedIds: [] }
 	},
 	deletePantryItem: ({ data }: { data: { id: string } }) => {
 		pantryState.items = pantryState.items.filter((item) => item.id !== data.id)
@@ -355,7 +358,8 @@ vi.mock('@/lib/groceries/server', () => ({
 			groceryWaiting.items.map((item) => ({ recipes: [], ...item })),
 		),
 	countWaitingGroceries: () => Promise.resolve(groceryWaiting.count),
-	addGroceries: ({ data }: { data: GroceryInput[] }) => {
+	addGroceries: async ({ data }: { data: GroceryInput[] }) => {
+		await gate.now.list
 		groceryCalls.push(data)
 		groceryWaiting.items = [
 			...groceryWaiting.items,
@@ -367,7 +371,7 @@ vi.mock('@/lib/groceries/server', () => ({
 			})),
 		]
 
-		return Promise.resolve(data)
+		return data
 	},
 	setGroceryChecked: vi.fn(),
 	renameGrocery: ({ data }: { data: { id: string; text: string } }) => {
@@ -885,6 +889,55 @@ describe('recipe detail', () => {
 		await expect
 			.poll(() => planState.plans.get('recipe-1')?.skipped)
 			.toEqual(['½ cup cilantro', '1 avocado'])
+	})
+
+	test('keeps a food left out while another goes on the list', async () => {
+		if (!recipeState.recipe) throw new Error('recipe was not seeded')
+		recipeState.recipe.ingredients = ['½ cup cilantro', '1 avocado']
+		pantryState.items = [kept('milk')]
+		planState.plans.set('recipe-1', {
+			skipped: ['½ cup cilantro'],
+			plannedAt: new Date(),
+		})
+		const list = held()
+		gate.now.list = list.promise
+
+		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
+
+		await mark(screen, 'cilantro: leaving it out').click()
+		await page.getByRole('menuitem', { name: 'add to my list' }).click()
+		await mark(screen, 'avocado: missing').click()
+		await page.getByRole('menuitem', { name: 'leave it out' }).click()
+		await expect
+			.poll(() => planState.plans.get('recipe-1')?.skipped)
+			.toEqual(['½ cup cilantro', '1 avocado'])
+
+		list.resolve()
+		await expect
+			.poll(() => planState.plans.get('recipe-1')?.skipped)
+			.toEqual(['1 avocado'])
+	})
+
+	test('waits for a food to reach the pantry before it can run out', async () => {
+		if (!recipeState.recipe) throw new Error('recipe was not seeded')
+		recipeState.recipe.ingredients = ['1 avocado']
+		pantryState.items = [kept('flour')]
+		const have = held()
+		gate.now.have = have.promise
+
+		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
+
+		await mark(screen, 'avocado: missing').click()
+		await page.getByRole('menuitem', { name: 'i have it' }).click()
+		await mark(screen, 'avocado: you have it').click()
+		const out = page.getByRole('menuitem', { name: "i'm out of it" })
+		await expect.element(out).toHaveAttribute('aria-disabled', 'true')
+
+		have.resolve()
+		await expect.element(out).not.toHaveAttribute('aria-disabled', 'true')
+		await out.click()
+		await expect.element(mark(screen, 'avocado: missing')).toBeVisible()
+		expect(pantryState.levels).toMatchObject([{ level: 'out' }])
 	})
 
 	test('stays where the cook went when a cook finishes after they leave', async () => {
