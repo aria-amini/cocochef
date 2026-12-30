@@ -20,6 +20,8 @@ const home = vi.hoisted(() => ({
 	inProgress: vi.fn(),
 	groceries: vi.fn(),
 	addGroceries: vi.fn(),
+	setGroceryChecked: vi.fn(),
+	deleteGrocery: vi.fn(),
 	dropPlan: vi.fn(),
 	planCook: vi.fn(),
 }))
@@ -59,9 +61,9 @@ vi.mock('@/lib/groceries/server', () => ({
 	listGroceries: () => home.groceries(),
 	countWaitingGroceries: async () => 0,
 	addGroceries: home.addGroceries,
-	setGroceryChecked: vi.fn(),
+	setGroceryChecked: home.setGroceryChecked,
 	renameGrocery: vi.fn(),
-	deleteGrocery: vi.fn(),
+	deleteGrocery: home.deleteGrocery,
 	clearCheckedGroceries: vi.fn(),
 	restoreCart: vi.fn(),
 	leaveGrocery: vi.fn(),
@@ -202,7 +204,7 @@ describe('home', () => {
 		home.now.mockReset().mockResolvedValue(idle)
 		home.inProgress.mockReset().mockResolvedValue([])
 		home.groceries.mockReset().mockResolvedValue([])
-		home.addGroceries.mockReset().mockResolvedValue(null)
+		home.addGroceries.mockReset().mockResolvedValue([])
 		server.search.mockReset().mockResolvedValue({ results: [] })
 		server.popular.mockReset().mockResolvedValue({ results: [] })
 		server.recipe.mockReset().mockResolvedValue(null)
