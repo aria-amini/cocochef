@@ -40,7 +40,7 @@ export const groceriesSettled = () => last
 // what's done to the line added here is done to that one.
 const keptAs = new Map<string, string>()
 
-const kept = (id: string) => keptAs.get(id) ?? id
+export const kept = (id: string) => keptAs.get(id) ?? id
 
 async function sendNew(line: {
 	id: string

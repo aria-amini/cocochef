@@ -3,7 +3,10 @@ import {
 	byRecipe,
 	useSorting,
 } from '@cocochef/shared/groceries/use-grocery-list'
-import type { useNextGrocery } from '@cocochef/shared/groceries/use-next-grocery'
+import {
+	kept,
+	type useNextGrocery,
+} from '@cocochef/shared/groceries/use-next-grocery'
 import { pantryCategoryLabels } from '@cocochef/shared/pantry/model'
 import { fridgeUsuals } from '@cocochef/shared/pantry/shelves'
 import { resolveSpriteLook } from '@cocochef/shared/pantry/sprites'
@@ -346,9 +349,11 @@ function GroceryPanel({
 	// What was ticked here stays where it was, to take back.
 	const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set())
 
-	const check = (id: string, checked: boolean) => {
+	async function check(id: string, checked: boolean) {
 		setTicked((now) => new Set(now).add(id))
-		void groceries.tick(id, checked)
+		await groceries.tick(id, checked)
+		// Saved, it can turn out to be another page's line, read back as that.
+		setTicked((now) => new Set(now).add(kept(id)))
 	}
 
 	// What was ticked before comes last, so it never keeps food still to buy off
