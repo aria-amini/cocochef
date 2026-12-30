@@ -757,6 +757,30 @@ describe('the search on home', () => {
 		expect(server.search).not.toHaveBeenCalled()
 	})
 
+	test('opens nothing once the search is closed on an import', async () => {
+		let resolve: (value: { id: string; title: string }) => void = () =>
+			undefined
+
+		const promise = new Promise<{ id: string; title: string }>((done) => {
+			resolve = done
+		})
+
+		server.import.mockReturnValue(promise)
+
+		const { screen, router, input, panel } = await openSearch()
+
+		await input.fill('https://example.com/dal')
+		await screen.getByRole('option', { name: /import this recipe/ }).click()
+		await expect.poll(() => server.import.mock.calls.length).toBe(1)
+		await panel.getByRole('button', { name: 'cancel' }).click()
+		await expect.element(panel).not.toBeInTheDocument()
+
+		resolve({ id: dal.id, title: 'dal' })
+		await expect.element(page.getByText(/is on your shelf/)).toBeVisible()
+		await new Promise((done) => setTimeout(done, 200))
+		expect(router.state.location.pathname).toBe('/')
+	})
+
 	test('brings in a recipe-site page on pick, and says when it fails', async () => {
 		server.search.mockResolvedValue({
 			results: [

@@ -19,6 +19,8 @@ const home = vi.hoisted(() => ({
 	inProgress: vi.fn(),
 	groceries: vi.fn(),
 	addGroceries: vi.fn(),
+	dropPlan: vi.fn(),
+	planCook: vi.fn(),
 }))
 
 const server = vi.hoisted(() => ({
@@ -40,8 +42,8 @@ vi.mock('@/lib/cooking/server', () => ({
 	updateCooking: vi.fn(),
 	listInProgress: () => home.inProgress(),
 	getPlan: async () => null,
-	planCook: vi.fn(),
-	dropPlan: vi.fn(),
+	planCook: home.planCook,
+	dropPlan: home.dropPlan,
 	finishCook: vi.fn(),
 	unfinishCook: vi.fn(),
 }))
@@ -330,6 +332,32 @@ describe('home', () => {
 		await expect
 			.element(screen.getByRole('link', { name: 'cook', exact: true }))
 			.toHaveAttribute('href', '/recipes/chili#steps')
+	})
+
+	test('removes a recipe once however often it is asked, so undo has its groceries', async () => {
+		homeHas({ plans: [{ ...chili, plannedAt: new Date(2026, 9, 1) }] })
+
+		const gone = { lines: [{ id: 'onion' }] }
+		let resolve: (value: { groceries: typeof gone }) => void = () => undefined
+
+		const promise = new Promise<{ groceries: typeof gone }>((done) => {
+			resolve = done
+		})
+
+		home.dropPlan.mockReset().mockReturnValueOnce(promise)
+		home.dropPlan.mockResolvedValue(null)
+		home.planCook.mockReset().mockResolvedValue({})
+
+		const { screen } = await renderRoute({ path: '/', session })
+		const remove = screen.getByRole('button', { name: 'no, remove it' })
+
+		await remove.click()
+		await remove.click()
+		resolve({ groceries: gone })
+		await screen.getByRole('button', { name: 'undo' }).click()
+		await expect.poll(() => home.planCook.mock.calls).toHaveLength(1)
+		expect(home.planCook.mock.calls[0]?.[0].data.groceries).toEqual(gone)
+		expect(home.dropPlan).toHaveBeenCalledTimes(1)
 	})
 
 	test('offers ways to choose a dinner when nothing is under way', async () => {

@@ -405,9 +405,21 @@ export function FinderPanel({
 		}
 	}, [lookUrl, lookErrors, fail, setError])
 
+	// Closed while a page was still being read, it opens nothing.
+	const closed = useRef(false)
+
+	useEffect(() => {
+		closed.current = false
+
+		return () => {
+			closed.current = true
+		}
+	}, [])
+
 	// The search goes along, even an empty one, so the recipe's way back
 	// returns to it rather than to the shelf.
 	const go = async (recipeId: string) => {
+		if (closed.current) return
 		close()
 
 		// Home's own entry is left as it is: it keeps its words in memory
@@ -425,6 +437,8 @@ export function FinderPanel({
 	const useFound = (recipe: FoundRecipe) =>
 		run(optionKey({ kind: 'recipe', recipe }), async () => {
 			const full = await getRecipe({ data: { id: await recipeIdFor(recipe) } })
+
+			if (closed.current) return
 
 			if (!full) throw new Error("couldn't read this recipe")
 			close()
