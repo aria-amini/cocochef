@@ -312,8 +312,8 @@ export function useFoodTicks(recipeId: string) {
 	)
 
 	// How to take back each food's last tap here, so a slip leaves the pantry as
-	// it was.
-	const slips = useRef(new Map<string, TakeBack>())
+	// it was, and which way it went.
+	const slips = useRef(new Map<string, { have: boolean; undo: TakeBack }>())
 
 	const here = (row: Row) =>
 		tapped.get(row.line) ?? (row.onList ? row.onList.inCart : taps.home(row))
@@ -327,18 +327,19 @@ export function useFoodTicks(recipeId: string) {
 			return
 		}
 
-		const takeBack = slips.current.get(row.line)
+		const slip = slips.current.get(row.line)
 		slips.current.delete(row.line)
 
-		if (takeBack) {
-			await takeBack()
+		// Changed in the sheet since, a tap the same way again is its own.
+		if (slip && slip.have !== have) {
+			await slip.undo()
 
 			return
 		}
 
 		const undo = await (have ? taps.keep(row) : taps.out(row))
 
-		if (undo) slips.current.set(row.line, undo)
+		if (undo) slips.current.set(row.line, { have, undo })
 	}
 
 	async function toggle(row: Row) {
