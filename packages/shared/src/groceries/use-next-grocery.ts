@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import {
 	addGroceries,
 	deleteGrocery,
-	type listGroceries,
+	listGroceries,
 	setGroceryChecked,
 } from '@/lib/groceries/server'
 
@@ -31,6 +31,24 @@ export function inTurn<T>(send: () => Promise<T>): Promise<T> {
 
 // Once every change so far has landed.
 export const groceriesSettled = () => last
+
+// Food another page was still adding is on the list once, under that page's id:
+// what's done to the line added here is done to that one.
+const keptAs = new Map<string, string>()
+
+const kept = (id: string) => keptAs.get(id) ?? id
+
+async function sendNew(line: { id: string; text: string; brand?: string }) {
+	const added = await addGroceries({ data: [line] })
+
+	if (added.some((row) => row.id === line.id)) return
+
+	const same = (await listGroceries())?.find(
+		(row) => !row.checkedAt && sameItem(row.text) === sameItem(line.text),
+	)
+
+	if (same) keptAs.set(line.id, same.id)
+}
 
 type Lines = NonNullable<ReturnType<typeof useGroceryLines>['data']>
 
@@ -77,7 +95,7 @@ export function useNextGrocery(
 				now.map((line) =>
 					line.id === id ? { ...line, inCart: checked } : line,
 				),
-			() => setGroceryChecked({ data: { id, checked } }),
+			() => setGroceryChecked({ data: { id: kept(id), checked } }),
 		)
 
 	const lineFor = (text: string) =>
@@ -94,15 +112,14 @@ export function useNextGrocery(
 
 		return change(
 			(now) => [...now, { id, text, brand, recipes: [], inCart: false }],
-			() =>
-				addGroceries({ data: [brand ? { id, text, brand } : { id, text }] }),
+			() => sendNew(brand ? { id, text, brand } : { id, text }),
 		)
 	}
 
 	const remove = (id: string) =>
 		change(
 			(now) => now.filter((line) => line.id !== id),
-			() => deleteGrocery({ data: { id } }),
+			() => deleteGrocery({ data: { id: kept(id) } }),
 		)
 
 	return {

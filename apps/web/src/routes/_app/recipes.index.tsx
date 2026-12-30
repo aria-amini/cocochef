@@ -31,7 +31,7 @@ import { PendingPage } from '@/components/page-pending'
 import { PageSection } from '@/components/page-section'
 import { RecipeTileFace, recipeTileClassName } from '@/components/recipe-tile'
 import { SaveChip } from '@/components/save-chip'
-import { buttonVariants } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { authClient } from '@/lib/auth/client'
 import { signInFirst } from '@/lib/auth/functions'
@@ -137,7 +137,8 @@ function Shelf() {
 		enabled: !!me,
 	}).data
 
-	const cooked = useCooked(!!me).data
+	const meals = useCooked(!!me)
+	const cooked = meals.data
 	const { drafts, own, saved } = shelfSections(recipes, [], me)
 	const [picked, setPicked] = useEntryState(keptKind, undefined)
 
@@ -222,6 +223,13 @@ function Shelf() {
 					</div>
 				) : cooked ? (
 					<None>recipes you finish cooking show here</None>
+				) : meals.isError ? (
+					<div className="flex flex-col items-start gap-3">
+						<None>couldn&apos;t load what you cooked</None>
+						<Button variant="outline" onClick={() => void meals.refetch()}>
+							try again
+						</Button>
+					</div>
 				) : null}
 			</PageSection>
 		</ClearOff>

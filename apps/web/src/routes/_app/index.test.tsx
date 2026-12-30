@@ -20,6 +20,8 @@ const home = vi.hoisted(() => ({
 	inProgress: vi.fn(),
 	groceries: vi.fn(),
 	addGroceries: vi.fn(),
+	setGroceryChecked: vi.fn(),
+	deleteGrocery: vi.fn(),
 	dropPlan: vi.fn(),
 	planCook: vi.fn(),
 	startCook: vi.fn(async () => ({ putAway: 0 })),
@@ -61,9 +63,9 @@ vi.mock('@/lib/groceries/server', () => ({
 	listGroceries: () => home.groceries(),
 	countWaitingGroceries: async () => 0,
 	addGroceries: home.addGroceries,
-	setGroceryChecked: vi.fn(),
+	setGroceryChecked: home.setGroceryChecked,
 	renameGrocery: vi.fn(),
-	deleteGrocery: vi.fn(),
+	deleteGrocery: home.deleteGrocery,
 	clearCheckedGroceries: vi.fn(),
 	restoreCart: vi.fn(),
 	leaveGrocery: vi.fn(),
@@ -203,7 +205,7 @@ describe('home', () => {
 		home.now.mockReset().mockResolvedValue(idle)
 		home.inProgress.mockReset().mockResolvedValue([])
 		home.groceries.mockReset().mockResolvedValue([])
-		home.addGroceries.mockReset().mockResolvedValue(null)
+		home.addGroceries.mockReset().mockResolvedValue([])
 		server.search.mockReset().mockResolvedValue({ results: [] })
 		server.popular.mockReset().mockResolvedValue({ results: [] })
 		server.recipe.mockReset().mockResolvedValue(null)
@@ -433,6 +435,41 @@ describe('home', () => {
 			.toEqual({
 				data: [{ id: expect.any(String), text: 'milk', brand: 'Oatly' }],
 			})
+	})
+
+	test('changes the line another page added first, not its own', async () => {
+		homeHas({ restock: [{ name: 'milk', brand: null, level: 'low' }] })
+		home.setGroceryChecked.mockReset().mockResolvedValue(null)
+		home.deleteGrocery.mockReset().mockResolvedValue(null)
+
+		const { screen } = await renderRoute({ path: '/', session })
+
+		const add = screen.getByRole('button', {
+			name: isPhone() ? 'milk on your list' : 'add milk to your list',
+		})
+
+		await expect.element(add).toBeVisible()
+
+		// The shop's page had it on its way: the server keeps that line.
+		let resolve: () => void = () => undefined
+
+		const adding = new Promise<void>((done) => {
+			resolve = done
+		})
+
+		void inTurn(() => adding)
+		home.groceries.mockResolvedValue([line('milk', { id: 'theirs' })])
+
+		await add.click()
+
+		// On a phone the row takes it off again; wide, it is ticked.
+		if (isPhone()) await add.click()
+		else await screen.getByRole('checkbox', { name: 'milk' }).click()
+		resolve()
+
+		const changed = isPhone() ? home.deleteGrocery : home.setGroceryChecked
+
+		await expect.poll(() => changed.mock.calls[0]?.[0].data.id).toBe('theirs')
 	})
 
 	test('offers ways to choose a dinner when nothing is under way', async () => {
