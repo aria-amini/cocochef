@@ -22,6 +22,7 @@ import {
 	startTransition,
 	useContext,
 	useOptimistic,
+	useState,
 } from 'react'
 import { toast } from 'sonner'
 
@@ -142,10 +143,15 @@ function Shelf() {
 	const { drafts, own, saved } = shelfSections(recipes, [], me)
 	const [picked, setPicked] = useEntryState(keptKind, undefined)
 
-	// It opens on what there is.
-	const kind =
-		picked ??
-		(!saved.length && own.length + drafts.length ? 'made by you' : 'saved')
+	// It opens on what there is, and stays there when that is taken off.
+	const opening =
+		!saved.length && own.length + drafts.length ? 'made by you' : 'saved'
+
+	const [opened, setOpened] = useState<ShelfKind>()
+
+	if (!opened && recipes.length) setOpened(opening)
+
+	const kind = picked ?? opened ?? opening
 
 	return (
 		<ClearOff value={clearOff}>

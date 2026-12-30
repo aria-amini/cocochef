@@ -465,11 +465,27 @@ describe('home', () => {
 		// On a phone the row takes it off again; wide, it is ticked.
 		if (isPhone()) await add.click()
 		else await screen.getByRole('checkbox', { name: 'milk' }).click()
+		home.setGroceryChecked.mockImplementation(async () => {
+			home.groceries.mockResolvedValue([
+				line('milk', { id: 'theirs', checkedAt: new Date() }),
+			])
+
+			return null
+		})
 		resolve()
 
 		const changed = isPhone() ? home.deleteGrocery : home.setGroceryChecked
 
 		await expect.poll(() => changed.mock.calls[0]?.[0].data.id).toBe('theirs')
+
+		if (isPhone()) return
+		// Read again under that line's id, it stays to be unticked.
+		await expect
+			.poll(() => document.getElementById('home-tick-theirs'))
+			.toBeTruthy()
+		await expect
+			.element(screen.getByRole('checkbox', { name: 'milk' }))
+			.toBeChecked()
 	})
 
 	test('offers ways to choose a dinner when nothing is under way', async () => {

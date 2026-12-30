@@ -1,5 +1,8 @@
 import type { Restock } from '@cocochef/shared/groceries/restock'
-import type { useNextGrocery } from '@cocochef/shared/groceries/use-next-grocery'
+import {
+	kept,
+	type useNextGrocery,
+} from '@cocochef/shared/groceries/use-next-grocery'
 import { foodOf } from '@cocochef/shared/pantry/foods'
 import { ingredientItemLook } from '@cocochef/shared/pantry/sprites'
 import { ingredientSubject } from '@cocochef/shared/recipes/ingredient-line'
@@ -193,6 +196,13 @@ function GroceryPanel({
 	// What was ticked here stays where it was, to take back.
 	const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set())
 
+	async function check(id: string, checked: boolean) {
+		setTicked((now) => new Set(now).add(id))
+		await groceries.tick(id, checked)
+		// Saved, it can turn out to be another page's line, read back as that.
+		setTicked((now) => new Set(now).add(kept(id)))
+	}
+
 	const lines = groceries.lines.filter(
 		(line) => !line.inCart || ticked.has(line.id),
 	)
@@ -230,10 +240,7 @@ function GroceryPanel({
 								item={line}
 								checked={line.inCart}
 								sayFor={false}
-								onCheck={(checked) => {
-									setTicked((now) => new Set(now).add(line.id))
-									void groceries.tick(line.id, checked)
-								}}
+								onCheck={(checked) => void check(line.id, checked)}
 							/>
 						</li>
 					))}

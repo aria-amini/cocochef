@@ -321,6 +321,30 @@ describe('recipes shelf', () => {
 			.toHaveBeenCalledWith({ data: { id: 'shared' } })
 	})
 
+	test('stays on saved recipes as the last one is taken off', async () => {
+		shelfState.recipes = [
+			misoButterPasta,
+			{ ...dal, id: 'shared', title: 'shared soup', userId: null },
+		]
+		saves.remove.mockReturnValue(new Promise(() => {}))
+
+		const { screen } = await renderRoute({
+			path: '/recipes',
+			session: testSession,
+		})
+
+		await screen.getByRole('button', { name: 'unsave shared soup' }).click()
+		await expect
+			.element(screen.getByText('shared soup'))
+			.not.toBeInTheDocument()
+		await expect
+			.element(screen.getByText('recipes you save show here'))
+			.toBeVisible()
+		await expect
+			.element(screen.getByText('miso butter pasta'))
+			.not.toBeInTheDocument()
+	})
+
 	test('imports a link from a blank recipe, leaving no blank page behind', async () => {
 		discovery.import.mockResolvedValue({ id: dal.id, title: 'dal' })
 		shelfState.recipes = [dal]
