@@ -287,7 +287,16 @@ function Dinners({
 			? rows.uses.dishes.map((dish) => ({ ...dish, uses: usingUp }))
 			: undefined
 
-	const usable = using.data ?? usingFirst
+	// While others are read, only the last ones that use a food still picked.
+	const usable =
+		(using.isPlaceholderData ? undefined : using.data) ??
+		usingFirst ??
+		using.data?.flatMap((dish) => {
+			const uses = dish.uses.filter((food) => usingUp.includes(food))
+
+			return uses.length ? [{ ...dish, uses }] : []
+		})
+
 	const takers = usable && fresh(usable)
 	const title = started.length ? 'make something else' : 'what to make'
 
@@ -375,6 +384,7 @@ function Dinners({
 				? 'nothing takes all of those, but these come close'
 				: undefined
 
+	const forFood = reason.name === 'uses' && usingUp.length > 0
 	const { more } = reason
 	const unread = !!more && !more.isError && (!more.data || more.hasNextPage)
 
@@ -446,7 +456,10 @@ function Dinners({
 					) : null}
 				</>
 			) : null}
-			{more?.isLoading && !reason.dishes.length ? (
+			{!reason.dishes.length &&
+			(forFood
+				? using.isLoading || using.isPlaceholderData
+				: more?.isLoading) ? (
 				<DinnersPending />
 			) : (
 				<DinnerGrid dishes={reason.dishes.slice(0, shown)} />
@@ -457,6 +470,13 @@ function Dinners({
 				<div role="alert" className="flex items-center gap-3">
 					<p>couldn&apos;t load more dinners.</p>
 					<Button variant="outline" onClick={() => void more.fetchNextPage()}>
+						try again
+					</Button>
+				</div>
+			) : forFood && using.isError && !takers ? (
+				<div role="alert" className="flex items-center gap-3">
+					<p>couldn&apos;t load dinners with {usingUp.join(' or ')}.</p>
+					<Button variant="outline" onClick={() => void using.refetch()}>
 						try again
 					</Button>
 				</div>

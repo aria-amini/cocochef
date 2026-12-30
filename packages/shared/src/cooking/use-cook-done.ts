@@ -53,7 +53,7 @@ export function useCookDone(recipeId: string, shop: RecipeShop) {
 			boughtMore(
 				`${kept.quantity} ${kept.name}`,
 				shop.rows.flatMap((row) =>
-					row.item?.id === kept.id ? [row.adds] : [],
+					row.item?.id === kept.id && !leavesSome(row.line) ? [row.adds] : [],
 				),
 			)
 

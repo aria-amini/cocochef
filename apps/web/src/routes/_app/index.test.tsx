@@ -31,6 +31,7 @@ const server = vi.hoisted(() => ({
 	recipe: vi.fn(),
 	dinners: vi.fn(),
 	more: vi.fn(),
+	using: vi.fn(),
 }))
 
 vi.mock('@/lib/home/server', () => ({
@@ -79,7 +80,7 @@ vi.mock('@/lib/discover/server', () => ({
 	dinnerRows: server.dinners,
 	searchRecipes: server.search,
 	popularRecipes: server.popular,
-	dinnersUsing: async () => [],
+	dinnersUsing: server.using,
 	moreDinners: server.more,
 }))
 
@@ -221,6 +222,7 @@ describe('home', () => {
 		server.recipe.mockReset().mockResolvedValue(null)
 		server.dinners.mockReset().mockResolvedValue(noDinners)
 		server.more.mockReset().mockResolvedValue({ dishes: [], next: null })
+		server.using.mockReset().mockResolvedValue([])
 	})
 
 	afterEach(() => {
@@ -444,6 +446,57 @@ describe('home', () => {
 		await again.click()
 		await expect
 			.element(screen.getByRole('link', { name: /laksa/ }))
+			.toBeVisible()
+	})
+
+	test('says when dinners for a food could not be read, and never shows another food’s', async () => {
+		offersDinners()
+		homeHas({
+			foods: ['spinach', 'salmon'].map((name, at) => ({
+				id: name,
+				name,
+				category: 'vegetables',
+				spriteKey: null,
+				brand: null,
+				spoils: true,
+				daysLeft: at + 1,
+			})),
+		})
+		server.using.mockResolvedValue([
+			{ ...dinner('saag', 'saag paneer', 40), uses: ['spinach'] },
+		])
+
+		const { screen } = await renderRoute({ path: '/', session })
+		const saag = screen.getByRole('link', { name: /saag paneer/ })
+
+		await screen.getByRole('button', { name: 'use up', exact: true }).click()
+		await expect.element(saag).toBeVisible()
+
+		// Neither while the next food's are read, nor once they can't be.
+		let fail = () => {}
+
+		server.using.mockImplementation(
+			() =>
+				new Promise((_, reject) => {
+					fail = () => reject(new Error('offline'))
+				}),
+		)
+		await screen.getByRole('button', { name: /^salmon/ }).click()
+		await screen.getByRole('button', { name: /^spinach/ }).click()
+		await expect.element(saag).not.toBeInTheDocument()
+
+		server.using.mockRejectedValue(new Error('offline'))
+		fail()
+
+		const again = screen.getByRole('button', { name: 'try again' })
+
+		await expect.element(again, { timeout: 15_000 }).toBeVisible()
+		server.using.mockResolvedValue([
+			{ ...dinner('teriyaki', 'teriyaki salmon', 25), uses: ['salmon'] },
+		])
+		await again.click()
+		await expect
+			.element(screen.getByRole('link', { name: /teriyaki salmon/ }))
 			.toBeVisible()
 	})
 
