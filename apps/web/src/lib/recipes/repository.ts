@@ -1,3 +1,4 @@
+import type { RecipeSort } from '@cocochef/shared/recipes/loved'
 import {
 	ownsRecipePhoto,
 	type IngredientCategories,
@@ -17,16 +18,19 @@ import {
 	inArray,
 	isNull,
 	isNotNull,
+	lte,
 	or,
 	sql,
 } from 'drizzle-orm'
 
-import { type Database, getDb } from '@/db/connection'
+import { type Database, getDb, type Queryable } from '@/db/connection'
 import {
 	recipeIngredients,
+	recipePages,
 	recipeSteps,
 	recipes,
 	recipeShares,
+	recipeRatingCounts,
 	shelfRecipes,
 	sharingProfiles,
 } from '@/db/schema'
@@ -61,7 +65,7 @@ export function visibleTo(userId: string, database: RecipeDatabase) {
 
 // A recipe as one user sees it: the shared content, plus their shelf row (notes,
 // when saved).
-function recipesForUser(database: Database, userId: string) {
+function recipesForUser(database: Queryable, userId: string) {
 	return database
 		.select({
 			...getColumns(recipes),
@@ -120,7 +124,7 @@ export async function listShelfForUser(
 // Each recipe's ingredient lines, in order.
 export async function ingredientLinesFor(
 	recipeIds: string[],
-	database: Database = getDb(),
+	database: Queryable = getDb(),
 ) {
 	const lines = new Map<string, string[]>()
 
@@ -134,6 +138,30 @@ export async function ingredientLinesFor(
 		.from(recipeIngredients)
 		.where(inArray(recipeIngredients.recipeId, recipeIds))
 		.orderBy(asc(recipeIngredients.position))
+
+	for (const row of rows)
+		lines.set(row.recipeId, [...(lines.get(row.recipeId) ?? []), row.text])
+
+	return lines
+}
+
+// Each recipe's steps, in order.
+export async function stepLinesFor(
+	recipeIds: string[],
+	database: Database = getDb(),
+) {
+	const lines = new Map<string, string[]>()
+
+	if (recipeIds.length === 0) return lines
+
+	const rows = await database
+		.select({
+			recipeId: recipeSteps.recipeId,
+			text: recipeSteps.text,
+		})
+		.from(recipeSteps)
+		.where(inArray(recipeSteps.recipeId, recipeIds))
+		.orderBy(asc(recipeSteps.position))
 
 	for (const row of rows)
 		lines.set(row.recipeId, [...(lines.get(row.recipeId) ?? []), row.text])
@@ -250,7 +278,7 @@ async function publicPathFor(
 export async function getRecipeForUser(
 	userId: string,
 	id: string,
-	database: Database = getDb(),
+	database: Queryable = getDb(),
 ) {
 	const [recipe] = await recipesForUser(database, userId).where(
 		and(eq(recipes.id, id), visibleTo(userId, database)),
@@ -378,13 +406,18 @@ export async function findLovedRecipesForUser(
 // What a search asks for: words, a rating sort, or with neither, everything.
 export type RecipeSearch = {
 	query: string
-	sort?: 'loved' | 'votes' | undefined
+	sort?: RecipeSort | undefined
+	// Only those whose page says they take no longer.
+	minutes?: number | undefined
 }
 
-const asFilter = ({ query, sort }: RecipeSearch): VisibleFilter => ({
+const asFilter = ({ query, sort, minutes }: RecipeSearch): VisibleFilter => ({
 	query,
-	minRating: sort === undefined ? undefined : 0,
+	minutes,
+	minRating:
+		sort === undefined ? undefined : sort === 'rising' ? risingRating : 0,
 	byVotes: sort === 'votes',
+	rising: sort === 'rising',
 	// Only a blank search means everything; words too short to search find
 	// nothing, as before.
 	everything: query.trim() === '',
@@ -453,6 +486,9 @@ type VisibleFilter = {
 	query: string
 	minRating?: number | undefined
 	byVotes?: boolean
+	// What gains ratings fastest first.
+	rising?: boolean
+	minutes?: number | undefined
 	// Without words or a rating, every recipe rather than none.
 	everything?: boolean
 	ids?: string[] | undefined
@@ -460,7 +496,7 @@ type VisibleFilter = {
 
 function visibleSearch(
 	userId: string,
-	{ query, minRating, byVotes = false, ids }: VisibleFilter,
+	{ query, minRating, byVotes = false, rising, minutes, ids }: VisibleFilter,
 	database: Database,
 ) {
 	const terms = searchTerms(query)
@@ -503,7 +539,9 @@ function visibleSearch(
 	const order =
 		minRating !== undefined
 			? [
-					desc(byVotes ? recipes.ratingCount : lovedScore()),
+					...(rising
+						? byRising()
+						: [desc(byVotes ? recipes.ratingCount : lovedScore())]),
 					...byTitle,
 					desc(recipes.createdAt),
 				]
@@ -522,6 +560,9 @@ function visibleSearch(
 	const where = and(
 		visibleTo(userId, database),
 		rated,
+		minutes === undefined
+			? undefined
+			: and(gt(recipes.totalMinutes, 0), lte(recipes.totalMinutes, minutes)),
 		ids ? inArray(recipes.id, ids) : undefined,
 		...terms.map((term) => or(inTitle(term), inIngredients(term))),
 	)
@@ -584,6 +625,16 @@ async function findVisibleRecipes(
 	})
 }
 
+const sharedRecipe = {
+	id: recipes.id,
+	title: recipes.title,
+	imageUrl: recipes.imageUrl,
+	sourceUrl: recipes.sourceUrl,
+	totalMinutes: recipes.totalMinutes,
+	ratingValue: recipes.ratingValue,
+	ratingCount: recipes.ratingCount,
+}
+
 // Shared recipes worth a look, the most loved first (stars weighed by how many
 // gave them), leaving out what this user already keeps.
 export async function popularSharedRecipes(
@@ -592,15 +643,7 @@ export async function popularSharedRecipes(
 	database: Database = getDb(),
 ) {
 	return database
-		.select({
-			id: recipes.id,
-			title: recipes.title,
-			imageUrl: recipes.imageUrl,
-			sourceUrl: recipes.sourceUrl,
-			totalMinutes: recipes.totalMinutes,
-			ratingValue: recipes.ratingValue,
-			ratingCount: recipes.ratingCount,
-		})
+		.select(sharedRecipe)
 		.from(recipes)
 		.leftJoin(
 			shelfRecipes,
@@ -612,6 +655,144 @@ export async function popularSharedRecipes(
 		.where(and(isNull(recipes.userId), isNull(shelfRecipes.id)))
 		.orderBy(desc(lovedScore()), desc(recipes.createdAt))
 		.limit(limit)
+}
+
+// Shared recipes cooks liked that have a photo, the most loved first: those
+// holding every word, or ready in so many minutes.
+export async function lovedSharedRecipes(
+	userId: string,
+	search: Pick<RecipeSearch, 'query' | 'minutes'>,
+	limit: number,
+	database: Database = getDb(),
+) {
+	const { where, order } = visibleSearch(
+		userId,
+		{ ...search, minRating: 4 },
+		database,
+	)
+
+	return database
+		.select(sharedRecipe)
+		.from(recipes)
+		.where(and(where, isNull(recipes.userId), isNotNull(recipes.imageUrl)))
+		.orderBy(...order)
+		.limit(limit)
+}
+
+// How many ratings a month a recipe is gaining: since its page was read a week
+// or more ago, or until then, on average since it first ran. A page that says it
+// ran only lately is often an old one put out again with all its ratings, so it
+// waits for a second reading.
+function ratingsAMonth() {
+	const lately = sql`(select (${recipes.ratingCount} - ${recipeRatingCounts.count}) * 30.0 / (current_date - ${recipeRatingCounts.readOn}) from ${recipeRatingCounts} where ${recipeRatingCounts.recipeId} = ${recipes.id} and ${recipeRatingCounts.readOn} between current_date - 60 and current_date - 7 order by ${recipeRatingCounts.readOn} limit 1)`
+
+	const everSince = sql`(select ${recipes.ratingCount} / (extract(epoch from now() - ${recipePages.publishedAt}) / 2629800) from ${recipePages} where ${recipePages.recipeId} = ${recipes.id} and ${recipePages.publishedAt} < now() - interval '6 months')`
+
+	return sql<number>`coalesce(${lately}, ${everSince})`.mapWith(Number)
+}
+
+// Liked well enough to call popular.
+const risingRating = 4
+
+// The fastest first, of those with enough ratings to say so; then, until more
+// pages have been read twice, the most loved.
+const byRising = () => [
+	sql`case when ${recipes.ratingCount} >= 20 and ${ratingsAMonth()} > 0 then ${ratingsAMonth()} end desc nulls last`,
+	desc(lovedScore()),
+]
+
+// Shared recipes cooks are taking up fastest, of those they like, leaving out
+// what this user already keeps. A few ratings say nothing either way.
+export async function risingSharedRecipes(
+	userId: string,
+	limit = 12,
+	database: Database = getDb(),
+) {
+	const monthly = ratingsAMonth()
+
+	return database
+		.select({ ...sharedRecipe, ratingsAMonth: monthly })
+		.from(recipes)
+		.leftJoin(
+			shelfRecipes,
+			and(
+				eq(shelfRecipes.recipeId, recipes.id),
+				eq(shelfRecipes.userId, userId),
+			),
+		)
+		.where(
+			and(
+				isNull(recipes.userId),
+				isNull(shelfRecipes.id),
+				gte(recipes.ratingValue, risingRating),
+				gt(recipes.ratingCount, 0),
+			),
+		)
+		.orderBy(...byRising(), desc(recipes.createdAt))
+		.limit(limit)
+}
+
+// The shared recipes whose ratings were read longest ago, or never.
+export function ratingsToRead(limit: number, database: Database = getDb()) {
+	return database
+		.select({ id: recipes.id, sourceUrl: recipes.sourceUrl })
+		.from(recipes)
+		.leftJoin(recipePages, eq(recipePages.recipeId, recipes.id))
+		.where(and(isNull(recipes.userId), isNotNull(recipes.sourceUrl)))
+		.orderBy(sql`${recipePages.ratingsReadAt} nulls first`, asc(recipes.id))
+		.limit(limit)
+}
+
+// Keeps what a recipe's page says of its ratings today. A page that couldn't
+// be read, or gives no rating, leaves what was known and still counts as read,
+// so the next run moves on.
+export async function saveRatings(
+	recipeId: string,
+	found:
+		| {
+				rating?: { value: number; count: number } | undefined
+				commentCount?: number | undefined
+				publishedAt?: Date | undefined
+		  }
+		| undefined,
+	database: Database = getDb(),
+) {
+	const now = new Date()
+
+	await database.transaction(async (tx) => {
+		const page = {
+			ratingsReadAt: now,
+			...(found?.publishedAt && { publishedAt: found.publishedAt }),
+		}
+
+		await tx
+			.insert(recipePages)
+			.values({ recipeId, ...page })
+			.onConflictDoUpdate({ target: recipePages.recipeId, set: page })
+
+		if (found?.commentCount !== undefined)
+			await tx
+				.update(recipes)
+				.set({ commentCount: found.commentCount })
+				.where(eq(recipes.id, recipeId))
+
+		if (!found?.rating) return
+
+		const { count, value } = found.rating
+
+		await tx
+			.update(recipes)
+			.set({ ratingValue: value, ratingCount: count })
+			.where(eq(recipes.id, recipeId))
+
+		await tx
+			.insert(recipeRatingCounts)
+			.values({ recipeId, readOn: now.toISOString().slice(0, 10), count })
+			.onConflictDoUpdate({
+				target: [recipeRatingCounts.recipeId, recipeRatingCounts.readOn],
+				set: { count },
+			})
+	})
 }
 
 async function assertVisibleRecipe(
@@ -822,6 +1003,7 @@ export async function createSharedRecipe(
 		servings?: number | undefined
 		rating?: { value: number; count: number } | undefined
 		commentCount?: number | undefined
+		publishedAt?: Date | undefined
 		ingredients?: string[] | undefined
 		steps?: string[] | undefined
 	},
@@ -864,6 +1046,11 @@ export async function createSharedRecipe(
 
 			return existing ?? null
 		}
+
+		if (input.publishedAt)
+			await tx
+				.insert(recipePages)
+				.values({ recipeId: recipe.id, publishedAt: input.publishedAt })
 
 		await insertRecipeContent(tx, recipe.id, input.ingredients, input.steps)
 

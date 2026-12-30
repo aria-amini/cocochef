@@ -24,6 +24,13 @@ export function useRecipeShop(
 	const pantry = usePantry(signedIn && enabled)
 	const list = useGroceryLines(signedIn && enabled)
 	const known = signedIn && pantry.isSuccess && list.isSuccess
+
+	// Still finding out what's home. A read that failed is done, with nothing
+	// known.
+	const reading =
+		enabled &&
+		(session.isPending || (signedIn && (pantry.isPending || list.isPending)))
+
 	const kept = pantry.data ?? []
 
 	const named = (list.data ?? []).map((item) => ({
@@ -82,7 +89,7 @@ export function useRecipeShop(
 	// say what's missing, only offer to shop for it.
 	const stocked = kept.length > 0
 
-	return { signedIn, signedOut, known, rows, stocked }
+	return { signedIn, signedOut, known, reading, rows, stocked }
 }
 
 export type RecipeShop = ReturnType<typeof useRecipeShop>

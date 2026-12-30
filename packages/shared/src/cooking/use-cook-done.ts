@@ -35,6 +35,7 @@ export function useCookDone(recipeId: string, shop: RecipeShop) {
 		).values(),
 	]
 
+	// Whether it was saved.
 	async function finish(usedUp: readonly FreshFood[]) {
 		setAsking(false)
 
@@ -57,8 +58,12 @@ export function useCookDone(recipeId: string, shop: RecipeShop) {
 						}),
 					'recipe-cook',
 				)
+
+			return true
 		} catch {
 			toast.error("couldn't save that — try again")
+
+			return false
 		}
 	}
 

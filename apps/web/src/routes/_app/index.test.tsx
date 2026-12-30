@@ -31,6 +31,8 @@ vi.mock('@/lib/home/server', () => ({
 
 // Nothing in progress unless a test says so.
 vi.mock('@/lib/cooking/server', () => ({
+	getCooking: async () => null,
+	updateCooking: vi.fn(),
 	listInProgress: () => home.inProgress(),
 	getPlan: async () => null,
 	planCook: vi.fn(),

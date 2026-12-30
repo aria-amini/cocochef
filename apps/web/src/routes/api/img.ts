@@ -1,3 +1,4 @@
+import { isFoodPhoto } from '@cocochef/shared/pantry/food-photos'
 import { photoWidths, type PhotoWidth } from '@cocochef/shared/photos/sized'
 import { createFileRoute } from '@tanstack/react-router'
 import { eq } from 'drizzle-orm'
@@ -23,8 +24,8 @@ async function isShown(source: string) {
 }
 
 // A recipe's photo from its site, made small enough for where it is drawn:
-// /api/img?w=400&u=<the photo's address>. Only a photo a recipe already shows
-// is fetched, so this is no proxy for anything else, and only from a public
+// /api/img?w=400&u=<the photo's address>. Only a photo a recipe already shows,
+// or one of the foods', is fetched, so this is no proxy for anything else, and only from a public
 // address (src/lib/import/public-fetch.ts). When the site won't hand it over,
 // as some refuse servers, the browser is sent to the original instead.
 export const Route = createFileRoute('/api/img')({
@@ -42,12 +43,18 @@ export const Route = createFileRoute('/api/img')({
 				)
 					return new Response(null, { status: 400 })
 
-				if (!(await isShown(source))) return new Response(null, { status: 404 })
+				const food = isFoodPhoto(source)
+
+				if (!food && !(await isShown(source)))
+					return new Response(null, { status: 404 })
 
 				const resized = await photoSlot(async () => {
 					const original = await fetchPublicImage(source).catch(() => null)
 
-					return original && resizePhoto(original, width).catch(() => null)
+					return (
+						original &&
+						resizePhoto(original, width, { trim: food }).catch(() => null)
+					)
 				})
 
 				if (!resized)

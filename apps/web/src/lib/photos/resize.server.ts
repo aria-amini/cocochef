@@ -8,10 +8,16 @@ sharp.cache(false)
 
 // A photo as WebP, no wider than `width`, turned the way its camera held it.
 // Async, so a photo sharp refuses at once (an empty one) rejects like any
-// other failure instead of throwing past the caller's catch.
-export async function resizePhoto(bytes: Uint8Array, width: number) {
-	return sharp(bytes, { limitInputPixels: 50_000_000 })
-		.rotate()
+// other failure instead of throwing past the caller's catch. `trim` takes off
+// the empty edge around a cut-out.
+export async function resizePhoto(
+	bytes: Uint8Array,
+	width: number,
+	{ trim = false } = {},
+) {
+	const photo = sharp(bytes, { limitInputPixels: 50_000_000 }).rotate()
+
+	return (trim ? photo.trim() : photo)
 		.resize({ width, withoutEnlargement: true })
 		.webp({ quality: 72 })
 		.toBuffer()

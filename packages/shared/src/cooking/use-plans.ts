@@ -9,6 +9,9 @@ import {
 	unfinishCook,
 } from '@/lib/cooking/server'
 
+import { groceryCountKey } from '../groceries/added'
+import { cookingKey } from './use-ticks'
+
 export type Plan = { skipped: string[]; plannedAt: Date }
 
 const plansKey = ['plans'] as const
@@ -41,7 +44,15 @@ export function useInProgress(enabled: boolean) {
 export function usePlanWrites() {
 	const client = useQueryClient()
 
-	const refresh = () => client.invalidateQueries({ queryKey: plansKey })
+	const refresh = () =>
+		Promise.all([
+			client.invalidateQueries({ queryKey: plansKey }),
+			client.invalidateQueries({ queryKey: cookingKey }),
+			// A recipe takes its groceries with it, or puts them in the pantry.
+			client.invalidateQueries({ queryKey: ['groceries'] }),
+			client.invalidateQueries({ queryKey: groceryCountKey }),
+			client.invalidateQueries({ queryKey: ['pantry'] }),
+		])
 
 	async function write(
 		recipeId: string,
@@ -84,7 +95,6 @@ export function usePlanWrites() {
 		await write(recipeId, null, async () => {
 			done = await finishCook({ data: { recipeId, usedUp } })
 		})
-		await client.invalidateQueries({ queryKey: ['pantry'] })
 
 		return done
 	}
@@ -94,7 +104,6 @@ export function usePlanWrites() {
 		await write(recipeId, done.plan, () =>
 			unfinishCook({ data: { recipeId, ...done } }),
 		)
-		await client.invalidateQueries({ queryKey: ['pantry'] })
 	}
 
 	return { plan, drop, restore, finish, unfinish }

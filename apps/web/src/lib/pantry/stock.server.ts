@@ -1,3 +1,4 @@
+import { groceryLine } from '@cocochef/shared/groceries/list'
 import { findInPantry, shelfState } from '@cocochef/shared/pantry/foods'
 import { type Readiness, readinessOf } from '@cocochef/shared/pantry/readiness'
 import { lineStatus } from '@cocochef/shared/pantry/status'
@@ -55,7 +56,26 @@ export async function recipeReadiness(recipeIds: string[]) {
 			item.recipes.some((recipe) => recipe.id === id),
 		)
 
-		const readiness = readinessOf(recipeLines, kept, forIt, skips.get(id))
+		// In the cart, it's as good as home: there's nothing left to buy.
+		const bought = forIt.flatMap((item) =>
+			item.checkedAt
+				? [
+						{
+							name: ingredientSubject(groceryLine(item.text)),
+							level: 'plenty' as const,
+							stale: false,
+							confirmedAt: item.checkedAt,
+						},
+					]
+				: [],
+		)
+
+		const readiness = readinessOf(
+			recipeLines,
+			[...bought, ...kept],
+			forIt.filter((item) => !item.checkedAt),
+			skips.get(id),
+		)
 
 		if (readiness) ready.set(id, readiness)
 	}
@@ -74,6 +94,8 @@ export async function kitchenStock(recipeIds: string[]) {
 			have: number
 			total: number
 			uses: string[]
+			// Every food of the kitchen's it takes, by its name there.
+			foods: string[]
 			need: string[]
 			// Each food line as written, and whether the kitchen has it.
 			lines: { text: string; have: boolean }[]
@@ -107,16 +129,15 @@ export async function kitchenStock(recipeIds: string[]) {
 				: []
 		})
 
-		const uses = food.flatMap((line) => {
+		const used = food.flatMap((line) => {
 			const item = findInPantry(line, kept)
 
-			return item &&
-				item.spoils &&
-				item.level !== 'out' &&
-				item.daysLeft <= soonDays
-				? [item.name]
-				: []
+			return item && item.level !== 'out' ? [item] : []
 		})
+
+		const uses = used.flatMap((item) =>
+			item.spoils && item.daysLeft <= soonDays ? [item.name] : [],
+		)
 
 		stock.set(id, {
 			have: statuses.filter(
@@ -124,6 +145,7 @@ export async function kitchenStock(recipeIds: string[]) {
 			).length,
 			total: statuses.length,
 			uses: [...new Set(uses)],
+			foods: [...new Set(used.map((item) => item.name))],
 			need: [...new Set(need)],
 			lines: food.map((line) => {
 				const status = lineStatus(line, kept, [])
