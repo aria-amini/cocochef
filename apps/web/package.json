@@ -29,6 +29,7 @@
 		"import:fetch": "uv run --locked scripts/import-fetch.py",
 		"recipes:seed": "varlock run -- vpx scripts/recipe-data.ts seed",
 		"recipes:ratings": "varlock run -- vpx scripts/recipe-ratings.ts",
+		"recipes:snapshot": "varlock run -- node mise-tasks/snapshot.ts",
 		"bench": "node scripts/bench.ts"
 	},
 	"dependencies": {

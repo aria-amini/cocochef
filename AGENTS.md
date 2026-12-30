@@ -38,6 +38,12 @@ Rerun `mise run bootstrap` after a checkout moves, to repair its proxy URL.
 Never run `pitchfork proxy setup`: it would take port 443 from the Caddy TLS
 edge. `pitchfork logs dev` shows the dev server's output.
 
+A new database starts with the whole recipe catalogue when the machine has a
+snapshot of it, and with 50 fixture recipes when not (`src/db/snapshot.ts`).
+From `apps/web`, `vp run recipes:snapshot save` refreshes the snapshot from this
+worktree's database, after seeding or tagging recipes, and `load` adds what an
+older worktree is missing. Tests, CI and previews never use it.
+
 Use pnpm through Vite+ (`vp i`, `vp run <script>`). Add packages to `apps/web`,
 and to `packages/shared` too when shared code imports them, as devDependencies:
 Nitro bundles the app into `.output`, and Railway prunes devDependencies after
