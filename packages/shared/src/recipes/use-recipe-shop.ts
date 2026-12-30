@@ -1,9 +1,15 @@
 import { authClient } from '@/lib/auth/client'
 
-import { buyingAmount, stepShopping } from '../groceries/amounts'
-import { groceryLine } from '../groceries/list'
+import {
+	addWeights,
+	buyingAmount,
+	buyingForAll,
+	stepShopping,
+} from '../groceries/amounts'
+import { groceryLine, shoppingLine } from '../groceries/list'
+import { sameItem } from '../groceries/model'
 import { findInPantry, isBasic, keptOnHand } from '../pantry/foods'
-import { foodKey, foodsOf } from '../pantry/readiness'
+import { asksFor, foodsOf } from '../pantry/readiness'
 import { lineStatus } from '../pantry/status'
 import { useGroceryLines, usePantry } from '../pantry/use-pantry'
 import { ingredientCategory } from './ingredient-groups'
@@ -106,6 +112,11 @@ export function shopFor(
 
 		const bought = buyingAmount(line)
 
+		// This line and the ones folded into it: cloves for the sauce and the rub.
+		const asks = asksFor(line, lines).filter(
+			(each) => sameItem(shoppingLine(each)) === sameItem(shoppingLine(line)),
+		)
+
 		return [
 			{
 				line,
@@ -114,7 +125,8 @@ export function shopFor(
 				// What adding it puts on the list: the food as a shop sells it,
 				// in the amount the recipe needs ("2 lb ground beef", "1 jar
 				// cumin").
-				adds: `${bought.amount} ${bought.name}`,
+				adds: `${buyingForAll(asks) ?? bought.amount} ${bought.name}`,
+				asks,
 				onList,
 				elsewhere,
 				home,
@@ -168,7 +180,6 @@ export function wantedBy(
 	recipes: readonly { id: string }[],
 	plans: readonly { recipeId: string; ingredients: string[] }[],
 ) {
-	const key = foodKey(line)
 	const wanted: string[] = []
 
 	for (const { id } of recipes) {
@@ -176,9 +187,7 @@ export function wantedBy(
 
 		if (!plan) return undefined
 
-		wanted.push(
-			...foodsOf(plan.ingredients).filter((each) => foodKey(each) === key),
-		)
+		wanted.push(...asksFor(line, plan.ingredients))
 	}
 
 	return wanted
@@ -192,6 +201,10 @@ export function together(onList: string, more: string) {
 
 	if (a && b && a.unit === b.unit)
 		return withAmount(a.quantity + b.quantity, a.unit, a.rest)
+
+	const weight = a && b && addWeights([a, b])
+
+	if (weight) return withAmount(weight.quantity, weight.unit, a.rest)
 
 	return stepShopping(withAmountSaid(onList), 1)
 }

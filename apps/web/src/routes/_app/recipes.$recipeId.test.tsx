@@ -138,6 +138,8 @@ const groceryWaiting = vi.hoisted(() => {
 
 // Server answers held until a test lets them go.
 type Gate = {
+	// A step's tick on its way.
+	tick?: Promise<void>
 	pantry?: Promise<void>
 	finish?: Promise<void>
 	inProgress?: Promise<void>
@@ -282,6 +284,7 @@ vi.mock('@/lib/cooking/server', () => ({
 	}: {
 		data: { recipeId: string; action: string; item?: string; done?: boolean }
 	}) => {
+		await gate.now.tick
 		const { recipeId, action, item, done } = data
 		const checked = new Set(planState.stove.get(recipeId)?.checked)
 
@@ -314,6 +317,7 @@ vi.mock('@/lib/cooking/server', () => ({
 		const plan = planState.plans.get(data.recipeId) ?? null
 
 		planState.plans.delete(data.recipeId)
+		planState.stove.delete(data.recipeId)
 
 		return Promise.resolve(plan)
 	},
@@ -415,6 +419,28 @@ vi.mock('@/lib/groceries/server', () => ({
 		)
 
 		return Promise.resolve(true)
+	},
+	joinGrocery: ({
+		data,
+	}: {
+		data: { id: string; text: string; recipeIds: string[] }
+	}) => {
+		if (groceryWaiting.broken) return Promise.reject(new Error('offline'))
+		groceryCalls.push([{ text: data.text, recipeIds: data.recipeIds }])
+		groceryWaiting.items = groceryWaiting.items.map((item) =>
+			item.id === data.id
+				? {
+						...item,
+						text: data.text,
+						recipes: [
+							...(item.recipes ?? []),
+							...data.recipeIds.map((id) => ({ id, title: '' })),
+						],
+					}
+				: item,
+		)
+
+		return Promise.resolve(null)
 	},
 	leaveGrocery: ({ data }: { data: { id: string; text: string } }) => {
 		groceryWaiting.items = groceryWaiting.items.map((item) =>
@@ -885,10 +911,57 @@ describe('recipe detail', () => {
 		void router.navigate({ to: '/groceries' })
 		await new Promise((done) => setTimeout(done, 200))
 		slow.resolve()
-		// Both foods, and the line that was there: only the real server merges them.
+		// The line that was there, now for both, and the other food.
 		await expect
-			.element(screen.getByRole('heading', { name: '3 to buy' }))
+			.element(screen.getByRole('heading', { name: '2 to buy' }))
 			.toBeVisible()
+	})
+
+	test('adds both of its onions to a line another recipe has', async () => {
+		if (!recipeState.recipe) throw new Error('recipe was not seeded')
+		recipeState.recipe.ingredients = ['2 onions, diced', '3 onions, sliced']
+		pantryState.items = [kept('salt')]
+		groceryWaiting.items = [
+			{
+				id: 'onions',
+				text: '1 onion',
+				checkedAt: null,
+				recipes: [{ id: 'recipe-2', title: 'stew' }],
+			},
+		]
+
+		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
+
+		await addButton(screen).click()
+		await lookOver()
+			.getByRole('button', { name: /^add \d food/ })
+			.click()
+		await expect
+			.poll(() => groceryWaiting.items.map((item) => item.text))
+			.toEqual(['6 onion'])
+	})
+
+	test('stops only once a step just ticked has landed, so it clears too', async () => {
+		if (!recipeState.recipe) throw new Error('recipe was not seeded')
+		recipeState.recipe.steps = ['Brown the ribs']
+		const slow = held()
+
+		gate.now.tick = slow.promise
+
+		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
+
+		await screen.getByRole('checkbox', { name: /^step 1/ }).click()
+		await screen.getByRole('button', { name: 'cooking', exact: true }).click()
+		await page.getByRole('button', { name: 'stop', exact: true }).click()
+		await new Promise((done) => setTimeout(done, 200))
+		slow.resolve()
+		await expect
+			.element(screen.getByRole('button', { name: 'start cooking' }))
+			.toBeVisible()
+		await expect
+			.element(screen.getByRole('checkbox', { name: /^step 1/ }))
+			.not.toBeChecked()
+		expect(planState.stove.get('recipe-1')).toBeUndefined()
 	})
 
 	test('says only that an add failed when it did', async () => {

@@ -287,6 +287,8 @@ function PublicProfile({ account }: { account: Account }) {
 					onSaved={() => {
 						setEditing(false)
 						void queries.invalidateQueries({ queryKey: key })
+						// Each recipe's link has the handle in it.
+						void queries.resetQueries({ queryKey: ['recipe-share'] })
 					}}
 				/>
 			) : (

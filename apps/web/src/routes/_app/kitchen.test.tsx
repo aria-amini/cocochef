@@ -50,6 +50,7 @@ vi.mock('@/lib/groceries/server', async (importOriginal) => ({
 
 		return Promise.resolve(data)
 	},
+	joinGrocery: vi.fn(),
 	renameGrocery: vi.fn(() => Promise.resolve(null)),
 	deleteGrocery: vi.fn(() => Promise.resolve(true)),
 }))

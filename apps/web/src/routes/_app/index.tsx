@@ -21,7 +21,7 @@ import {
 	useRouter,
 	useRouterState,
 } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 
 import { ChoiceChips } from '@/components/choice-chips'
@@ -41,6 +41,7 @@ import {
 } from '@/components/kitchen-glance'
 import { MoreAsScrolled } from '@/components/more-as-scrolled'
 import { MoreButton, PageSection } from '@/components/page-section'
+import { Button } from '@/components/ui/button'
 import { CookingUpNext, RecipeUpNext } from '@/components/up-next'
 import { signInFirst } from '@/lib/auth/functions'
 import { dinnerRows, popularRecipes } from '@/lib/discover/server'
@@ -270,6 +271,12 @@ function Dinners({
 		foods.some((food) => food.name === name),
 	)
 
+	const picks = useRef(usingUp)
+
+	useEffect(() => {
+		picks.current = usingUp
+	})
+
 	const using = useDinnersUsing(usingUp, picked === 'uses' || onlyOthers)
 
 	// Read with the page, for the food it starts on.
@@ -382,9 +389,11 @@ function Dinners({
 
 	const addFood = async (text: string) => {
 		const name = await stockFood(text, () => router.invalidate({ sync: true }))
+		// As picked by now, not as it was before the food was saved.
+		const now = picks.current
 
-		if (name && !usingUp.includes(name) && usingUp.length < foodsAtMost)
-			setChosen([...usingUp, name])
+		if (name && !now.includes(name) && now.length < foodsAtMost)
+			setChosen([...now, name])
 	}
 
 	return (
@@ -442,6 +451,13 @@ function Dinners({
 			)}
 			{shown < reason.dishes.length || unread ? (
 				<MoreAsScrolled onMore={showMore} />
+			) : more?.isError ? (
+				<div role="alert" className="flex items-center gap-3">
+					<p>couldn&apos;t load more dinners.</p>
+					<Button variant="outline" onClick={() => void more.fetchNextPage()}>
+						try again
+					</Button>
+				</div>
 			) : null}
 		</PageSection>
 	)

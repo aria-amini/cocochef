@@ -2,10 +2,10 @@ import { expect, test } from 'vite-plus/test'
 
 import { dinnerFood } from './use-dinner-food'
 
-const dinner = (recipeId: string, ingredient: string) => ({
+const dinner = (recipeId: string, ...ingredients: string[]) => ({
 	recipeId,
 	title: recipeId,
-	ingredients: [ingredient],
+	ingredients,
 	skipped: [],
 })
 
@@ -45,3 +45,33 @@ test.each([
 		])
 	},
 )
+
+test('a food a dinner asks for twice counts twice', () => {
+	const [garlic] = dinnerFood(
+		[
+			dinner('a', '2 garlic cloves', '2 cloves garlic, minced'),
+			dinner('b', '8 cloves garlic'),
+		],
+		listedFor('a', '1 head garlic'),
+		[],
+	)
+
+	expect(garlic?.text).toBe('2 heads garlic')
+})
+
+test.each([
+	['1 onion', '5 onion'],
+	['6 onions', undefined],
+	// With no amount typed, there's no telling.
+	['onions', undefined],
+])('%s typed by hand, for a dinner that takes 5, offers %s', (typed, text) => {
+	const [line] = listedFor('a', typed)
+
+	const offered = dinnerFood(
+		[dinner('a', '5 onions')],
+		[{ ...line!, recipes: [] }],
+		[],
+	)
+
+	expect(offered[0]?.text).toBe(text)
+})

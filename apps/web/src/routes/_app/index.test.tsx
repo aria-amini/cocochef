@@ -62,6 +62,7 @@ vi.mock('@/lib/groceries/server', () => ({
 	countWaitingGroceries: async () => 0,
 	addGroceries: home.addGroceries,
 	setGroceryChecked: home.setGroceryChecked,
+	joinGrocery: vi.fn(),
 	renameGrocery: vi.fn(),
 	deleteGrocery: home.deleteGrocery,
 	clearCheckedGroceries: vi.fn(),
@@ -425,6 +426,25 @@ describe('home', () => {
 			.toMatchObject({
 				data: { q: '', picks: { cuisine: ['southeast asian'] } },
 			})
+	})
+
+	test('offers to try again when more dinners could not be read', async () => {
+		offersDinners()
+		server.more.mockRejectedValue(new Error('offline'))
+
+		const { screen } = await renderRoute({ path: '/', session })
+		const again = screen.getByRole('button', { name: 'try again' })
+
+		// The query tries a few times itself first.
+		await expect.element(again, { timeout: 15_000 }).toBeVisible()
+		server.more.mockResolvedValue({
+			dishes: [dinner('laksa', 'laksa', 40)],
+			next: null,
+		})
+		await again.click()
+		await expect
+			.element(screen.getByRole('link', { name: /laksa/ }))
+			.toBeVisible()
 	})
 
 	test('starts reading a recipe at the touch, before the tap lands', async () => {

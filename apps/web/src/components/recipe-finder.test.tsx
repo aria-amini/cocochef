@@ -40,6 +40,7 @@ vi.mock('@/lib/groceries/server', () => ({
 	countWaitingGroceries: async () => 0,
 	addGroceries: vi.fn(),
 	setGroceryChecked: vi.fn(),
+	joinGrocery: vi.fn(),
 	renameGrocery: vi.fn(),
 	deleteGrocery: vi.fn(),
 	clearCheckedGroceries: vi.fn(),

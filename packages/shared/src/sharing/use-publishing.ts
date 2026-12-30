@@ -12,18 +12,22 @@ export const shareable = (
 ) =>
 	recipes.filter((recipe) => recipe.finalizedAt && !!me && recipe.userId === me)
 
+// Whether each recipe changed so far is to be public, by its id. What's wanted,
+// not that it's changed: one made public from its own page meanwhile stays so.
+export type Picks = Readonly<Record<string, boolean>>
+
 // Picking which recipes are in the cook's gallery. Only what's changed is
 // held, and nothing is public, or stops being, until it's saved.
 export function usePublishing({
 	recipes,
-	flipped,
-	onFlip,
+	picks,
+	onPick,
 	onSaved,
 }: {
 	recipes: readonly ShelfRecipe[]
 	// The recipes changed so far.
-	flipped: readonly string[]
-	onFlip: (flipped: string[]) => void
+	picks: Picks
+	onPick: (picks: Picks) => void
 	onSaved: (handle: string, listed: number) => Promise<void>
 }) {
 	const client = useQueryClient()
@@ -37,7 +41,7 @@ export function usePublishing({
 	const wasPublic = (recipe: ShelfRecipe) => recipe.visibility === 'public'
 
 	const isPublic = (recipe: ShelfRecipe) =>
-		wasPublic(recipe) !== flipped.includes(recipe.id)
+		picks[recipe.id] ?? wasPublic(recipe)
 
 	const listed = recipes.filter(isPublic).length
 	const all = recipes.length > 0 && listed === recipes.length
@@ -68,11 +72,6 @@ export function usePublishing({
 		},
 	})
 
-	// Every one in the gallery, or once they all are, none.
-	const allFlipped = recipes
-		.filter((recipe) => wasPublic(recipe) === all)
-		.map((recipe) => recipe.id)
-
 	return {
 		handle: profile.data?.handle,
 		isPublic,
@@ -83,17 +82,14 @@ export function usePublishing({
 		// What saving changes.
 		adding: adding.length,
 		removing: removing.length,
-		toggle: ({ id }: ShelfRecipe) =>
-			onFlip(
-				flipped.includes(id)
-					? flipped.filter((each) => each !== id)
-					: [...flipped, id],
-			),
-		// Whether that changes anything there is to save.
+		toggle: (recipe: ShelfRecipe) =>
+			onPick({ ...picks, [recipe.id]: !isPublic(recipe) }),
+		// Every one in the gallery, or once they all are, none. Whether that changes
+		// anything there is to save.
 		toggleAll: () => {
-			onFlip(allFlipped)
+			onPick(Object.fromEntries(recipes.map(({ id }) => [id, !all])))
 
-			return allFlipped.length > 0
+			return recipes.some((recipe) => wasPublic(recipe) === all)
 		},
 		save,
 	}

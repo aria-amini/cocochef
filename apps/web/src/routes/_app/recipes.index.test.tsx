@@ -229,6 +229,28 @@ describe('recipes shelf', () => {
 			.toEqual([[{ data: { publish: ['recipe-1'], unpublish: ['recipe-2'] } }]])
 	})
 
+	test('keeps a tick to share a recipe made public meanwhile', async () => {
+		shelfState.recipes = [misoButterPasta]
+
+		const { screen, router } = await renderRoute({
+			path: '/recipes',
+			session: testSession,
+		})
+
+		await screen.getByRole('button', { name: 'share recipes' }).click()
+
+		const tick = screen.getByRole('checkbox', { name: 'miso butter pasta' })
+
+		await tick.click()
+		shelfState.recipes = [{ ...misoButterPasta, visibility: 'public' }]
+		await router.invalidate({ sync: true })
+		await expect.element(tick).toBeChecked()
+		// Nothing left to save.
+		await expect
+			.element(screen.getByRole('button', { name: 'done', exact: true }))
+			.toBeVisible()
+	})
+
 	test('says when what was cooked could not be read, and tries again', async () => {
 		shelfState.cookedFails = true
 

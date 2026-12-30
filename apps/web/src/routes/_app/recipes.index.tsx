@@ -7,7 +7,7 @@ import {
 	type ShelfRecipe,
 } from '@cocochef/shared/recipes/shelf'
 import { tileColorFor } from '@cocochef/shared/recipes/tile-color'
-import { shareable } from '@cocochef/shared/sharing/use-publishing'
+import { shareable, type Picks } from '@cocochef/shared/sharing/use-publishing'
 import {
 	ArrowRightIcon,
 	PlusIcon,
@@ -95,7 +95,7 @@ function ShelfPending() {
 const keptKind = entryMemory<ShelfKind>()
 
 // While picking what to share, the recipes changed so far.
-const keptSharing = entryMemory<string[] | undefined>()
+const keptSharing = entryMemory<Picks | undefined>()
 
 // Your own recipes, under the box to find any. Each way here starts them over,
 // but back finds them, and a search over them, as they were left.
@@ -141,8 +141,8 @@ function Shelf() {
 			<div className="w-full max-w-2xl">
 				<ShareRecipes
 					recipes={toShare}
-					flipped={sharing}
-					onFlip={setSharing}
+					picks={sharing}
+					onPick={setSharing}
 					onClose={() => setSharing(undefined)}
 				/>
 			</div>
@@ -165,7 +165,7 @@ function Shelf() {
 									variant="secondary"
 									size="sm"
 									aria-label="share recipes"
-									onClick={() => setSharing([])}
+									onClick={() => setSharing({})}
 								>
 									<ShareNetworkIcon weight="bold" aria-hidden />
 									share

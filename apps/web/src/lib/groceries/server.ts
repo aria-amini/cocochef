@@ -12,6 +12,7 @@ import {
 	clearCheckedGroceriesForUser,
 	countWaitingGroceriesForUser,
 	deleteGroceryForUser,
+	joinGroceryForUser,
 	leaveGroceryForUser,
 	listGroceriesForUser,
 	recipeLinesForUser,
@@ -89,6 +90,23 @@ export const deleteGrocery = createServerFn({ method: 'POST' })
 		deleteGroceryForUser(
 			await requireAccountId('keep a grocery list'),
 			data.id,
+		),
+	)
+
+// More recipes on a line that's there already, with enough on it for them all.
+export const joinGrocery = createServerFn({ method: 'POST' })
+	.validator(
+		itemId.extend({
+			recipeIds: z.array(z.string().min(1)).min(1).max(20),
+			text: groceryFields.text,
+		}),
+	)
+	.handler(async ({ data }) =>
+		joinGroceryForUser(
+			await requireAccountId('keep a grocery list'),
+			data.id,
+			data.recipeIds,
+			data.text,
 		),
 	)
 

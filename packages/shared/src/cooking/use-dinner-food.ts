@@ -1,4 +1,4 @@
-import { buyingForAll, enoughFor } from '../groceries/amounts'
+import { atLeast, buyingForAll, enoughFor } from '../groceries/amounts'
 import type { GroceryItem } from '../groceries/use-grocery-list'
 import { foodOf } from '../pantry/foods'
 import { foodKey } from '../pantry/readiness'
@@ -71,10 +71,17 @@ export function dinnerFood(
 				const { id, text, recipes } = row.elsewhere
 				const wanted = asked.get(key) ?? wantedBy(row.line, recipes, plans)
 
-				const next = wanted && enoughFor(same?.text ?? text, wanted, row.line)
+				const byHand = !recipes.length
 
-				if (!next) continue
-				asked.set(key, [...wanted, row.line])
+				const next = byHand
+					? atLeast(text, [...(wanted ?? []), ...row.asks])
+					: wanted && enoughFor(same?.text ?? text, wanted, row.asks)
+
+				if (!next || !wanted) continue
+				asked.set(key, [...wanted, ...row.asks])
+
+				// Typed by hand and enough, it isn't tied to a dinner unasked.
+				if (byHand && !same && next === text) continue
 
 				if (same) {
 					same.text = next
@@ -94,7 +101,7 @@ export function dinnerFood(
 			}
 
 			if (!same) {
-				asked.set(key, [row.line])
+				asked.set(key, row.asks)
 				missing.set(key, {
 					key,
 					name,
@@ -106,7 +113,7 @@ export function dinnerFood(
 			}
 
 			// One line, with enough on it for all of them.
-			const all = [...(asked.get(key) ?? []), row.line]
+			const all = [...(asked.get(key) ?? []), ...row.asks]
 			const amount = buyingForAll(all)
 
 			asked.set(key, all)

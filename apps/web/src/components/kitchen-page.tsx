@@ -152,6 +152,7 @@ function Pantry({
 }) {
 	const navigate = useNavigate()
 	const router = useRouter()
+	const client = useQueryClient()
 	const { item: selectedId } = search
 	const here = pathOf[view]
 	const waiting = list.filter((line) => !line.checkedAt)
@@ -161,7 +162,13 @@ function Pantry({
 		waiting,
 		// Drops any read already on its way, and waits for the fresh one
 		// (sync), so a change shown stays until it lands.
-		refresh: () => router.invalidate({ sync: true }),
+		refresh: async () => {
+			await Promise.all([
+				router.invalidate({ sync: true }),
+				// What the dinners still need is told from the pantry's own query.
+				client.invalidateQueries({ queryKey: ['pantry'] }),
+			])
+		},
 	})
 
 	useEffect(

@@ -91,6 +91,8 @@ export function PublicProfileSettings({
 						isPublic: now?.isPublic ?? false,
 					}))
 					void profile.refetch()
+					// Each recipe's link has the handle in it.
+					void queryClient.resetQueries({ queryKey: ['recipe-share'] })
 				}}
 			/>
 		</SettingsGroup>

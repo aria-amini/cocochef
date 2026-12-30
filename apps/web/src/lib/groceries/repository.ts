@@ -394,6 +394,42 @@ export async function renameGroceryForUser(
 	return item ?? null
 }
 
+// A line still to buy takes on more recipes, and enough for them all: both land,
+// or neither does.
+export async function joinGroceryForUser(
+	userId: string,
+	id: string,
+	recipeIds: readonly string[],
+	text: string,
+	database: Database = getDb(),
+) {
+	return database.transaction(async (tx) => {
+		const name = groceryFields.text.parse(text)
+
+		const [item] = await tx
+			.update(groceryItems)
+			.set({ text: name, category: ingredientCategory(name) })
+			.where(
+				and(
+					eq(groceryItems.id, id),
+					eq(groceryItems.userId, userId),
+					isNull(groceryItems.checkedAt),
+				),
+			)
+			.returning()
+
+		if (!item) throw new Error("that isn't on your list any more")
+
+		await markRecipes(
+			tx,
+			userId,
+			recipeIds.map((recipeId) => ({ itemId: id, recipeId, made: false })),
+		)
+
+		return item
+	})
+}
+
 // One recipe gives up its share of a line two recipes have: the line keeps
 // the rest of the amount, and no longer says it's for that recipe.
 export async function leaveGroceryForUser(

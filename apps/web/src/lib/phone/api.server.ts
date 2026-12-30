@@ -53,6 +53,7 @@ const callable = {
 		countWaitingGroceries: groceries.countWaitingGroceries,
 		deleteGrocery: groceries.deleteGrocery,
 		getMyGroceryShare: groceries.getMyGroceryShare,
+		joinGrocery: groceries.joinGrocery,
 		leaveGrocery: groceries.leaveGrocery,
 		listGroceries: groceries.listGroceries,
 		recipeLinesGoing: groceries.recipeLinesGoing,

@@ -35,11 +35,18 @@ export function RecipeShareSheet({
 				<Broken error={share.error} retry={() => void share.refetch()} />
 			) : (
 				<>
-					<Button icon={ExportIcon} onPress={() => void send()}>
+					<Button
+						icon={ExportIcon}
+						busy={update.isPending}
+						onPress={() => void send()}
+					>
 						{listed ? 'send its link' : 'add to gallery and send link'}
 					</Button>
 					{listed ? (
-						<Button onPress={() => void unpublish().catch(() => undefined)}>
+						<Button
+							disabled={update.isPending}
+							onPress={() => void unpublish().catch(() => undefined)}
+						>
 							make private
 						</Button>
 					) : null}

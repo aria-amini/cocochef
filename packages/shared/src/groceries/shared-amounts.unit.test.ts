@@ -8,7 +8,7 @@ test.each([
 	['1 jar cumin', '1 tsp cumin', '2 tsp ground cumin'],
 	['1 onion', '½ onion', '½ red onion'],
 ])('%s for "%s" is enough for "%s" too', (onList, wanted, more) => {
-	expect(enoughFor(onList, [wanted], more)).toBe(onList)
+	expect(enoughFor(onList, [wanted], [more])).toBe(onList)
 })
 
 test.each([
@@ -16,19 +16,20 @@ test.each([
 	['1 head garlic', '8 garlic cloves', '6 garlic cloves', '2 heads garlic'],
 	['3 onions', '3 onions', '2 onions', '5 onions'],
 	['1 lb shrimp', '1 lb shrimp', '2 lb shrimp', '3 lb shrimp'],
+	['500 g shrimp', '500 g shrimp', '1 kg shrimp', '1500 g shrimp'],
 ])('%s for "%s" takes more for "%s"', (onList, wanted, more, next) => {
-	expect(enoughFor(onList, [wanted], more)).toBe(next)
+	expect(enoughFor(onList, [wanted], [more])).toBe(next)
 })
 
 test('an amount the cook changed is kept, with only the extra put on', () => {
-	expect(enoughFor('4 onions', ['1 onion'], '2 onions')).toBe('6 onions')
+	expect(enoughFor('4 onions', ['1 onion'], ['2 onions'])).toBe('6 onions')
 	expect(
-		enoughFor('3 bunches parsley', ['1 tbsp parsley'], '1 tbsp parsley'),
+		enoughFor('3 bunches parsley', ['1 tbsp parsley'], ['1 tbsp parsley']),
 	).toBe('3 bunches parsley')
 })
 
 test('a line typed by hand says nothing of what it is for', () => {
-	expect(enoughFor('1 bunch parsley', [], '1 tbsp parsley')).toBeUndefined()
+	expect(enoughFor('1 bunch parsley', [], ['1 tbsp parsley'])).toBeUndefined()
 })
 
 test('buys once for every recipe that asks', () => {
@@ -42,11 +43,14 @@ test.each([
 	[['1 stick butter', '1 stick butter'], '1 pack'],
 	[['1 cup chopped onion', '1 cup chopped onion'], '2'],
 	[['¼ cup chopped onion', '½ onion'], '1'],
+	[['1 kg shrimp', '100 g shrimp'], '1 ¼ kg'],
+	[['2 bunches fresh thyme', '1 sprig thyme'], '3 bunches'],
 ])('%j together take %s', (lines, amount) => {
 	expect(buyingForAll(lines)?.trim()).toBe(amount)
 })
 
 test('fresh herbs come by the bunch, and dried by the jar', () => {
 	expect(buyingAmount('10 sprigs fresh thyme').amount).toBe('1 bunch')
+	expect(buyingAmount('2 bunches fresh thyme').amount).toBe('2 bunches')
 	expect(buyingAmount('1 tsp dried thyme').amount).toBe('1 jar')
 })

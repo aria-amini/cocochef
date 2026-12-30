@@ -120,6 +120,7 @@ vi.mock('@/lib/groceries/server', () => ({
 
 		return null
 	},
+	joinGrocery: vi.fn(),
 	renameGrocery: ({ data }: { data: { id: string; text: string } }) => {
 		list.items = list.items.map((item) =>
 			item.id === data.id

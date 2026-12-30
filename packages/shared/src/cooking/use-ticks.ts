@@ -55,6 +55,9 @@ function show(queue: Queue, shown: Queue['shown']) {
 	queue.watching.forEach((redraw) => redraw())
 }
 
+// Once every tick so far on a recipe has landed.
+export const ticksSettled = (recipeId: string) => queues.get(recipeId)?.last
+
 // What the cook has ticked off a recipe: "i2" its third ingredient, "s0" its
 // first step. Kept with their account, so it is the same wherever the recipe
 // is shown and still there after a look at something else.

@@ -6,8 +6,8 @@ import { listInProgress } from '@/lib/cooking/server'
 import {
 	addGroceries,
 	deleteGrocery,
+	joinGrocery,
 	leaveGrocery,
-	renameGrocery,
 	setGroceryChecked,
 } from '@/lib/groceries/server'
 import {
@@ -25,7 +25,7 @@ import {
 	usePlanWrites,
 } from '../cooking/use-plans'
 import { groceryCountKey, showAdded } from '../groceries/added'
-import { buyingAmount, enoughFor, stepShopping } from '../groceries/amounts'
+import { enoughFor, stepShopping } from '../groceries/amounts'
 import { inTurn, kitchenChanged } from '../groceries/in-turn'
 import { foodKey, type Readiness as ReadyCount } from '../pantry/readiness'
 import { undoToast } from '../utils/undo-toast'
@@ -77,7 +77,9 @@ function useShopTaps(recipeId: string) {
 
 	// Every food goes on the list in the amount the recipe needs. One already
 	// there for another recipe stays one line, with this recipe's share added.
-	async function send(rows: readonly Row[]): Promise<TakeBack | undefined> {
+	async function send(
+		rows: readonly (Row & { picked?: boolean })[],
+	): Promise<TakeBack | undefined> {
 		if (!rows.length) return async () => {}
 
 		const lines = rows.map((row) => row.line)
@@ -104,22 +106,40 @@ function useShopTaps(recipeId: string) {
 						})
 					: []
 
-				shared = sharing.flatMap((row) => {
+				// Two of its foods can be on one line, so each adds to what the last
+				// left there.
+				const lines = new Map<
+					string,
+					{ id: string; text: string; next: string; asks: string[] }
+				>()
+
+				for (const row of sharing) {
 					const onList = row.elsewhere
 
-					if (!onList) return []
+					if (!onList) continue
 
-					const usual = buyingAmount(row.line)
+					const { next, asks } = lines.get(onList.id) ?? {
+						next: onList.text,
+						asks: [],
+					}
+
 					const wanted = wantedBy(row.line, onList.recipes, inProgress)
 
 					// An amount the cook picked goes on in full.
 					const text =
-						wanted && row.adds === `${usual.amount} ${usual.name}`
-							? enoughFor(onList.text, wanted, row.line)
+						wanted && !row.picked
+							? enoughFor(next, [...wanted, ...asks], row.asks)
 							: undefined
 
-					return [{ ...onList, next: text ?? together(onList.text, row.adds) }]
-				})
+					lines.set(onList.id, {
+						id: onList.id,
+						text: onList.text,
+						next: text ?? together(next, row.adds),
+						asks: row.picked ? asks : [...asks, ...row.asks],
+					})
+				}
+
+				shared = [...lines.values()]
 
 				if (fresh.length)
 					await addGroceries({
@@ -130,17 +150,14 @@ function useShopTaps(recipeId: string) {
 						})),
 					})
 
-				for (const line of shared) {
-					await addGroceries({
-						data: [{ text: line.text.slice(0, 200), recipeIds: [recipeId] }],
-					})
-					await renameGrocery({
+				for (const line of shared)
+					await joinGrocery({
 						data: {
 							id: line.id,
+							recipeIds: [recipeId],
 							text: line.next.slice(0, 200),
 						},
 					})
-				}
 			})
 
 			showAdded(rows.length)
@@ -611,7 +628,13 @@ export function useReadiness(recipeId: string, shop: RecipeShop) {
 		setOpen(false)
 
 		const takeBacks = await Promise.all([
-			taps.send(buying.map((row) => ({ ...row, adds: amount(row) }))),
+			taps.send(
+				buying.map((row) => ({
+					...row,
+					adds: amount(row),
+					picked: amount(row) !== row.adds,
+				})),
+			),
 			...outs.map(taps.out),
 			...homes.map(taps.keep),
 			taps.plan(

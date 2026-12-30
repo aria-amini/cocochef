@@ -12,7 +12,7 @@ import {
 
 import { groceryCountKey } from '../groceries/added'
 import { groceriesSettled, kitchenChanged } from '../groceries/in-turn'
-import { cookingKey } from './use-ticks'
+import { cookingKey, ticksSettled } from './use-ticks'
 
 export type Plan = {
 	skipped: string[]
@@ -124,6 +124,8 @@ export function usePlanWrites() {
 
 	const drop = (recipeId: string) =>
 		write(recipeId, null, async () => {
+			// A step ticked just before lands first, so it's cleared too.
+			await ticksSettled(recipeId)
 			await dropPlan({ data: { recipeId } })
 		})
 
@@ -133,8 +135,9 @@ export function usePlanWrites() {
 		let gone: Awaited<ReturnType<typeof dropPlan>> | undefined
 
 		await write(recipeId, null, async () => {
-			// Food still on its way to the list lands first, so it goes too.
-			await groceriesSettled()
+			// Food still on its way to the list, and steps being ticked, land first,
+			// so they go too.
+			await Promise.all([groceriesSettled(), ticksSettled(recipeId)])
 			gone = await dropPlan({ data: { recipeId, groceries: true } })
 		})
 

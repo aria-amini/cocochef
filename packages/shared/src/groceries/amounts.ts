@@ -252,7 +252,11 @@ function needOf(line: string) {
 	const share = shareOf(line)
 	const resold = !!amount?.unit && amount.unit !== amountOf(line)?.unit
 
-	if (freshHerb(line)) return { name, quantity: share ?? 1, unit: 'bunch' }
+	if (freshHerb(line)) {
+		const bunches = amount?.unit === 'bunch' ? amount.quantity : share
+
+		return { name, quantity: bunches ?? 1, unit: 'bunch' }
+	}
 
 	if (amount && resold && share !== undefined)
 		return { name, quantity: share, unit: amount.unit }
@@ -293,6 +297,25 @@ export function buyingAmount(line: string) {
 	return { name: need.name, amount: withAmount(rounded(need), need.unit, '') }
 }
 
+// Weights in different units as one, in the first's, rounded up to what a scale
+// would say. Nothing when one of them isn't a weight.
+export function addWeights(needs: readonly Need[]): Need | undefined {
+	const unit = needs[0]?.unit ?? ''
+	const to = grams.get(unit)
+	let total = 0
+
+	for (const need of needs) {
+		const from = grams.get(need.unit)
+
+		if (!from || !to) return undefined
+		total += (need.quantity * from) / to
+	}
+
+	const step = unit === 'g' ? 50 : unit === 'oz' ? 1 : 0.25
+
+	return { unit, quantity: Math.ceil(total / step - 0.05) * step }
+}
+
 // What several recipes' lines for one food take between them, in one unit, or
 // nothing when theirs don't add up.
 function needOfAll(lines: readonly string[]): Need | undefined {
@@ -307,6 +330,10 @@ function needOfAll(lines: readonly string[]): Need | undefined {
 			quantity: needs.reduce((sum, need) => sum + need.quantity, 0),
 		}
 	}
+
+	const weight = addWeights(needs)
+
+	if (weight) return weight
 
 	// One by weight and one by the pack: both by the pack, where that's known.
 	const pack = needs.find((need) => !grams.has(need.unit))?.unit
@@ -338,11 +365,11 @@ export function buyingForAll(lines: readonly string[]) {
 export function enoughFor(
 	onList: string,
 	wanted: readonly string[],
-	more: string,
+	more: readonly string[],
 ) {
 	const now = amountOf(onList)
 	const before = needOfAll(wanted)
-	const after = needOfAll([...wanted, more])
+	const after = needOfAll([...wanted, ...more])
 
 	if (!now || !wanted.length || !before || !after) return undefined
 
@@ -351,4 +378,16 @@ export function enoughFor(
 	const extra = rounded(after) - rounded(before)
 
 	return withAmount(now.quantity + Math.max(0, extra), now.unit, now.rest)
+}
+
+// A line typed by hand, with enough on it for the recipes that take its food. It
+// says nothing of what else it's for, so it's never less than what was typed.
+// Nothing when it can't be told.
+export function atLeast(onList: string, asks: readonly string[]) {
+	const now = amountOf(onList)
+	const need = needOfAll(asks)
+
+	if (!now || !need || now.unit !== need.unit) return undefined
+
+	return withAmount(Math.max(now.quantity, rounded(need)), now.unit, now.rest)
 }

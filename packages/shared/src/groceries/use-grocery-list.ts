@@ -13,6 +13,7 @@ import {
 	addGroceries,
 	clearCheckedGroceries,
 	deleteGrocery,
+	joinGrocery,
 	type listGroceries,
 	renameGrocery,
 	restoreCart,
@@ -369,17 +370,13 @@ export function useGroceryList(saved: Item[], refresh: () => Promise<void>) {
 					recipes: recipes.map((recipe) => ({ ...recipe, made: false })),
 				},
 				async () => {
-					await addGroceries({
-						data: [
-							{
-								text: line.text,
-								recipeIds: recipes.map((recipe) => recipe.id),
-							},
-						],
+					await joinGrocery({
+						data: {
+							id: line.id,
+							recipeIds: recipes.map((recipe) => recipe.id),
+							text,
+						},
 					})
-
-					if (text !== line.text)
-						await renameGrocery({ data: { id: line.id, text } })
 				},
 			)
 		}

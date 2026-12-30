@@ -1,5 +1,8 @@
 import type { ShelfRecipe } from '@cocochef/shared/recipes/shelf'
-import { usePublishing } from '@cocochef/shared/sharing/use-publishing'
+import {
+	type Picks,
+	usePublishing,
+} from '@cocochef/shared/sharing/use-publishing'
 import { ShareNetworkIcon } from '@phosphor-icons/react'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
@@ -21,13 +24,13 @@ import { shareLink } from '@/lib/utils/share-link'
 // Your recipes as a list to tick: the ticked ones are in your gallery.
 export function ShareRecipes({
 	recipes,
-	flipped,
-	onFlip,
+	picks,
+	onPick,
 	onClose,
 }: {
 	recipes: readonly ShelfRecipe[]
-	flipped: readonly string[]
-	onFlip: (flipped: string[]) => void
+	picks: Picks
+	onPick: (picks: Picks) => void
 	onClose: () => void
 }) {
 	const router = useRouter()
@@ -46,8 +49,8 @@ export function ShareRecipes({
 		save,
 	} = usePublishing({
 		recipes,
-		flipped,
-		onFlip,
+		picks,
+		onPick,
 		onSaved: async (at, count) => {
 			await router.invalidate({ sync: true }).catch(() => undefined)
 			onClose()
