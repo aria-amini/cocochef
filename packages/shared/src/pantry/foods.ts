@@ -122,6 +122,11 @@ function foodNamed(line: string) {
 			.replace(/\b(?:green|spring|salad)\s+onions?\b/gi, 'scallions')
 			// A can of paste or sauce isn't canned tomatoes.
 			.replace(/\bcans?\s+(?:of\s+)?(?=tomato\s+(?:paste|sauce)\b)/gi, '')
+			// However they're cut, or whoever cans them: "1 can whole peeled tomatoes".
+			.replace(
+				/\b(?:cans?|canned|tins?|tinned)\b(?:\s*\([^)]*\))?\s+(?:of\s+)?(?:[\p{L}'’-]+\s+){0,4}?tomato(?:es)?\b(?!\s+(?:paste|sauce|pur[ée]e|soup|juice)\b)/giu,
+				'canned tomatoes',
+			)
 			.replace(/\bcans?\b/gi, 'canned'),
 	)} `
 
