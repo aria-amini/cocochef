@@ -9,13 +9,21 @@ import { type KeptFood, lineStatus } from './status'
 
 export type Readiness = { home: number; listed: number; total: number }
 
+const isFood = (line: string) =>
+	!!line.trim() && ingredientHeading(line) === undefined
+
+// Every line of the recipe that asks for the food `line` does, repeats and all,
+// for adding up how much it takes.
+export const asksFor = (line: string, lines: readonly string[]) =>
+	lines.filter((each) => isFood(each) && foodKey(each) === foodKey(line))
+
 // The recipe's food, without its section names, and each food once, as the
 // list would take it: salt in the dough and the filling is one salt.
 export function foodsOf(lines: readonly string[]) {
 	const seen = new Set<string>()
 
 	return lines.filter((line) => {
-		if (!line.trim() || ingredientHeading(line) !== undefined) return false
+		if (!isFood(line)) return false
 
 		const key = sameItem(shoppingLine(line))
 
@@ -29,7 +37,7 @@ export function foodsOf(lines: readonly string[]) {
 // The food a line is for, to count it once: "1 onion" and "2 onions" are
 // both onions.
 export function foodKey(line: string) {
-	return foodOf(line)?.key ?? sameItem(shoppingLine(line))
+	return foodOf(line)?.key ?? sameItem(ingredientSubject(groceryLine(line)))
 }
 
 // How ready a recipe is to cook, counted as its own page counts it: of the

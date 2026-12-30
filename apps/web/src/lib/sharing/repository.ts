@@ -8,12 +8,16 @@ import {
 	recipeShares,
 	recipeSteps,
 	sharingProfiles,
-	shelfRecipes,
 	user,
 	webRecipeLinks,
 } from '@/db/schema'
 
-import { recipeShareInput, sharingProfileInput, sharingSlug } from './schema'
+import {
+	publishingInput,
+	recipeShareInput,
+	sharingProfileInput,
+	sharingSlug,
+} from './schema'
 
 type SharingDatabase =
 	| Database
@@ -31,7 +35,7 @@ export async function getSharingProfile(
 	return profile ?? null
 }
 
-// A profile is public only once one of its recipes is.
+// A gallery is public only once a recipe the cook made is in it.
 export async function hasPublicRecipe(
 	userId: string,
 	database: SharingDatabase = getDb(),
@@ -39,9 +43,11 @@ export async function hasPublicRecipe(
 	const [row] = await database
 		.select({ id: recipeShares.id })
 		.from(recipeShares)
+		.innerJoin(recipes, eq(recipes.id, recipeShares.recipeId))
 		.where(
 			and(
 				eq(recipeShares.userId, userId),
+				eq(recipes.userId, userId),
 				eq(recipeShares.visibility, 'public'),
 			),
 		)
@@ -268,27 +274,63 @@ export async function setRecipeShare(
 	await requireAccount(userId, database)
 
 	return database.transaction(async (tx) => {
-		const recipe = await shareableRecipe(userId, data.recipeId, tx)
+		await ensureSharingProfile(userId, tx)
 
-		if (!(await getSharingProfile(userId, tx)))
-			throw new Error('choose a public handle in your profile first')
+		return shareRecipe(userId, data, tx)
+	})
+}
 
-		if (recipe.userId === null) {
-			const [saved] = await tx
-				.select({ id: shelfRecipes.id })
-				.from(shelfRecipes)
-				.where(
-					and(
-						eq(shelfRecipes.userId, userId),
-						eq(shelfRecipes.recipeId, recipe.id),
-					),
-				)
+// Where everyone reads a recipe, once it's public.
+export async function shareWithPath(
+	userId: string,
+	share: typeof recipeShares.$inferSelect | null,
+	database: SharingDatabase = getDb(),
+) {
+	if (!share) return null
 
-			if (!saved)
-				throw new Error('save this recipe before adding it to your profile')
-		}
+	const profile =
+		share.visibility === 'public'
+			? await getSharingProfile(userId, database)
+			: null
 
-		return writeRecipeShare(userId, recipe, data.visibility, tx)
+	return { ...share, path: profile && `/${profile.handle}/${share.slug}` }
+}
+
+async function shareRecipe(
+	userId: string,
+	data: z.infer<typeof recipeShareInput>,
+	database: SharingDatabase,
+) {
+	const recipe = await shareableRecipe(userId, data.recipeId, database)
+
+	// A recipe from a site is that site's: it has a page of its own to send, and
+	// never goes out under the cook's name.
+	if (recipe.userId === null && data.visibility === 'public')
+		throw new Error('only recipes you made go in your gallery')
+
+	return writeRecipeShare(userId, recipe, data.visibility, database)
+}
+
+// Many recipes put on the cook's page and taken off it at once: all or none.
+export async function publishRecipesForUser(
+	userId: string,
+	input: z.infer<typeof publishingInput>,
+	database: Database = getDb(),
+) {
+	const { publish, unpublish } = publishingInput.parse(input)
+
+	await requireAccount(userId, database)
+
+	return database.transaction(async (tx) => {
+		const profile = await ensureSharingProfile(userId, tx)
+
+		for (const recipeId of publish)
+			await shareRecipe(userId, { recipeId, visibility: 'public' }, tx)
+
+		for (const recipeId of unpublish)
+			await shareRecipe(userId, { recipeId, visibility: 'private' }, tx)
+
+		return profile
 	})
 }
 
@@ -355,7 +397,7 @@ export async function getPublicProfile(
 				eq(recipeShares.userId, profile.userId),
 				eq(recipeShares.visibility, 'public'),
 				isNotNull(recipes.finalizedAt),
-				or(eq(recipes.userId, profile.userId), isNull(recipes.userId)),
+				eq(recipes.userId, profile.userId),
 			),
 		)
 		.orderBy(desc(recipeShares.createdAt))
@@ -398,7 +440,8 @@ export async function getPublishedRecipe(
 							eq(recipeShares.visibility, 'public'),
 						),
 				isNotNull(recipes.finalizedAt),
-				or(eq(recipes.userId, sharingProfiles.userId), isNull(recipes.userId)),
+				// One a site made isn't under the cook's name, even if it was once.
+				eq(recipes.userId, sharingProfiles.userId),
 			),
 		)
 

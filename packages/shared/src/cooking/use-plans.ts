@@ -11,8 +11,8 @@ import {
 } from '@/lib/cooking/server'
 
 import { groceryCountKey } from '../groceries/added'
-import { groceriesSettled } from '../groceries/use-next-grocery'
-import { cookingKey } from './use-ticks'
+import { groceriesSettled, kitchenChanged } from '../groceries/in-turn'
+import { cookingKey, ticksSettled } from './use-ticks'
 
 export type Plan = {
 	skipped: string[]
@@ -69,14 +69,19 @@ export function useCooked(enabled: boolean) {
 // order made.
 let last: Promise<unknown> = Promise.resolve()
 
+// Once every change so far has landed.
+export const plansSettled = () => last
+
 // Putting a recipe in progress and taking it off. The recipe's own plan changes
 // at once, so its pill counts right while the write lands; home's list
 // catches up after.
 export function usePlanWrites() {
 	const client = useQueryClient()
 
-	const refresh = () =>
-		Promise.all([
+	const refresh = () => {
+		kitchenChanged()
+
+		return Promise.all([
 			client.invalidateQueries({ queryKey: plansKey }),
 			client.invalidateQueries({ queryKey: cookingKey }),
 			// A recipe takes its groceries with it, or puts them in the pantry.
@@ -84,6 +89,7 @@ export function usePlanWrites() {
 			client.invalidateQueries({ queryKey: groceryCountKey }),
 			client.invalidateQueries({ queryKey: ['pantry'] }),
 		])
+	}
 
 	async function write(
 		recipeId: string,
@@ -118,6 +124,8 @@ export function usePlanWrites() {
 
 	const drop = (recipeId: string) =>
 		write(recipeId, null, async () => {
+			// A step ticked just before lands first, so it's cleared too.
+			await ticksSettled(recipeId)
 			await dropPlan({ data: { recipeId } })
 		})
 
@@ -127,8 +135,9 @@ export function usePlanWrites() {
 		let gone: Awaited<ReturnType<typeof dropPlan>> | undefined
 
 		await write(recipeId, null, async () => {
-			// Food still on its way to the list lands first, so it goes too.
-			await groceriesSettled()
+			// Food still on its way to the list, and steps being ticked, land first,
+			// so they go too.
+			await Promise.all([groceriesSettled(), ticksSettled(recipeId)])
 			gone = await dropPlan({ data: { recipeId, groceries: true } })
 		})
 

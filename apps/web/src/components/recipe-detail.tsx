@@ -1,4 +1,8 @@
-import { GlobeHemisphereWest, PencilSimple } from '@phosphor-icons/react'
+import {
+	DownloadSimpleIcon,
+	PencilSimple,
+	ShareNetworkIcon,
+} from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { useState } from 'react'
@@ -10,10 +14,12 @@ import { RecipeEditor } from '@/components/recipe-editor'
 import { RecipeMenu } from '@/components/recipe-menu'
 import { RecipeReader } from '@/components/recipe-reader'
 import { RecipeSharing } from '@/components/recipe-sharing'
+import { exportRecipe } from '@/components/recipe-transfer'
 import { SaveRecipeButton } from '@/components/save-recipe-button'
 import { authClient } from '@/lib/auth/client'
 import { getRecipe } from '@/lib/recipes/server'
 import { getMyRecipeShare } from '@/lib/sharing/server'
+import { shareLink } from '@/lib/utils/share-link'
 import { cn } from '@/lib/utils/ui'
 
 export type Recipe = NonNullable<Awaited<ReturnType<typeof getRecipe>>>
@@ -106,11 +112,7 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
 			recipe={recipe}
 			shop
 			cover
-			corner={
-				recipe.owned ? undefined : (
-					<SaveRecipeButton recipe={recipe} large={!!recipe.imageUrl} />
-				)
-			}
+			save={recipe.owned ? undefined : <SaveRecipeButton recipe={recipe} />}
 			status={{
 				saved: recipe.saved && !recipe.owned,
 				visibility: recipe.owned
@@ -123,7 +125,7 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
 				recipe.originalAuthorName
 					? `copied from ${recipe.originalAuthorName}`
 					: recipe.authorName
-						? `created by ${recipe.authorName}`
+						? `${recipe.sourceUrl ? 'shared' : 'created'} by ${recipe.authorName}`
 						: undefined
 			}
 		/>
@@ -140,6 +142,7 @@ function RecipeTools({
 	onEdit: () => void
 }) {
 	const [sharing, setSharing] = useState(false)
+	const { publicPath } = recipe
 	const shared = useEditShared({ recipeId: recipe.id, onEdit })
 
 	return (
@@ -165,8 +168,25 @@ function RecipeTools({
 								{
 									key: 'share',
 									label: 'share',
-									icon: GlobeHemisphereWest,
+									icon: ShareNetworkIcon,
 									onSelect: () => setSharing(true),
+								},
+								{
+									key: 'export',
+									label: 'save as a file',
+									icon: DownloadSimpleIcon,
+									onSelect: () => void exportRecipe(recipe),
+								},
+							]
+						: []),
+					// Everyone can read it already, so there's nothing to choose.
+					...(!recipe.owned && publicPath
+						? [
+								{
+									key: 'share',
+									label: 'share',
+									icon: ShareNetworkIcon,
+									onSelect: () => void shareLink(publicPath, recipe.title),
 								},
 							]
 						: []),
@@ -176,7 +196,6 @@ function RecipeTools({
 			{recipe.owned && recipe.finalizedAt ? (
 				<RecipeSharing
 					recipe={recipe}
-					imported={false}
 					open={sharing}
 					onOpenChange={setSharing}
 				/>

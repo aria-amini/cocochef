@@ -326,7 +326,7 @@ export async function listCookedForUser(
 		.innerJoin(recipes, eq(recipes.id, cookedMeals.recipeId))
 		.where(and(eq(cookedMeals.userId, userId), visibleTo(userId, database)))
 		.orderBy(desc(cookedMeals.cookedAt))
-		.limit(20)
+		.limit(100)
 }
 
 // Not cooked after all: back in progress as it was, and the food home again as

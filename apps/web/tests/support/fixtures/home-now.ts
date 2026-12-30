@@ -11,5 +11,4 @@ export const idleHome: Awaited<ReturnType<typeof homeNow>> = {
 	plans: [],
 	groceries: [],
 	foods: [],
-	hasAgent: true,
 }

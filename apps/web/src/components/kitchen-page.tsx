@@ -1,5 +1,14 @@
-import type { GroceryItem } from '@cocochef/shared/groceries/use-grocery-list'
-import { groceriesSettled } from '@cocochef/shared/groceries/use-next-grocery'
+import { useDinnerFood } from '@cocochef/shared/cooking/use-dinner-food'
+import { plansSettled, useInProgress } from '@cocochef/shared/cooking/use-plans'
+import {
+	groceriesSettled,
+	whenKitchenChanges,
+} from '@cocochef/shared/groceries/in-turn'
+import {
+	type GroceryItem,
+	useGroceryList,
+} from '@cocochef/shared/groceries/use-grocery-list'
+import { findInPantry } from '@cocochef/shared/pantry/foods'
 import { keepsAWhile } from '@cocochef/shared/pantry/kinds'
 import { pantryCategoryLabels } from '@cocochef/shared/pantry/model'
 import { staplesByShelf } from '@cocochef/shared/pantry/shelves'
@@ -29,15 +38,16 @@ import {
 	TrashIcon,
 	XIcon,
 } from '@phosphor-icons/react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { motion } from 'framer-motion'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 
 import { BrandField, WithBrand } from '@/components/brand-field'
 import { CartStepper } from '@/components/cart-stepper'
 import { FoodPicture } from '@/components/food-picture'
-import { GroceryList } from '@/components/grocery-list'
+import { GroceryPage } from '@/components/grocery-list'
 import { ItemSheet, ItemSheetDone } from '@/components/item-sheet'
 import { PageFrame } from '@/components/page-frame'
 import { PendingPage } from '@/components/page-pending'
@@ -70,8 +80,8 @@ export async function loadKitchen({
 }: {
 	location: { href: string }
 }) {
-	// What home has just added or ticked is in what's read.
-	await groceriesSettled()
+	// What was just changed on another page is in what's read.
+	await Promise.all([groceriesSettled(), plansSettled()])
 
 	const [pantry, groceries] = await Promise.all([listPantry(), listGroceries()])
 
@@ -142,6 +152,7 @@ function Pantry({
 }) {
 	const navigate = useNavigate()
 	const router = useRouter()
+	const client = useQueryClient()
 	const { item: selectedId } = search
 	const here = pathOf[view]
 	const waiting = list.filter((line) => !line.checkedAt)
@@ -151,8 +162,19 @@ function Pantry({
 		waiting,
 		// Drops any read already on its way, and waits for the fresh one
 		// (sync), so a change shown stays until it lands.
-		refresh: () => router.invalidate({ sync: true }),
+		refresh: async () => {
+			await Promise.all([
+				router.invalidate({ sync: true }),
+				// What the dinners still need is told from the pantry's own query.
+				client.invalidateQueries({ queryKey: ['pantry'] }),
+			])
+		},
 	})
+
+	useEffect(
+		() => whenKitchenChanges(() => router.invalidate({ sync: true })),
+		[router],
+	)
 
 	const { items, kept } = kitchen
 	const selected = items.find((i) => i.id === selectedId) ?? null
@@ -238,9 +260,35 @@ function Need({
 	short: PantryItem[]
 	kitchen: Kitchen
 }) {
+	const navigate = useNavigate()
+	const router = useRouter()
+	const client = useQueryClient()
+
+	const groceries = useGroceryList(list, async () => {
+		await Promise.all([
+			router.invalidate({ sync: true }),
+			// Home and the recipe pages read the list and the pantry their own way.
+			client.invalidateQueries({ queryKey: ['groceries'] }),
+			client.invalidateQueries({ queryKey: ['pantry'] }),
+		])
+	})
+
+	const plans = useInProgress(true).data ?? []
+	const missing = useDinnerFood(plans, groceries)
+
+	// Not offered twice, when a dinner needs it too.
+	const low = short.filter(
+		(item) => !missing.some((food) => findInPantry(food.text, [item])),
+	)
+
 	return (
-		<GroceryList saved={list}>
-			{list.length && short.length ? (
+		<GroceryPage
+			list={groceries}
+			missing={missing}
+			// With nothing left to buy, home says what's next.
+			onCleared={() => void navigate({ to: '/' })}
+		>
+			{list.length && low.length ? (
 				<section
 					aria-labelledby="running-low"
 					className="mt-6 flex flex-col gap-3"
@@ -248,10 +296,10 @@ function Need({
 					<h2 id="running-low" className="text-lg">
 						running low at home
 					</h2>
-					<ToAdd items={short} kitchen={kitchen} />
+					<ToAdd items={low} kitchen={kitchen} />
 				</section>
 			) : null}
-		</GroceryList>
+		</GroceryPage>
 	)
 }
 

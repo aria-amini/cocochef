@@ -13,7 +13,6 @@ import {
 	CookingPotIcon,
 	GlobeHemisphereWestIcon,
 	LinkSimpleIcon,
-	LockSimpleIcon,
 	PencilSimpleLineIcon,
 	PlusIcon,
 	UserIcon,
@@ -205,9 +204,9 @@ const AddTile = () => (
 	</Link>
 )
 
-// Who can see a recipe of yours, said once on its tile.
+// Who else can see a recipe of yours. A private one goes unmarked: most are.
 const seenBy = {
-	private: { label: 'only you', icon: LockSimpleIcon },
+	private: undefined,
 	unlisted: { label: 'by link', icon: LinkSimpleIcon },
 	public: { label: 'public', icon: GlobeHemisphereWestIcon },
 }
@@ -233,7 +232,7 @@ function Tile({
 				<Pressable
 					accessibilityRole="link"
 					accessibilityLabel={
-						onUnsave ? recipe.title : `${recipe.title}, ${seen.label}`
+						onUnsave || !seen ? recipe.title : `${recipe.title}, ${seen.label}`
 					}
 					className="gap-1 active:opacity-70"
 				>
@@ -251,7 +250,7 @@ function Tile({
 								className="bg-card absolute inset-x-0 bottom-0 rounded-none"
 							/>
 						) : null}
-						{onUnsave ? null : (
+						{onUnsave || !seen ? null : (
 							<View className="bg-card/90 border-border absolute top-1.5 left-1.5 size-7 items-center justify-center rounded-md border">
 								<seen.icon size={14} weight="bold" color={color.ink} />
 							</View>

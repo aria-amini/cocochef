@@ -1,8 +1,7 @@
-import { inTurn } from '@cocochef/shared/groceries/use-next-grocery'
+import { inTurn } from '@cocochef/shared/groceries/in-turn'
 import { idleHome as idle } from '@tests/support/fixtures/home-now'
 import { renderRoute } from '@tests/support/render/route'
 import { expectPageScreenshot } from '@tests/support/screenshot'
-import { isPhone } from '@tests/support/viewport'
 import {
 	afterEach,
 	beforeEach,
@@ -26,11 +25,19 @@ const home = vi.hoisted(() => ({
 	planCook: vi.fn(),
 }))
 
+const pantry = vi.hoisted(() => {
+	const items: { id: string; name: string; level: string }[] = []
+
+	return { items, create: vi.fn() }
+})
+
 const server = vi.hoisted(() => ({
 	search: vi.fn(),
 	popular: vi.fn(),
 	recipe: vi.fn(),
 	dinners: vi.fn(),
+	more: vi.fn(),
+	using: vi.fn(),
 }))
 
 vi.mock('@/lib/home/server', () => ({
@@ -62,6 +69,7 @@ vi.mock('@/lib/groceries/server', () => ({
 	countWaitingGroceries: async () => 0,
 	addGroceries: home.addGroceries,
 	setGroceryChecked: home.setGroceryChecked,
+	joinGrocery: vi.fn(),
 	renameGrocery: vi.fn(),
 	deleteGrocery: home.deleteGrocery,
 	clearCheckedGroceries: vi.fn(),
@@ -72,13 +80,16 @@ vi.mock('@/lib/groceries/server', () => ({
 vi.mock('@/lib/pantry/server', async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	pantryOnHand: async () => [],
+	listPantry: async () => [...pantry.items],
+	createPantryItems: pantry.create,
 }))
 
 vi.mock('@/lib/discover/server', () => ({
 	dinnerRows: server.dinners,
 	searchRecipes: server.search,
 	popularRecipes: server.popular,
-	dinnersUsing: async () => [],
+	dinnersUsing: server.using,
+	moreDinners: server.more,
 }))
 
 vi.mock('@/lib/import/server', () => ({
@@ -173,7 +184,16 @@ function offersDinners() {
 	server.popular.mockResolvedValue({
 		results: [dinner('curry', 'green curry', 40)],
 		counts: {
-			cuisines: [{ name: 'thai', sprite: '', flag: 'th', count: 3 }],
+			cuisines: [
+				{ name: 'southeast asian', sprite: '', count: 3 },
+				{
+					name: 'thai',
+					sprite: '',
+					flag: 'th',
+					count: 3,
+					region: 'southeast asian',
+				},
+			],
 			flavors: [],
 			proteins: [],
 			forms: [],
@@ -209,6 +229,8 @@ describe('home', () => {
 		server.popular.mockReset().mockResolvedValue({ results: [] })
 		server.recipe.mockReset().mockResolvedValue(null)
 		server.dinners.mockReset().mockResolvedValue(noDinners)
+		server.more.mockReset().mockResolvedValue({ dishes: [], next: null })
+		server.using.mockReset().mockResolvedValue([])
 	})
 
 	afterEach(() => {
@@ -283,32 +305,7 @@ describe('home', () => {
 		expect(bar(finished.screen)).toEqual(Array(6).fill(done))
 	})
 
-	test('leads with the shop under way', async () => {
-		homeHas({
-			groceries: [
-				line('butter', { checkedAt: new Date() }),
-				...['1 onion', '2 limes', 'eggs', 'salmon', 'milk'].map((text) =>
-					line(text),
-				),
-			],
-		})
-
-		const { screen } = await renderRoute({ path: '/', session })
-		const groceries = screen.getByRole('region', { name: 'groceries' })
-
-		// What is in the cart is no longer to buy.
-		await expect.element(groceries.getByText('5 to buy')).toBeVisible()
-
-		// All of it is a tap away on a phone; wide, it's worked through here.
-		if (isPhone())
-			await expect
-				.element(groceries.getByRole('link', { name: '5 to buy' }))
-				.toHaveAttribute('href', '/groceries')
-
-		await expectPageScreenshot(screen.container, 'home-shopping')
-	})
-
-	test('leads with the list while a planned recipe needs it, then with the recipe', async () => {
+	test('leads to the list while a planned recipe needs it, then to its steps', async () => {
 		const onion = line('1 onion', {
 			recipes: [{ id: 'chili', title: 'green chili', made: true }],
 		})
@@ -317,17 +314,11 @@ describe('home', () => {
 
 		const before = await renderRoute({ path: '/', session })
 
-		await expect
-			.element(
-				before.screen
-					.getByRole('region', { name: 'groceries' })
-					.getByRole('checkbox', { name: /onion/ }),
-			)
-			.toBeVisible()
 		await expect.element(before.screen.getByText('green chili')).toBeVisible()
 		await expect
-			.element(before.screen.getByRole('link', { name: 'cook', exact: true }))
-			.not.toBeInTheDocument()
+			.element(before.screen.getByRole('link', { name: 'shop · 1 to buy' }))
+			.toHaveAttribute('href', '/groceries')
+		await expectPageScreenshot(before.screen.container, 'home-shopping')
 		await before.screen.unmount()
 
 		homeHas({
@@ -337,6 +328,9 @@ describe('home', () => {
 
 		const { screen } = await renderRoute({ path: '/', session })
 
+		await expect
+			.element(screen.getByRole('link', { name: /^shop/ }))
+			.not.toBeInTheDocument()
 		await expect
 			.element(screen.getByRole('link', { name: 'cook', exact: true }))
 			.toHaveAttribute('href', '/recipes/chili#steps')
@@ -402,8 +396,16 @@ describe('home', () => {
 		await expectPageScreenshot(screen.container, 'home')
 	})
 
-	test('changes the dinners by reason, and searches a country at a tap', async () => {
+	test('changes the dinners by reason, and by country or a whole region', async () => {
 		offersDinners()
+		server.more.mockImplementation(
+			async ({ data }: { data: { country?: string } }) => ({
+				dishes: data.country
+					? [dinner(data.country, `${data.country} noodles`, 30)]
+					: [],
+				next: null,
+			}),
+		)
 
 		const { screen } = await renderRoute({ path: '/', session })
 
@@ -416,14 +418,146 @@ describe('home', () => {
 			.element(screen.getByRole('link', { name: /green curry/ }))
 			.not.toBeInTheDocument()
 
-		// A country opens the search on every recipe from there.
-		await screen.getByRole('button', { name: 'thai' }).click()
+		await screen.getByRole('button', { name: 'country', exact: true }).click()
 		await expect
-			.element(screen.getByRole('dialog', { name: 'find a recipe' }))
+			.element(screen.getByRole('link', { name: /^thai noodles/ }))
 			.toBeVisible()
+
+		await screen.getByRole('button', { name: 'more', exact: true }).click()
+		await page.getByRole('button', { name: 'all southeast asian' }).click()
+		await expect
+			.element(screen.getByRole('link', { name: /^southeast asian noodles/ }))
+			.toBeVisible()
+
+		// All of them opens the search on every recipe from there.
+		await screen.getByRole('button', { name: 'all', exact: true }).click()
 		await expect
 			.poll(() => server.search.mock.calls[0]?.[0])
-			.toMatchObject({ data: { q: '', picks: { cuisine: ['thai'] } } })
+			.toMatchObject({
+				data: { q: '', picks: { cuisine: ['southeast asian'] } },
+			})
+	})
+
+	test('offers to try again when more dinners could not be read', async () => {
+		offersDinners()
+		server.more.mockRejectedValue(new Error('offline'))
+
+		const { screen } = await renderRoute({ path: '/', session })
+		const again = screen.getByRole('button', { name: 'try again' })
+
+		// The query tries a few times itself first.
+		await expect.element(again, { timeout: 15_000 }).toBeVisible()
+		server.more.mockResolvedValue({
+			dishes: [dinner('laksa', 'laksa', 40)],
+			next: null,
+		})
+		await again.click()
+		await expect
+			.element(screen.getByRole('link', { name: /laksa/ }))
+			.toBeVisible()
+	})
+
+	test('says when dinners for a food could not be read, and never shows another food’s', async () => {
+		offersDinners()
+		homeHas({
+			foods: ['spinach', 'salmon'].map((name, at) => ({
+				id: name,
+				name,
+				category: 'vegetables',
+				spriteKey: null,
+				brand: null,
+				spoils: true,
+				daysLeft: at + 1,
+			})),
+		})
+		server.using.mockResolvedValue([
+			{ ...dinner('saag', 'saag paneer', 40), uses: ['spinach'] },
+		])
+
+		const { screen } = await renderRoute({ path: '/', session })
+		const saag = screen.getByRole('link', { name: /saag paneer/ })
+
+		await screen.getByRole('button', { name: 'use up', exact: true }).click()
+		await expect.element(saag).toBeVisible()
+
+		// Neither while the next food's are read, nor once they can't be.
+		let fail = () => {}
+
+		server.using.mockImplementation(
+			() =>
+				new Promise((_, reject) => {
+					fail = () => reject(new Error('offline'))
+				}),
+		)
+		await screen.getByRole('button', { name: /^salmon/ }).click()
+		await screen.getByRole('button', { name: /^spinach/ }).click()
+		await expect.element(saag).not.toBeInTheDocument()
+
+		server.using.mockRejectedValue(new Error('offline'))
+		fail()
+
+		const again = screen.getByRole('button', { name: 'try again' })
+
+		await expect.element(again, { timeout: 15_000 }).toBeVisible()
+		server.using.mockResolvedValue([
+			{ ...dinner('teriyaki', 'teriyaki salmon', 25), uses: ['salmon'] },
+		])
+		await again.click()
+		await expect
+			.element(screen.getByRole('link', { name: /teriyaki salmon/ }))
+			.toBeVisible()
+	})
+
+	test('goes on to more dinners when the first ones are all started', async () => {
+		offersDinners()
+		homeHas({ plans: [{ ...chili, recipeId: 'curry', title: 'green curry' }] })
+		server.more.mockResolvedValue({
+			dishes: [dinner('laksa', 'laksa', 40)],
+			next: null,
+		})
+
+		const { screen } = await renderRoute({ path: '/', session })
+
+		await screen.getByRole('button', { name: 'popular', exact: true }).click()
+		await expect
+			.element(screen.getByRole('link', { name: /laksa/ }))
+			.toBeVisible()
+	})
+
+	test('keeps one of a food added twice in a row', async () => {
+		offersDinners()
+		pantry.items = []
+		pantry.create.mockImplementation(
+			async ({ data }: { data: { name: string }[] }) => {
+				await new Promise((done) => setTimeout(done, 100))
+
+				const made = data.map(({ name }) => ({
+					id: crypto.randomUUID(),
+					name,
+					level: 'plenty',
+				}))
+
+				pantry.items = [...pantry.items, ...made]
+
+				return made
+			},
+		)
+
+		const { screen } = await renderRoute({ path: '/', session })
+
+		await screen.getByRole('button', { name: 'use up', exact: true }).click()
+
+		const box = screen.getByRole('combobox', { name: 'add food to use up' })
+
+		for (let time = 0; time < 2; time++) {
+			await box.fill('rice')
+			await screen.getByRole('button', { name: 'add', exact: true }).click()
+		}
+
+		await expect
+			.element(page.getByText('you already have rice'))
+			.toBeInTheDocument()
+		expect(pantry.items.map((item) => item.name)).toEqual(['rice'])
 	})
 
 	test('starts reading a recipe at the touch, before the tap lands', async () => {

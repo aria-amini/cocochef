@@ -1,5 +1,6 @@
 import { AccountMenu } from '@/components/account-menu'
 import { AppNav, useTabBar } from '@/components/app-nav'
+import { AskAgent } from '@/components/ask-agent'
 import { NavigationProgress } from '@/components/navigation-progress'
 import { BarAccount } from '@/components/page'
 import { RecipeActionsProvider } from '@/components/recipe-actions'
@@ -24,6 +25,7 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
 				<BarAccount value={<AccountMenu />}>
 					<div className="flex min-w-0 flex-1 flex-col">{children}</div>
 				</BarAccount>
+				<AskAgent />
 			</div>
 		</RecipeActionsProvider>
 	)

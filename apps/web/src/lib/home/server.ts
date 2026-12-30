@@ -6,7 +6,6 @@ import { inProgressWithPhotos } from '@/lib/cooking/in-progress'
 import { listActiveCookingForUser } from '@/lib/cooking/repository'
 import { siteNameFor } from '@/lib/discover/sites'
 import { listGroceriesForUser } from '@/lib/groceries/repository'
-import { listAgentsForUser } from '@/lib/mcp/consent.server'
 import { pantryWithShelf } from '@/lib/pantry/server'
 import { getRecipeForUser } from '@/lib/recipes/repository'
 import { resolveStoredImage } from '@/lib/s3'
@@ -28,15 +27,13 @@ export const homeNow = createServerFn({ method: 'GET' }).handler(async () => {
 			plans: [],
 			groceries: [],
 			foods: [],
-			hasAgent: false,
 		}
 
-	const [sessions, groceries, planned, pantry, agents] = await Promise.all([
+	const [sessions, groceries, planned, pantry] = await Promise.all([
 		listActiveCookingForUser(accountId),
 		listGroceriesForUser(accountId),
 		inProgressWithPhotos(accountId),
 		pantryWithShelf(accountId),
-		listAgentsForUser(accountId),
 	])
 
 	const latest = [...sessions].sort(
@@ -101,8 +98,6 @@ export const homeNow = createServerFn({ method: 'GET' }).handler(async () => {
 		// Both in full, so home leads with them from the first draw.
 		plans: planned,
 		groceries,
-		// An agent such as Claude can already look around.
-		hasAgent: agents.length > 0,
 		// What the kitchen has to cook with.
 		foods: pantry
 			.filter((item) => !item.expired && item.level !== 'out')

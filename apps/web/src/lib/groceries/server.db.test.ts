@@ -20,6 +20,7 @@ import {
 	clearCheckedGroceriesForUser,
 	countWaitingGroceriesForUser,
 	deleteGroceryForUser,
+	joinGroceryForUser,
 	leaveGroceryForUser,
 	leaveRecipeForUser,
 	listGroceriesForUser,
@@ -257,6 +258,44 @@ describe('groceries', () => {
 		const [left] = await listGroceriesForUser(userId, db)
 		expect(left?.text).toBe('1 onion')
 		expect(left?.recipes).toEqual([{ id: pasta, title: 'pasta', made: true }])
+	})
+
+	test('another recipe joins a line with enough for both, or not at all', async ({
+		db,
+	}) => {
+		const userId = await seedUser(db)
+		const otherId = await seedUser(db)
+		const pasta = await seedRecipe(db, userId, 'pasta')
+		const soup = await seedRecipe(db, userId, 'soup')
+
+		const [line] = await addGroceriesForUser(
+			userId,
+			[{ text: '1 onion', recipeIds: [pasta] }],
+			db,
+		)
+
+		const join = (cook: string) =>
+			joinGroceryForUser(cook, line!.id, [soup], '3 onions', db)
+
+		await expect(join(otherId)).rejects.toThrow()
+		await setGroceryCheckedForUser(userId, line!.id, true, db)
+		// Bought already, it can't take on more.
+		await expect(join(userId)).rejects.toThrow()
+		await setGroceryCheckedForUser(userId, line!.id, false, db)
+
+		const [before] = await listGroceriesForUser(userId, db)
+		expect(before).toMatchObject({ text: '1 onion', recipes: [{ id: pasta }] })
+
+		await join(userId)
+
+		const [after] = await listGroceriesForUser(userId, db)
+		expect(after?.text).toBe('3 onions')
+		expect(after?.recipes).toHaveLength(2)
+		expect(after?.recipes).toContainEqual({
+			id: soup,
+			title: 'soup',
+			made: false,
+		})
 	})
 
 	test('keeps the id a list gave an item, so a tick right away lands', async ({

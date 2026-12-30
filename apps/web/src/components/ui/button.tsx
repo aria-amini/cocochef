@@ -21,6 +21,9 @@ const buttonStyles = cva(
 				ghost: 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
 				// Most likely too soon, so it's grey, but a tap still asks.
 				early: 'bg-muted text-muted-foreground hover:bg-muted/70',
+				// Already going: where the cook is, still there to press.
+				underway:
+					'bg-kitchen-yolk/40 text-foreground border-kitchen-yolk hover:bg-kitchen-yolk/55',
 				// Something that could be here and isn't yet: a tap adds it.
 				ghosted:
 					'border-foreground/30 text-muted-foreground hover:border-foreground/60 hover:text-foreground border-dashed',
@@ -35,6 +38,8 @@ const buttonStyles = cva(
 				sm: 'min-h-9 px-3 py-1',
 				// A full finger's reach, for an action that stands on its own.
 				lg: 'min-h-11 px-4 py-2',
+				// The one thing a page is for.
+				xl: 'min-h-14 px-5 py-2 text-lg',
 				icon: 'size-10',
 				'icon-sm': 'size-8',
 			},

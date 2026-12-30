@@ -5,16 +5,16 @@ import { ingredientHeading } from '@cocochef/shared/recipes/ingredient-line'
 import type { IngredientCategories } from '@cocochef/shared/recipes/model'
 import { hostOf, isYouTube } from '@cocochef/shared/recipes/source'
 import { tileColorFor, tileColors } from '@cocochef/shared/recipes/tile-color'
+import { useRecipeShop } from '@cocochef/shared/recipes/use-recipe-shop'
 import {
-	ArrowsOutSimpleIcon,
 	BookmarkSimpleIcon,
 	GlobeHemisphereWestIcon,
 	LinkSimpleIcon,
-	LockSimpleIcon,
 	XIcon,
 	YoutubeLogoIcon,
 } from '@phosphor-icons/react'
 
+import { AddToGroceries } from '@/components/add-to-groceries'
 import { RecipeFacts } from '@/components/effort-card'
 import { PageTitle } from '@/components/page'
 import { RecipeBody } from '@/components/recipe-body'
@@ -54,6 +54,7 @@ export function RecipeReader({
 	status,
 	heading = 'h1',
 	corner,
+	save,
 	shop = false,
 	cover = false,
 	ingredientsView,
@@ -64,11 +65,16 @@ export function RecipeReader({
 	actions?: React.ReactNode
 	authorship?: string | undefined
 	status?:
-		| { saved: boolean; visibility?: 'public' | 'private' | undefined }
+		| {
+				saved: boolean
+				visibility?: 'public' | 'private' | undefined
+		  }
 		| undefined
 	heading?: 'h1' | 'h2'
 	// An action that floats on the photo's corner, as saving it does.
 	corner?: React.ReactNode
+	// Keeping it, beside starting to cook it.
+	save?: React.ReactNode
 	// Whether the ingredients can be shopped for, as well as cooked.
 	shop?: boolean
 	// Whether, on a phone, its photo opens the page, from edge to edge.
@@ -79,6 +85,7 @@ export function RecipeReader({
 	ingredientsAction?: React.ReactNode
 }) {
 	const covered = cover && !!recipe.imageUrl
+	const shopFor = useRecipeShop(recipe.id, recipe.ingredients, shop)
 
 	// The foods it takes, without its section names.
 	const foods = recipe.ingredients.filter(
@@ -109,7 +116,7 @@ export function RecipeReader({
 				<div
 					className={cn(
 						'relative shrink-0',
-						recipe.imageUrl && '@xl:w-52',
+						recipe.imageUrl && '@xl:w-52 @4xl:w-80',
 						covered && 'max-md:-mt-photo max-md:-mx-6',
 					)}
 				>
@@ -131,8 +138,8 @@ export function RecipeReader({
 						</span>
 					)}
 					{corner}
-					{/* With a bookmark to press, the saved mark would say it twice. */}
-					{corner ? null : status?.saved || status?.visibility ? (
+					{/* With a way to save it, the saved mark would say it twice. */}
+					{corner || save ? null : status?.saved || status?.visibility ? (
 						<span className="absolute -top-1 -right-1 flex gap-1">
 							{status.saved && !status.visibility ? (
 								<span
@@ -148,25 +155,14 @@ export function RecipeReader({
 									/>
 								</span>
 							) : null}
-							{status.visibility ? (
+							{/* Most are private, so only a public one is marked. */}
+							{status.visibility === 'public' ? (
 								<span
 									className="bg-card border-border grid size-6 place-items-center rounded-md border"
-									title={
-										status.visibility === 'public'
-											? 'public recipe'
-											: 'private recipe'
-									}
+									title="public recipe"
 								>
-									<span className="sr-only">
-										{status.visibility === 'public'
-											? 'public recipe'
-											: 'private recipe'}
-									</span>
-									{status.visibility === 'public' ? (
-										<GlobeHemisphereWestIcon size={14} aria-hidden />
-									) : (
-										<LockSimpleIcon size={14} aria-hidden />
-									)}
+									<span className="sr-only">public recipe</span>
+									<GlobeHemisphereWestIcon size={14} aria-hidden />
 								</span>
 							) : null}
 						</span>
@@ -190,6 +186,15 @@ export function RecipeReader({
 							) : undefined
 						}
 					/>
+					{/* What to do with it comes before what's in it, so ingredients
+					    and steps start level. Its room is kept while the kitchen is
+					    read. */}
+					{shop && !ingredientsView ? (
+						<div className="mt-5 flex min-h-27 flex-wrap content-start gap-2 @4xl:min-h-14">
+							<AddToGroceries recipeId={recipe.id} shop={shopFor} />
+							{save}
+						</div>
+					) : null}
 				</div>
 			</div>
 			{actions}
@@ -197,6 +202,7 @@ export function RecipeReader({
 				<RecipeBody
 					recipe={recipe}
 					shop={shop}
+					shopFor={shopFor}
 					ingredientsView={ingredientsView}
 					ingredientsAction={ingredientsAction}
 				/>
@@ -323,7 +329,7 @@ function PhotoFullScreen({
 		<Dialog.Root>
 			<Dialog.Trigger
 				aria-label={`see the photo of ${title} full screen`}
-				className="group relative block w-full cursor-zoom-in"
+				className="block w-full cursor-zoom-in"
 			>
 				<img
 					src={sizedPhoto(src, 800)}
@@ -333,15 +339,6 @@ function PhotoFullScreen({
 						covered && 'max-md:aspect-square max-md:rounded-none',
 					)}
 				/>
-				<span
-					aria-hidden
-					className={cn(
-						'bg-card/90 border-border absolute right-2 bottom-2 grid size-8 place-items-center rounded-full border shadow-md transition-transform group-hover:scale-110',
-						covered && 'max-md:right-4 max-md:bottom-4',
-					)}
-				>
-					<ArrowsOutSimpleIcon size={16} weight="bold" />
-				</span>
 			</Dialog.Trigger>
 			<Dialog.Portal>
 				<Dialog.Backdrop className="bg-foreground fixed inset-0 z-50" />

@@ -116,8 +116,17 @@ function foodNamed(line: string) {
 			.replace(/\b(?:low|lower|reduced|less|no)[-\s]+\p{L}+/giu, ' ')
 			.replace(/\b\p{L}+-free\b/giu, ' ')
 			.replace(stockWords, 'broth')
+			// The peas, not the sugar.
+			.replace(/\bsugar[-\s]+snaps?\b/gi, 'snap')
 			.replace(/\bbread\s+crumbs\b/gi, 'breadcrumbs')
 			.replace(/\b(?:green|spring|salad)\s+onions?\b/gi, 'scallions')
+			// A can of paste or sauce isn't canned tomatoes.
+			.replace(/\bcans?\s+(?:of\s+)?(?=tomato\s+(?:paste|sauce)\b)/gi, '')
+			// However they're cut, or whoever cans them: "1 can whole peeled tomatoes".
+			.replace(
+				/\b(?:cans?|canned|tins?|tinned)\b(?:\s*\([^)]*\))?\s+(?:of\s+)?(?:[\p{L}'’-]+\s+){0,4}?tomato(?:es)?\b(?!\s+(?:paste|sauce|pur[ée]e|soup|juice)\b)/giu,
+				'canned tomatoes',
+			)
 			.replace(/\bcans?\b/gi, 'canned'),
 	)} `
 
@@ -360,7 +369,12 @@ export function isBasic(name: string, category: PantryCategory) {
 
 	return food
 		? food.category === 'spices' || basics.has(food.name)
-		: category === 'spices' || /\b(?:oil|cooking spray)\b/i.test(name)
+		: category === 'spices' ||
+				(/\b(?:oil|cooking spray)\b/i.test(name) &&
+					// Bought for a dish, not kept for frying.
+					!/\b(?:coconut|chili|chilli|truffle|walnut|hazelnut|pistachio|palm)\b/i.test(
+						name,
+					))
 }
 
 // How long a food keeps, in days, from the day it was bought.

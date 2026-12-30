@@ -1,3 +1,4 @@
+import type { Stage } from '@cocochef/shared/cooking/stage'
 import {
 	type Planned,
 	useInProgressRow,
@@ -5,7 +6,7 @@ import {
 import { usePlanWrites } from '@cocochef/shared/cooking/use-plans'
 import { findInPantry } from '@cocochef/shared/pantry/foods'
 import { foodToUseSoon } from '@cocochef/shared/pantry/use-soon'
-import { TimerIcon, TrashIcon } from '@phosphor-icons/react'
+import { ShoppingCartIcon, TimerIcon, TrashIcon } from '@phosphor-icons/react'
 import { Link, useRouter } from '@tanstack/react-router'
 import { toast } from 'sonner'
 
@@ -44,7 +45,10 @@ export function RecipeUpNext({
 						</h3>
 						<SiteName url={planned.sourceUrl} name={planned.siteName} />
 						<div aria-live="polite">
-							{stage ? <StageBadge stage={stage} /> : null}
+							{/* What's to buy is on the button. */}
+							{stage && stage.at !== 'buy' ? (
+								<StageBadge stage={stage} />
+							) : null}
 						</div>
 					</div>
 					<RecipeMenu
@@ -83,15 +87,49 @@ export function RecipeUpNext({
 					</div>
 				) : null}
 				<div className="mt-auto grid gap-3">
-					<Link
-						{...stepsFromHome(planned.recipeId)}
-						className={buttonVariants({ size: 'lg' })}
-					>
-						cook
-					</Link>
+					{stage ? (
+						<NextStep recipeId={planned.recipeId} stage={stage} size="lg" />
+					) : null}
 				</div>
 			</DishCard>
 		</section>
+	)
+}
+
+// What a dinner's button does: to the grocery list while there's food to buy, with
+// cooking it anyway beside that, and then to its steps.
+export function NextStep({
+	recipeId,
+	stage,
+	size = 'default',
+}: {
+	recipeId: string
+	stage: Stage
+	size?: 'default' | 'lg'
+}) {
+	const steps = stepsFromHome(recipeId)
+
+	if (stage.at !== 'buy')
+		return (
+			<Link {...steps} className={buttonVariants({ size })}>
+				{stage.at === 'cooking' ? 'keep cooking' : 'cook'}
+			</Link>
+		)
+
+	return (
+		<div className="flex gap-2">
+			<Link
+				to="/groceries"
+				className={buttonVariants({ size, className: 'min-w-0 flex-1' })}
+			>
+				<ShoppingCartIcon weight="bold" aria-hidden />
+				shop
+				<span className="font-normal">· {stage.label}</span>
+			</Link>
+			<Link {...steps} className={buttonVariants({ variant: 'outline', size })}>
+				cook
+			</Link>
+		</div>
 	)
 }
 

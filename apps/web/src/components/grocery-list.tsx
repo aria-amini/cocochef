@@ -1,14 +1,17 @@
+import type { Missing } from '@cocochef/shared/cooking/use-dinner-food'
 import { shelved } from '@cocochef/shared/groceries/aisles'
 import { shoppingUnitsFor } from '@cocochef/shared/groceries/amounts'
 import {
 	byRecipe,
 	type GroceryItem as Item,
-	useGroceryList,
+	type useGroceryList,
 } from '@cocochef/shared/groceries/use-grocery-list'
 import { pantryCategoryLabels } from '@cocochef/shared/pantry/model'
-import { ingredientItemLook } from '@cocochef/shared/pantry/sprites'
+import {
+	ingredientItemLook,
+	resolveSpriteLook,
+} from '@cocochef/shared/pantry/sprites'
 import { PlusIcon, ShareNetworkIcon, TrashIcon } from '@phosphor-icons/react'
-import { useQueryClient } from '@tanstack/react-query'
 import { Link, useRouter } from '@tanstack/react-router'
 import {
 	AnimatePresence,
@@ -20,6 +23,7 @@ import { useRef, useState } from 'react'
 
 import { AmountBar } from '@/components/amount-bar'
 import { BrandField } from '@/components/brand-field'
+import { FoodPicture } from '@/components/food-picture'
 import { EditLine } from '@/components/grocery-edit-line'
 import { useGroceryComposer } from '@/components/grocery-entry'
 import { forSeveral, GroceryLine } from '@/components/grocery-line'
@@ -34,20 +38,63 @@ import { swipedAway } from '@/lib/swipe'
 import { useStayAwake } from '@/lib/use-stay-awake'
 import { cn } from '@/lib/utils/ui'
 
-// The grocery list, shelved by aisle in the order of a walk through the
-// shop, in the shop's own rows. What is ticked stays where it is. A tap on an
-// item's words changes it in place.
-export function GroceryList({
-	saved,
-	children,
-}: {
-	saved: Item[]
+type List = ReturnType<typeof useGroceryList>
+
+type Props = {
+	list: List
+	// What the dinners in progress need that isn't on it.
+	missing: readonly Missing[]
+	// Nothing left to buy, and the list cleared.
+	onCleared?: () => void
 	// What the kitchen adds under the list: food running out, not yet on it.
 	children?: React.ReactNode
-}) {
-	const router = useRouter()
-	const client = useQueryClient()
+}
 
+// The grocery list on its own page, named for how much is left, and shared from
+// there.
+export function GroceryPage(props: Props) {
+	const { items, inCart } = props.list
+	const left = items.length - inCart.length
+	const [sharing, setSharing] = useState(false)
+
+	const title = left
+		? `${left} to buy`
+		: inCart.length
+			? 'all in the cart'
+			: 'nothing to buy'
+
+	return (
+		<PageFrame
+			title={title}
+			// Only once there's a list to share.
+			end={
+				items.length ? (
+					<button
+						type="button"
+						aria-label="share list"
+						onClick={() => setSharing(true)}
+						className={buttonVariants({ variant: 'frame', size: 'icon' })}
+					>
+						<ShareNetworkIcon size={20} weight="bold" aria-hidden />
+					</button>
+				) : null
+			}
+		>
+			<GroceryList {...props} />
+			<GrocerySharing open={sharing} onOpenChange={setSharing} />
+		</PageFrame>
+	)
+}
+
+// The list itself: shelved by aisle in
+// the order of a walk through the shop, in the shop's own rows. What is ticked
+// stays where it is. A tap on an item's words changes it in place.
+export function GroceryList({
+	list: groceries,
+	missing,
+	onCleared,
+	children,
+}: Props) {
 	const {
 		items,
 		inCart,
@@ -57,24 +104,20 @@ export function GroceryList({
 		setSorting,
 		check,
 		add,
+		addFor,
 		remove,
 		rename,
 		brand,
 		clearTicked,
-	} = useGroceryList(saved, async () => {
-		await Promise.all([
-			router.invalidate({ sync: true }),
-			// Home and the recipe pages read the list and the pantry their own way.
-			client.invalidateQueries({ queryKey: ['groceries'] }),
-			client.invalidateQueries({ queryKey: ['pantry'] }),
-		])
-	})
+	} = groceries
+
+	const router = useRouter()
 
 	// The item being changed in its row.
 	const [editId, setEditId] = useState<string>()
 	const [ending, setEnding] = useState(false)
+	const left = items.length - inCart.length
 
-	// With nothing left to buy, home says what's next.
 	async function finish() {
 		const entry = () => router.state.location.state.__TSR_key
 		const here = entry()
@@ -82,12 +125,10 @@ export function GroceryList({
 		setEnding(true)
 
 		// Left meanwhile, the cook stays where they went.
-		if ((await clearTicked()) && !left && entry() === here)
-			await router.navigate({ to: '/' })
+		if ((await clearTicked()) && !left && entry() === here) onCleared?.()
 		setEnding(false)
 	}
 
-	const [sharing, setSharing] = useState(false)
 	const reduceMotion = useReducedMotion()
 	// The item whose sheet is open, for its amount in another unit.
 	const [openId, setOpenId] = useState<string>()
@@ -102,7 +143,8 @@ export function GroceryList({
 		<GroceryRow
 			key={item.id}
 			item={item}
-			sayFor={sayFor}
+			// Under a recipe's own name, it's said already.
+			sayFor={sayFor && (sorting === 'aisle' || item.recipes.length > 1)}
 			fresh={item.id === fresh}
 			editing={item.id === editId}
 			onEdit={() => setEditId(item.id)}
@@ -116,25 +158,6 @@ export function GroceryList({
 				remove(item)
 			}}
 		/>
-	)
-
-	const left = items.length - inCart.length
-
-	const title = left
-		? `${left} to buy`
-		: inCart.length
-			? 'all in the cart'
-			: 'nothing to buy'
-
-	const shareButton = (
-		<button
-			type="button"
-			aria-label="share list"
-			onClick={() => setSharing(true)}
-			className={buttonVariants({ variant: 'frame', size: 'icon' })}
-		>
-			<ShareNetworkIcon size={20} weight="bold" aria-hidden />
-		</button>
 	)
 
 	const list = (
@@ -197,12 +220,7 @@ export function GroceryList({
 	) : null
 
 	return (
-		<PageFrame
-			title={title}
-			// Only once there's a list to share.
-			end={items.length ? shareButton : null}
-			className="gap-3"
-		>
+		<div className="flex flex-col gap-3">
 			<GroceryBar done={inCart.length} total={items.length} />
 			{/* The sort switch and the aisles grow in under the title as the
 			    first item, or the first for a recipe, lands, rather than dropping in. They space themselves,
@@ -235,9 +253,11 @@ export function GroceryList({
 				</div>
 				{adding}
 			</div>
+			{missing.length ? (
+				<MissingFood missing={missing} leads={!items.length} onAdd={addFor} />
+			) : null}
 			{children}
 			{sheet}
-			<GrocerySharing open={sharing} onOpenChange={setSharing} />
 			<AnimatePresence initial={false}>
 				{inCart.length && !editId ? (
 					<ShopBar
@@ -248,7 +268,68 @@ export function GroceryList({
 					/>
 				) : null}
 			</AnimatePresence>
-		</PageFrame>
+		</div>
+	)
+}
+
+// The rest of what the dinners in progress need, each a tap from the list.
+function MissingFood({
+	missing,
+	leads,
+	onAdd,
+}: {
+	missing: readonly Missing[]
+	leads: boolean
+	onAdd: (foods: readonly Missing[]) => void
+}) {
+	const lacking = missing.filter((food) => !food.covered)
+
+	if (!lacking.length) return null
+
+	const titles = [
+		...new Set(
+			lacking.flatMap((food) => food.recipes.map(({ title }) => title)),
+		),
+	]
+
+	return (
+		<section aria-labelledby="still-need" className="mt-3">
+			<h3 id="still-need" className="line-clamp-1 text-lg lowercase">
+				{titles.length === 1 ? `for ${titles[0]}` : 'for your dinners'}
+			</h3>
+			<ul className="mt-2 flex flex-wrap gap-2">
+				{lacking.length > 1 ? (
+					<li className="flex">
+						<Button
+							variant={leads ? 'default' : 'secondary'}
+							onClick={() => onAdd(missing)}
+						>
+							<PlusIcon weight="bold" aria-hidden />
+							add all {lacking.length}
+						</Button>
+					</li>
+				) : null}
+				{lacking.map((food) => (
+					<li key={food.key} className="max-w-full">
+						<Button
+							variant="ghosted"
+							aria-label={`add ${food.name} to your list`}
+							onClick={() => onAdd([food])}
+						>
+							<FoodPicture
+								food={food.name}
+								brand={null}
+								look={resolveSpriteLook(food.name)}
+								className="size-6"
+							/>
+							<span className="truncate">
+								{food.onto ? `more ${food.name}` : food.name}
+							</span>
+						</Button>
+					</li>
+				))}
+			</ul>
+		</section>
 	)
 }
 

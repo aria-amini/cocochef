@@ -50,6 +50,7 @@ vi.mock('@/lib/groceries/server', async (importOriginal) => ({
 
 		return Promise.resolve(data)
 	},
+	joinGrocery: vi.fn(),
 	renameGrocery: vi.fn(() => Promise.resolve(null)),
 	deleteGrocery: vi.fn(() => Promise.resolve(true)),
 }))
@@ -58,6 +59,7 @@ vi.mock('@/lib/groceries/server', async (importOriginal) => ({
 vi.mock('@/lib/discover/server', () => ({
 	dinnerRows: async () => ({ uses: null, quick: [], popular: [] }),
 	dinnersUsing: async () => [],
+	moreDinners: async () => ({ dishes: [], next: null }),
 	searchRecipes: vi.fn(),
 	popularRecipes: vi.fn(),
 }))

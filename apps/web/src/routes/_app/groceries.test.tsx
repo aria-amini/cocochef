@@ -23,9 +23,6 @@ type Item = {
 // A read of the list the test holds back, to play a slow connection.
 type HeldRead = { held?: Promise<void> | undefined }
 
-// The same for a tick, which lands once let go.
-type HeldTick = { held?: Promise<void> | undefined }
-
 const list = vi.hoisted(() => {
 	const items: Item[] = []
 
@@ -36,16 +33,10 @@ const list = vi.hoisted(() => {
 	// The next read of the list waits for this.
 	const read: HeldRead = {}
 
-	// The next tick waits for this.
-	const tick: HeldTick = {}
-
-	// Each tick and untick, in the order it landed.
-	const ticks: boolean[] = []
-
 	// Clearing the cart waits for this.
 	const clear: HeldRead = {}
 
-	return { items, signedOut: false, stocked, read, tick, ticks, clear }
+	return { items, signedOut: false, stocked, read, clear }
 })
 
 const make = (text: string, extra: Partial<Item> = {}): Item => ({
@@ -121,11 +112,6 @@ vi.mock('@/lib/groceries/server', () => ({
 	}: {
 		data: { id: string; checked: boolean }
 	}) => {
-		const { held } = list.tick
-		list.tick.held = undefined
-		await held
-		list.ticks.push(data.checked)
-
 		list.items = list.items.map((item) =>
 			item.id === data.id
 				? { ...item, checkedAt: data.checked ? new Date() : null }
@@ -134,6 +120,7 @@ vi.mock('@/lib/groceries/server', () => ({
 
 		return null
 	},
+	joinGrocery: vi.fn(),
 	renameGrocery: ({ data }: { data: { id: string; text: string } }) => {
 		list.items = list.items.map((item) =>
 			item.id === data.id
@@ -177,6 +164,7 @@ vi.mock('@/lib/cooking/server', async (importOriginal) => ({
 vi.mock('@/lib/discover/server', () => ({
 	dinnerRows: async () => ({ uses: null, quick: [], popular: [] }),
 	dinnersUsing: async () => [],
+	moreDinners: async () => ({ dishes: [], next: null }),
 	searchRecipes: async () => ({ results: [] }),
 	popularRecipes: async () => ({ results: [] }),
 }))
@@ -215,10 +203,8 @@ describe('groceries', () => {
 		list.items = []
 		list.signedOut = false
 		list.read.held = undefined
-		list.tick.held = undefined
 		list.clear.held = undefined
 		list.stocked.length = 0
-		list.ticks.length = 0
 		kept.items = []
 		sharing.link = null
 		sharing.shown = null
@@ -398,49 +384,6 @@ describe('groceries', () => {
 		expect(ticked('1 onion')).toBe(true)
 		expect(ticked('milk')).toBe(true)
 	})
-
-	// Home ticks beside the dinners, which a phone has no room for.
-	test.runIf(window.innerWidth >= 1024)(
-		'an untick here lands after a slow tick made on home',
-		async () => {
-			list.items = [make('1 onion'), make('milk')]
-
-			const { router, screen } = await renderRoute({
-				path: '/groceries',
-				session,
-			})
-
-			const onion = screen.getByRole('checkbox', { name: '1 onion' })
-			const toBuy = screen.getByRole('heading', { name: '2 to buy' })
-
-			await expect.element(toBuy).toBeVisible()
-			await router.navigate({ to: '/' })
-			await expect.element(toBuy).not.toBeInTheDocument()
-
-			let arrive = () => {}
-
-			list.tick.held = new Promise((resolve) => {
-				arrive = resolve
-			})
-
-			try {
-				await onion.click()
-				await expect.poll(() => list.tick.held).toBeUndefined()
-
-				// Back on the page as it was left, the tick still on its way: ticked
-				// and unticked there, the onion isn't in the cart.
-				void router.navigate({ to: '/groceries' })
-				await expect.element(toBuy).toBeVisible()
-				await onion.click()
-				await onion.click()
-			} finally {
-				arrive()
-			}
-
-			await expect.poll(() => list.ticks).toEqual([true, true, false])
-			expect(list.items[0]?.checkedAt).toBeNull()
-		},
-	)
 
 	test('editing, changes each item in place', async () => {
 		list.items = [

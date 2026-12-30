@@ -6,6 +6,7 @@ import type { RecipeShop } from '@cocochef/shared/recipes/use-recipe-shop'
 import {
 	CaretRightIcon,
 	CheckIcon,
+	CookingPotIcon,
 	ShoppingCartIcon,
 } from '@phosphor-icons/react'
 import { Link, useRouter, useRouterState } from '@tanstack/react-router'
@@ -19,6 +20,8 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import {
 	Dialog,
 	DialogContent,
+	DialogDescription,
+	DialogFooter,
 	DialogHeader,
 	DialogTitle,
 } from '@/components/ui/dialog'
@@ -35,13 +38,18 @@ function CartPlus() {
 	)
 }
 
+// A row of its own, until there's width for all of them in one.
+const startClassName = 'w-full @4xl:w-auto @4xl:flex-1'
+
 type Props = {
 	recipeId: string
 	shop: RecipeShop
 }
 
-// What a recipe's page is for before it's cooked: its missing food onto the
-// list, looked over first. Once it's there, it says so, and leads to it.
+// What a recipe's page is for before it's cooked: to start it, which puts it on
+// home, or to shop for its missing food, looked over first, which starts it too.
+// Once started it says so, and what is left to buy leads, until a step is ticked
+// and the shop is over.
 export function AddToGroceries(props: Props) {
 	return props.shop.signedOut ? <SignInToAdd /> : <Groceries {...props} />
 }
@@ -53,30 +61,53 @@ function Groceries({ recipeId, shop }: Props) {
 
 	useHoldSteps(cooking)
 
-	// Nothing until it knows what to say, or once a step is ticked: the shop is
-	// over.
-	if (!sheet.shown || cooking) return null
+	if (!sheet.known) return null
+
+	const food = shop.rows.length > 0
 
 	return (
 		<>
-			{sheet.missing.length ? (
-				<Button size="lg" onClick={sheet.openSheet}>
+			<StartCooking
+				going={cooking ? 'cooking' : sheet.started ? 'started' : undefined}
+				onStart={sheet.start}
+				onStop={sheet.stop}
+			/>
+			{cooking ? null : sheet.missing.length ? (
+				<Button
+					size="lg"
+					className="flex-1"
+					variant={sheet.started ? 'default' : 'outline'}
+					onClick={sheet.openSheet}
+				>
 					<CartPlus />
 					{/* As many as have no tick below, but for those on the list. */}
-					add {sheet.missing.length} {shop.waiting ? 'more ' : ''}to groceries
+					{sheet.started ? (
+						`add ${sheet.missing.length} ${shop.waiting ? 'more ' : ''}to groceries`
+					) : (
+						<>
+							start shopping
+							<span className="text-muted-foreground">
+								· {sheet.missing.length} to buy
+							</span>
+						</>
+					)}
 				</Button>
 			) : shop.waiting ? (
 				<Link
 					to="/groceries"
-					className={buttonVariants({ variant: 'outline', size: 'lg' })}
+					className={buttonVariants({
+						variant: 'outline',
+						size: 'lg',
+						className: 'flex-1',
+					})}
 				>
 					<ShoppingCartIcon weight="bold" aria-hidden />
 					on your grocery list
 					<span className="text-muted-foreground">· {shop.waiting} left</span>
 					<CaretRightIcon weight="bold" aria-hidden />
 				</Link>
-			) : (
-				<p className="flex min-h-11 items-center gap-2 text-base font-semibold">
+			) : food ? (
+				<p className="flex min-h-11 flex-1 items-center gap-2 text-base font-semibold">
 					<CheckIcon
 						size={18}
 						weight="bold"
@@ -85,8 +116,78 @@ function Groceries({ recipeId, shop }: Props) {
 					/>
 					you have everything
 				</p>
-			)}
+			) : null}
 			<LookOver sheet={sheet} />
+		</>
+	)
+}
+
+// One button from first to last: it starts the recipe, then says it's going, and
+// pressed again asks whether to stop.
+function StartCooking({
+	going,
+	onStart,
+	onStop,
+}: {
+	going: 'started' | 'cooking' | undefined
+	onStart: () => Promise<void>
+	onStop: () => Promise<void>
+}) {
+	const [asking, setAsking] = useState(false)
+	// A second tap on "start" isn't one to stop.
+	const [saving, setSaving] = useState(false)
+
+	const save = (send: () => Promise<void>) => {
+		setSaving(true)
+		void send().finally(() => setSaving(false))
+	}
+
+	return (
+		<>
+			<Button
+				size="xl"
+				className={startClassName}
+				variant={going ? 'underway' : 'default'}
+				onClick={() => {
+					if (saving) return
+
+					if (going) setAsking(true)
+					else save(onStart)
+				}}
+			>
+				<CookingPotIcon
+					weight={going ? 'fill' : 'bold'}
+					aria-hidden
+					className="size-6"
+				/>
+				{going ?? 'start cooking'}
+			</Button>
+			<Dialog open={asking} onOpenChange={setAsking}>
+				<DialogContent showCloseButton={false}>
+					<DialogHeader>
+						<DialogTitle>stop cooking this?</DialogTitle>
+						<DialogDescription>
+							it comes off home, and its groceries off your list.
+							{going === 'cooking' ? ' the steps you ticked are cleared.' : ''}
+						</DialogDescription>
+					</DialogHeader>
+					<DialogFooter>
+						<Button
+							variant="outline"
+							onClick={() => {
+								// Tapped twice as it closes, it stops once.
+								if (saving) return
+
+								setAsking(false)
+								save(onStop)
+							}}
+						>
+							stop
+						</Button>
+						<Button onClick={() => setAsking(false)}>keep going</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
 		</>
 	)
 }
@@ -183,9 +284,20 @@ function LookOver({ sheet }: { sheet: ReturnType<typeof useReadiness> }) {
 						</ul>
 					</section>
 				) : null}
-				<Button size="lg" disabled={!adding} onClick={() => void sheet.save()}>
-					<PlusMark size="inline" />
-					add {adding} {adding === 1 ? 'food' : 'foods'}
+				{/* With all of them left off, that's kept too. */}
+				<Button
+					size="lg"
+					disabled={!adding && !sheet.changed}
+					onClick={() => void sheet.save()}
+				>
+					{adding || !sheet.changed ? (
+						<>
+							<PlusMark size="inline" />
+							add {adding} {adding === 1 ? 'food' : 'foods'}
+						</>
+					) : (
+						'save'
+					)}
 				</Button>
 			</DialogContent>
 		</Dialog>
@@ -203,9 +315,22 @@ function SignInToAdd() {
 
 	return (
 		<>
-			<Button size="lg" onClick={() => setOpen(true)}>
+			<Button
+				size="xl"
+				className={startClassName}
+				onClick={() => setOpen(true)}
+			>
+				<CookingPotIcon weight="bold" aria-hidden className="size-6" />
+				start cooking
+			</Button>
+			<Button
+				size="lg"
+				variant="outline"
+				className="flex-1"
+				onClick={() => setOpen(true)}
+			>
 				<CartPlus />
-				add to groceries
+				start shopping
 			</Button>
 			<AuthDialog
 				open={open}

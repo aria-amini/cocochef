@@ -1,6 +1,10 @@
 import type { PartCount } from '@cocochef/shared/assistant/meal-parts'
+import { cuisineAreas } from '@cocochef/shared/discover/areas'
+import { PlusIcon } from '@phosphor-icons/react'
+import { useState } from 'react'
 
 import { Flag } from '@/components/meal-bubbles'
+import { Button } from '@/components/ui/button'
 import {
 	Dialog,
 	DialogContent,
@@ -8,27 +12,38 @@ import {
 	DialogTitle,
 } from '@/components/ui/dialog'
 
-// Every country with a recipe, by region, each a tap from its food.
+// The world by area, each to pick whole or by a country: those with the most
+// recipes, and the rest behind "more".
 export function CountryPicker({
 	cuisines,
+	picked,
 	open,
 	onOpenChange,
 	onPick,
 }: {
 	cuisines: readonly PartCount[]
+	picked: string | undefined
 	open: boolean
 	onOpenChange: (open: boolean) => void
-	onPick: (country: PartCount) => void
+	// An area's name, or a country's.
+	onPick: (cuisine: string) => void
 }) {
-	const regions = cuisines
-		.filter(({ region }) => !region)
-		.map(({ name }) => ({
-			name,
-			countries: cuisines
-				.filter(({ region, count }) => region === name && count > 0)
-				.sort((a, b) => b.count - a.count),
-		}))
-		.filter(({ countries }) => countries.length)
+	// The areas showing every country.
+	const [whole, setWhole] = useState<readonly string[]>([])
+
+	const chip = (name: string, words: React.ReactNode, label?: string) => (
+		<Button
+			key={name}
+			size="sm"
+			docked
+			variant={name === picked ? 'default' : 'secondary'}
+			aria-pressed={name === picked}
+			aria-label={label}
+			onClick={() => onPick(name)}
+		>
+			{words}
+		</Button>
+	)
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -36,26 +51,35 @@ export function CountryPicker({
 				<DialogHeader>
 					<DialogTitle>pick a country</DialogTitle>
 				</DialogHeader>
-				<div className="flex flex-col gap-5">
-					{regions.map(({ name, countries }) => (
+				<div className="flex flex-col gap-4">
+					{cuisineAreas(cuisines).map(({ name, countries, more }) => (
 						<section key={name} aria-label={name}>
-							<h3 className="text-muted-foreground mb-1 text-sm font-semibold">
-								{name}
-							</h3>
-							<ul className="-mx-2 grid grid-cols-2 sm:grid-cols-3">
-								{countries.map((country) => (
-									<li key={country.name} className="min-w-0">
-										<button
-											type="button"
-											onClick={() => onPick(country)}
-											className="hover:bg-muted flex min-h-11 w-full items-center gap-2.5 rounded-md px-2 text-left text-base font-semibold transition-colors"
-										>
-											{country.flag ? <Flag code={country.flag} /> : null}
-											<span className="truncate">{country.name}</span>
-										</button>
-									</li>
-								))}
-							</ul>
+							<h3 className="mb-1.5 font-semibold">{name}</h3>
+							<div className="flex flex-wrap gap-2">
+								{chip(name, 'all', `all ${name}`)}
+								{[...countries, ...(whole.includes(name) ? more : [])].map(
+									(country) =>
+										chip(
+											country.name,
+											<>
+												{country.flag ? <Flag code={country.flag} /> : null}
+												{country.name}
+											</>,
+										),
+								)}
+								{more.length && !whole.includes(name) ? (
+									<Button
+										size="sm"
+										docked
+										variant="ghosted"
+										aria-label={`more ${name}`}
+										onClick={() => setWhole([...whole, name])}
+									>
+										<PlusIcon weight="bold" aria-hidden />
+										{more.length} more
+									</Button>
+								) : null}
+							</div>
 						</section>
 					))}
 				</div>

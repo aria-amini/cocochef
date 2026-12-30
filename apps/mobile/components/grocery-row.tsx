@@ -78,7 +78,7 @@ export function GroceryRow({
 							numberOfLines={1}
 							className="text-muted-foreground text-xs font-semibold"
 						>
-							also for {also}
+							for {also}
 						</Text>
 					) : null}
 				</View>

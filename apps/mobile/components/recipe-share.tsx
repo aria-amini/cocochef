@@ -1,17 +1,15 @@
 import {
+	goingPrivate,
 	useRecipeShare,
-	visibilities,
 } from '@cocochef/shared/sharing/use-recipe-share'
-import { useRouter } from 'expo-router'
 import { ExportIcon } from 'phosphor-react-native'
-import { Pressable, Share, View } from 'react-native'
-import { twMerge } from 'tailwind-merge'
+import { Alert, Share } from 'react-native'
 
 import { Sheet } from '~/components/sheet'
-import { Broken, Button, Loading, Text, Tick } from '~/components/ui'
+import { Broken, Button, Loading, Text } from '~/components/ui'
 import { serverUrl } from '~/lib/server'
 
-// Who can read a recipe of yours, and its link once it's public.
+// Sharing a recipe of the cook's own: in their gallery, with a link.
 export function RecipeShareSheet({
 	recipeId,
 	onClose,
@@ -19,71 +17,62 @@ export function RecipeShareSheet({
 	recipeId: string
 	onClose: () => void
 }) {
-	const router = useRouter()
-	const { profile, share, update, visibility, setVisibility, path } =
+	const { share, update, listed, gallery, publish, unpublish } =
 		useRecipeShare(recipeId)
 
-	const error = profile.error ?? share.error
+	const send = async () => {
+		// A failure is said below.
+		const path = await publish().catch(() => undefined)
+
+		if (path) await Share.share({ url: `${serverUrl}${path}` })
+	}
+
+	const confirmPrivate = () =>
+		Alert.alert('make it private?', goingPrivate, [
+			{ text: 'go back', style: 'cancel' },
+			{
+				text: 'make private',
+				style: 'destructive',
+				onPress: () => void unpublish().catch(() => undefined),
+			},
+		])
 
 	return (
 		<Sheet title="share recipe" onClose={onClose}>
 			<Text className="text-muted-foreground text-sm">
-				share the recipe without sharing your notes or cooking history.
+				anyone can read what's in your gallery. your notes and cooking history
+				stay private.
 			</Text>
-			{profile.isPending || share.isPending ? (
+			{share.isPending || (!listed && gallery.isLoading) ? (
 				<Loading />
-			) : error ? (
-				<Broken
-					error={error}
-					retry={() => {
-						void profile.refetch()
-						void share.refetch()
-					}}
-				/>
-			) : !profile.data ? (
-				<>
-					<Text>choose a public handle before publishing recipes.</Text>
-					<Button
-						onPress={() => {
-							onClose()
-							router.push('/settings')
-						}}
-					>
-						set up my page
-					</Button>
-				</>
+			) : share.error ? (
+				<Broken error={share.error} retry={() => void share.refetch()} />
+			) : !listed && gallery.error ? (
+				<Broken error={gallery.error} retry={() => void gallery.refetch()} />
 			) : (
 				<>
-					{visibilities.map(({ value, says }) => (
-						<Pressable
-							key={value}
-							accessibilityRole="radio"
-							accessibilityLabel={`${value}, ${says}`}
-							accessibilityState={{ checked: visibility === value }}
-							disabled={update.isPending}
-							onPress={() => {
-								if (visibility !== value) setVisibility(value)
-							}}
-							className={twMerge(
-								'border-border flex-row items-center gap-3 rounded-xl border p-4 active:opacity-60',
-								visibility === value && 'bg-kitchen-yolk/20',
-							)}
-						>
-							<Tick on={visibility === value} />
-							<View className="flex-1">
-								<Text className="font-semibold">{value}</Text>
-								<Text className="text-muted-foreground text-sm">{says}</Text>
-							</View>
-						</Pressable>
-					))}
-					{path ? (
-						<Button
-							icon={ExportIcon}
-							onPress={() => void Share.share({ url: `${serverUrl}${path}` })}
-						>
-							send the link
+					{!listed && gallery.data ? (
+						<Text>
+							it shows under the name{' '}
+							<Text className="font-bold">{gallery.data.displayName}</Text>, in
+							your gallery at{' '}
+							<Text className="font-bold">/{gallery.data.handle}</Text>. you can
+							change both in settings.
+						</Text>
+					) : null}
+					<Button
+						icon={ExportIcon}
+						busy={update.isPending || (!listed && gallery.isFetching)}
+						onPress={() => void send()}
+					>
+						{listed ? 'send its link' : 'add to gallery and send link'}
+					</Button>
+					{listed ? (
+						<Button disabled={update.isPending} onPress={confirmPrivate}>
+							make private
 						</Button>
 					) : null}
+					{update.error ? <Text>{update.error.message}</Text> : null}
 				</>
 			)}
 		</Sheet>

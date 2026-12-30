@@ -32,7 +32,10 @@ export function ChoiceChips<Choice extends string>({
 					aria-pressed={name === picked}
 					onClick={() => onPick(name)}
 				>
-					{Mark ? <Mark weight="fill" aria-hidden /> : null}
+					{Mark ? (
+						// Words alone on a phone, so the chips keep to one line.
+						<Mark weight="fill" aria-hidden className="max-sm:hidden" />
+					) : null}
 					{words ?? name}
 				</Button>
 			))}

@@ -91,10 +91,7 @@ function List({ saved }: { saved: GroceryItem[] }) {
 				fresh={item.id === list.fresh}
 				also={
 					sorting === 'recipe' && item.recipes.length > 1
-						? item.recipes
-								.slice(1)
-								.map((recipe) => recipe.title)
-								.join(', ')
+						? item.recipes.map((recipe) => recipe.title).join(', ')
 						: undefined
 				}
 				onCheck={(checked) => list.check(item, checked)}

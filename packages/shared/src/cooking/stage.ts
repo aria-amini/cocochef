@@ -5,12 +5,12 @@ export type Stage = {
 	label: string
 }
 
-// The list alone says what's left to buy: a food ticked or taken off it is one
-// the cook has, or is doing without.
-export function stageOf(waiting: number, cooking: boolean): Stage {
+// What's left to buy is what the list has for it and what it needs that is
+// neither listed nor home.
+export function stageOf(toBuy: number, cooking: boolean): Stage {
 	if (cooking) return { at: 'cooking', label: 'cooking' }
 
-	return waiting
-		? { at: 'buy', label: `${waiting} to buy` }
+	return toBuy
+		? { at: 'buy', label: `${toBuy} to buy` }
 		: { at: 'ready', label: 'ready to cook' }
 }

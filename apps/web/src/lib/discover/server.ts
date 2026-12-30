@@ -5,6 +5,7 @@ import {
 	type MealPicks,
 	type MealTags,
 } from '@cocochef/shared/assistant/meal-parts'
+import { cuisinesIn } from '@cocochef/shared/discover/areas'
 import { quickMinutes } from '@cocochef/shared/discover/effort-choices'
 import { type Dinner, dinners } from '@cocochef/shared/discover/ideas'
 import { foodToUseSoon } from '@cocochef/shared/pantry/use-soon'
@@ -274,6 +275,9 @@ async function usingSoon(userId: string) {
 // How many foods can be used up at once.
 const usedUpAtMost = 6
 
+// Past these, the best of them have been seen.
+const usedUpShown = 60
+
 // The dinners that use up the foods picked: those taking the most of them
 // first, so there's something to cook when nothing takes them all.
 export const dinnersUsing = createServerFn({ method: 'GET' })
@@ -305,7 +309,7 @@ export const dinnersUsing = createServerFn({ method: 'GET' })
 		return dishes
 			.filter((dish) => dish.uses.length)
 			.sort((a, b) => b.uses.length - a.uses.length)
-			.slice(0, rowLimit)
+			.slice(0, usedUpShown)
 	})
 
 // What home offers a cook with no dinner picked, in rows each named for why:
@@ -340,6 +344,58 @@ export const dinnerRows = createServerFn({ method: 'GET' }).handler(
 		return { uses, quick: others(quick), popular: others(popular) }
 	},
 )
+
+// Every recipe tagged as a country's, or as from an area of them.
+async function recipesFrom(userId: string, country: string) {
+	const matches = await findVisibleRecipeKeys(userId, { query: '' })
+	const tags = await mealTagsByKey(matches)
+	const names = cuisinesIn(country)
+
+	return matches.flatMap(({ id }, index) =>
+		tags[index]?.cuisines.some((name) => names.includes(name)) ? [id] : [],
+	)
+}
+
+// How many recipes are looked through for each lot of dinners past the first.
+const lot = 40
+
+// More dinners than home's row holds, as it is scrolled. A lot can hold fewer
+// dinners than recipes, or some the row had; `next` is where the one after starts.
+export const moreDinners = createServerFn({ method: 'GET' })
+	.validator(
+		z.object({
+			why: z.enum(['popular', 'quick', 'country']),
+			country: z.string().max(60).optional(),
+			from: z.number().int().min(0).max(100_000),
+		}),
+	)
+	.handler(async ({ data: { why, country = '', from } }) => {
+		const userId = await getViewerId()
+
+		const found =
+			why === 'popular'
+				? await risingSharedRecipes(userId, lot, getDb(), from)
+				: why === 'country'
+					? await popularSharedRecipes(
+							userId,
+							lot,
+							getDb(),
+							await recipesFrom(userId, country),
+							from,
+						)
+					: await lovedSharedRecipes(
+							userId,
+							{ query: '', minutes: quickMinutes },
+							lot,
+							getDb(),
+							from,
+						)
+
+		return {
+			dishes: await dinnersOf(found),
+			next: found.length === lot ? from + lot : null,
+		}
+	})
 
 // Each recipe in cocochef with how much of it the kitchen has, and what it
 // asks of the cook.

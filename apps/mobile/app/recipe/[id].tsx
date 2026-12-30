@@ -105,7 +105,7 @@ function Reader({ recipe }: { recipe: Recipe }) {
 	const author = recipe.originalAuthorName
 		? `copied from ${recipe.originalAuthorName}`
 		: recipe.authorName
-			? `created by ${recipe.authorName}`
+			? `${recipe.sourceUrl ? 'shared' : 'created'} by ${recipe.authorName}`
 			: undefined
 
 	return (

@@ -1,9 +1,17 @@
 import { authClient } from '@/lib/auth/client'
 
-import { buyingAmount, stepShopping } from '../groceries/amounts'
-import { groceryLine } from '../groceries/list'
-import { findInPantry, isBasic, keptOnHand } from '../pantry/foods'
-import { foodsOf } from '../pantry/readiness'
+import {
+	addWeights,
+	buyingAmount,
+	buyingForAll,
+	isContainer,
+	stepShopping,
+} from '../groceries/amounts'
+import { groceryLine, shoppingLine } from '../groceries/list'
+import { sameItem } from '../groceries/model'
+import { freshHerb } from '../groceries/packs'
+import { findInPantry, foodOf, isBasic, keptOnHand } from '../pantry/foods'
+import { asksFor, foodsOf } from '../pantry/readiness'
 import { lineStatus } from '../pantry/status'
 import { useGroceryLines, usePantry } from '../pantry/use-pantry'
 import { ingredientCategory } from './ingredient-groups'
@@ -34,7 +42,70 @@ export function useRecipeShop(
 
 	const kept = pantry.data ?? []
 
-	const named = (list.data ?? []).map((item) => ({
+	const { rows, waiting, missing } = shopFor(
+		recipeId,
+		lines,
+		kept,
+		list.data ?? [],
+	)
+
+	// Whether the pantry knows anything yet: until it does, a recipe can't
+	// say what's missing, only offer to shop for it.
+	const stocked = kept.length > 0
+
+	return {
+		signedIn,
+		signedOut,
+		known,
+		reading,
+		rows,
+		stocked,
+		waiting,
+		missing,
+	}
+}
+
+export type RecipeShop = ReturnType<typeof useRecipeShop>
+
+type Kept = NonNullable<ReturnType<typeof usePantry>['data']>
+
+type Listed = NonNullable<ReturnType<typeof useGroceryLines>['data']>
+
+// The list's line for a recipe's food. Told by the whole line, since its name
+// alone leaves out that tomatoes come in a can. `adds` is what adding the food
+// puts there, whose shorter words can read as another food than the recipe's.
+function lineFor<Line extends { text: string; name: string }>(
+	line: string,
+	adds: string,
+	among: readonly Line[],
+) {
+	const food = foodOf(line)?.key
+	const name = sameItem(ingredientSubject(groceryLine(adds)))
+	const said = among.map((item) => ({ item, food: foodOf(item.text)?.key }))
+
+	return (
+		said.find((each) => food && each.food === food) ??
+		said.find(
+			(each) =>
+				name &&
+				sameItem(each.item.name) === name &&
+				each.food === foodOf(adds)?.key,
+		) ??
+		said.find(
+			(each) =>
+				(!food || !each.food) && findInPantry(line, [each.item]) !== undefined,
+		)
+	)?.item
+}
+
+// The same, from a pantry and a list already read.
+export function shopFor(
+	recipeId: string,
+	lines: string[],
+	kept: Kept,
+	list: Listed,
+) {
+	const named = list.map((item) => ({
 		...item,
 		name: ingredientSubject(groceryLine(item.text)),
 	}))
@@ -49,26 +120,38 @@ export function useRecipeShop(
 			item.inCart && item.recipes.some((recipe) => recipe.id === recipeId),
 	)
 
+	const mine = items.filter((item) =>
+		item.recipes.some((recipe) => recipe.id === recipeId),
+	)
+
 	const rows = foodsOf(lines).flatMap((line) => {
 		const status = lineStatus(line, kept, waitingTexts)
 
 		if (!status) return []
 
+		const bought = buyingAmount(line)
+
+		// This line and the ones folded into it: cloves for the sauce and the rub.
+		const asks = asksFor(line, lines).filter(
+			(each) => sameItem(shoppingLine(each)) === sameItem(shoppingLine(line)),
+		)
+
+		const adds = `${buyingForAll(asks) ?? bought.amount} ${bought.name}`
+
 		// On the list for this recipe, it's in this recipe's cart. On it for
 		// another (or typed in by hand), it's still to get here: another
 		// recipe's can of tomatoes isn't this one's.
-		const match = findInPantry(line, items)
-		const forThis = match?.recipes.some((recipe) => recipe.id === recipeId)
-		const onList = forThis ? match : findInPantry(line, carted)
-		const elsewhere = forThis || onList ? undefined : match
+		const onList = lineFor(line, adds, mine) ?? lineFor(line, adds, carted)
+		const elsewhere = onList ? undefined : lineFor(line, adds, items)
 		const have = findInPantry(line, kept)
 
 		// Salt and the like are home until the cook says they're out.
-		const home = isBasic(line, ingredientCategory(line))
+		// A fresh herb isn't kept as its dried jar is.
+		const basic = !freshHerb(line) && isBasic(line, ingredientCategory(line))
+
+		const home = basic
 			? have?.level !== 'out'
 			: have !== undefined && have.level !== 'out' && !have.stale
-
-		const bought = buyingAmount(line)
 
 		return [
 			{
@@ -78,7 +161,8 @@ export function useRecipeShop(
 				// What adding it puts on the list: the food as a shop sells it,
 				// in the amount the recipe needs ("2 lb ground beef", "1 jar
 				// cumin").
-				adds: `${bought.amount} ${bought.name}`,
+				adds,
+				asks,
 				onList,
 				elsewhere,
 				home,
@@ -91,19 +175,19 @@ export function useRecipeShop(
 		]
 	})
 
-	// Whether the pantry knows anything yet: until it does, a recipe can't
-	// say what's missing, only offer to shop for it.
-	const stocked = kept.length > 0
-
 	// What the list still has to buy for it, however its lines were put since.
-	const waiting = items.filter((item) =>
-		item.recipes.some((recipe) => recipe.id === recipeId),
-	).length
+	const waiting = mine.length
 
-	return { signedIn, signedOut, known, reading, rows, stocked, waiting }
+	// Needed, and neither home nor on the list for it. Typed in by hand and
+	// already in the cart, it's on its way too.
+	const inCart = named.filter((item) => item.inCart)
+
+	const missing = rows.filter(
+		(row) => !row.home && !row.onList && !lineFor(row.line, row.adds, inCart),
+	)
+
+	return { rows, waiting, missing }
 }
-
-export type RecipeShop = ReturnType<typeof useRecipeShop>
 
 // A list line with its amount said: one typed with none ("flour") is what a
 // shop sells one of ("1 bag flour"), so its stepper has a number to step.
@@ -123,14 +207,56 @@ export function amountShown(text: string) {
 	return amount ? withAmount(amount.quantity, amount.unit, '') : '1'
 }
 
+// What the recipes a list line is for ask of it, as they put it and without what's
+// skipped for them, or nothing when one of them can't be read.
+export function wantedBy(
+	line: string,
+	recipes: readonly { id: string }[],
+	plans: readonly {
+		recipeId: string
+		ingredients: string[]
+		skipped: string[]
+	}[],
+) {
+	const wanted: string[] = []
+
+	for (const { id } of recipes) {
+		const plan = plans.find((each) => each.recipeId === id)
+
+		if (!plan) return undefined
+
+		// Lines folded into a skipped one are skipped with it.
+		const skipped = new Set(
+			plan.skipped.map((each) => sameItem(shoppingLine(each))),
+		)
+
+		wanted.push(
+			...asksFor(line, plan.ingredients).filter(
+				(each) => !skipped.has(sameItem(shoppingLine(each))),
+			),
+		)
+	}
+
+	return wanted
+}
+
 // Two amounts of one food as one line: added up when they're in the same
-// unit ("1 can" and "1 can" is "2 cans"), else the first a step bigger.
+// unit ("1 can" and "1 can" is "2 cans") or both in containers, else the first a
+// step bigger.
 export function together(onList: string, more: string) {
 	const a = amountOf(withAmountSaid(onList))
 	const b = amountOf(withAmountSaid(more))
 
-	if (a && b && a.unit === b.unit)
+	if (
+		a &&
+		b &&
+		(a.unit === b.unit || (isContainer(a.unit) && isContainer(b.unit)))
+	)
 		return withAmount(a.quantity + b.quantity, a.unit, a.rest)
+
+	const weight = a && b && addWeights([a, b])
+
+	if (weight) return withAmount(weight.quantity, weight.unit, a.rest)
 
 	return stepShopping(withAmountSaid(onList), 1)
 }

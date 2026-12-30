@@ -1,13 +1,16 @@
 import { useInProgress } from '@cocochef/shared/cooking/use-plans'
+import { cuisinesIn } from '@cocochef/shared/discover/areas'
 import { cravings } from '@cocochef/shared/discover/ideas'
 import {
 	useDinnerRows,
 	useDinnersUsing,
+	useMoreDinners,
 } from '@cocochef/shared/discover/use-dinner-rows'
 import { usePopular } from '@cocochef/shared/discover/use-popular'
-import { useNextGrocery } from '@cocochef/shared/groceries/use-next-grocery'
+import { stockFood } from '@cocochef/shared/pantry/use-kitchen'
 import {
 	FireIcon,
+	GlobeHemisphereWestIcon,
 	type Icon,
 	LightningIcon,
 	TimerIcon,
@@ -15,12 +18,12 @@ import {
 import {
 	createFileRoute,
 	useNavigate,
+	useRouter,
 	useRouterState,
 } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 
-import { AskAgent } from '@/components/ask-agent'
 import { ChoiceChips } from '@/components/choice-chips'
 import {
 	asDish,
@@ -28,16 +31,17 @@ import {
 	DinnersPending,
 	type Dish,
 } from '@/components/dinner-grid'
-import { Cravings } from '@/components/feeling'
+import { CountryPicks } from '@/components/feeling'
 import { type Browse, FinderPage } from '@/components/finder-page'
-import { GroceryCard, GroceryGlance } from '@/components/grocery-glance'
 import { InProgress } from '@/components/in-progress'
 import {
 	FoodPicks,
 	foodsToCook,
 	type KitchenFood,
 } from '@/components/kitchen-glance'
+import { MoreAsScrolled } from '@/components/more-as-scrolled'
 import { MoreButton, PageSection } from '@/components/page-section'
+import { Button } from '@/components/ui/button'
 import { CookingUpNext, RecipeUpNext } from '@/components/up-next'
 import { signInFirst } from '@/lib/auth/functions'
 import { dinnerRows, popularRecipes } from '@/lib/discover/server'
@@ -113,10 +117,9 @@ function Home() {
 	return <HomePage key={`${start} ${q}`} {...loaderData} q={q} />
 }
 
-// What comes next leads. With no dinner picked, that is the ways to choose one: a
-// country's food, or a dinner by why to make it. Once one is, it is the list
-// while its food is still to buy, then the recipe; and what else could be made
-// shrinks to a row.
+// What comes next leads. With no dinner picked, that is dinners to choose from,
+// by why to make one. Once one is, it is the dinner, with the way to shop for it
+// and then to cook it; and what else could be made comes after. Groceries and the pantry have pages of their own.
 function HomePage({
 	now,
 	popular,
@@ -128,7 +131,6 @@ function HomePage({
 	const navigate = useNavigate()
 
 	// The recipe on the stove leads, else the last one planned.
-	const groceries = useNextGrocery(true, now.groceries)
 	const plans = useInProgress(true, now.plans).data ?? []
 	const lead = now.cooking ? undefined : plans[0]
 	const leadId = now.cooking?.recipeId ?? lead?.recipeId
@@ -137,26 +139,11 @@ function HomePage({
 	const several =
 		plans.length > 1 && plans.some((plan) => plan.recipeId === leadId)
 
-	// The list leads until one of them can be cooked.
-	const toBuy =
-		!!lead &&
-		plans.every((plan) =>
-			groceries.waiting.some((line) =>
-				line.recipes.some((recipe) => recipe.id === plan.recipeId),
-			),
-		)
-
-	// Ticking the last of it doesn't move the page under the finger: the recipe
-	// leads once the shop is done, or from the next visit.
-	const [wasToBuy, setWasToBuy] = useState(toBuy)
-	const shopping = !!lead && (toBuy || (wasToBuy && groceries.total > 0))
-
-	if (toBuy && !wasToBuy) setWasToBuy(true)
-
 	return (
 		<FinderPage
 			q={q}
 			popular={popular}
+			busy={!!leadId}
 			// A search asked for by its address goes with it.
 			onClose={() => {
 				if (q !== undefined)
@@ -166,10 +153,8 @@ function HomePage({
 			{(browse) => (
 				<>
 					<h1 className="sr-only">home</h1>
-					<div className="flex flex-col gap-7 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-10">
-						{shopping ? (
-							<GroceryCard leads groceries={groceries} />
-						) : leadId ? (
+					<div className="mx-auto flex w-full max-w-4xl flex-col gap-7">
+						{leadId ? (
 							<PageSection title="your dinners">
 								{several ? null : now.cooking ? (
 									<CookingUpNext
@@ -193,65 +178,36 @@ function HomePage({
 								/>
 							</PageSection>
 						) : null}
-						<div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
-							{shopping ? (
-								<PageSection title="your dinners">
-									<InProgress recipes={plans} foods={now.foods} />
-								</PageSection>
-							) : (
-								<GroceryGlance
-									groceries={groceries}
-									foods={now.foods}
-									beside={!!leadId}
-								/>
-							)}
-						</div>
-						<div className="flex min-w-0 flex-col gap-7 lg:col-start-1">
-							{leadId ? null : (
-								<SoundsGood popular={popular} onPick={browse.pick} />
-							)}
-							<Dinners
-								read={rows}
-								foods={now.foods}
-								started={[
-									...(leadId ? [leadId] : []),
-									...plans.map((plan) => plan.recipeId),
-								]}
-								browse={browse}
-							/>
-						</div>
+						<Dinners
+							read={rows}
+							popular={popular}
+							foods={now.foods}
+							started={[
+								...(leadId ? [leadId] : []),
+								...plans.map((plan) => plan.recipeId),
+							]}
+							browse={browse}
+						/>
 					</div>
-					{now.hasAgent ? null : <AskAgent />}
 				</>
 			)}
 		</FinderPage>
 	)
 }
 
-function SoundsGood({
-	popular,
-	...props
-}: Omit<React.ComponentProps<typeof Cravings>, 'cravings' | 'cuisines'> & {
-	popular: Parameters<typeof usePopular>[0]
-}) {
-	const { counts, results } = usePopular(popular)
+// Even rows on a phone and wide. As many again come as the end is scrolled to.
+const dinnersShown = 12
 
-	return (
-		<Cravings
-			cravings={results && cravings(counts?.cuisines ?? [], results)}
-			cuisines={counts?.cuisines ?? []}
-			{...props}
-		/>
-	)
-}
-
-// Few enough to weigh up, and even rows on a phone and wide.
-const dinnersShown = 6
-
-type Reason = 'popular' | 'quick' | 'uses'
+type Reason = 'popular' | 'quick' | 'country' | 'uses'
 
 // Which dinners were showing at each point in history.
 const keptReason = entryMemory<Reason | undefined>()
+
+// Which country's food, or which area's.
+const keptCountry = entryMemory<string | undefined>()
+
+// How many had been scrolled to.
+const keptShown = entryMemory<number>()
 
 // Which foods were being used up.
 const keptFoods = entryMemory<readonly string[] | undefined>()
@@ -260,14 +216,16 @@ const keptFoods = entryMemory<readonly string[] | undefined>()
 const foodsAtMost = 3
 
 // Dinners to choose between, a few at a time, by why: what others are making,
-// the time there is, or the food to use up.
+// the time there is, a country's food, or the food to use up.
 function Dinners({
 	read,
+	popular,
 	foods,
 	started,
 	browse,
 }: {
 	read: Parameters<typeof useDinnerRows>[1]
+	popular: Parameters<typeof usePopular>[0]
 	foods: readonly KitchenFood[]
 	// Already shown as tonight's.
 	started: readonly string[]
@@ -276,6 +234,36 @@ function Dinners({
 	const { data: rows, isPending } = useDinnerRows(true, read)
 	const [picked, setPicked] = useEntryState(keptReason, undefined)
 	const [chosen, setChosen] = useEntryState(keptFoods, undefined)
+	const [shown, setShown] = useEntryState(keptShown, dinnersShown)
+	const morePopular = useMoreDinners('popular')
+	const moreQuick = useMoreDinners('quick')
+	const { counts, results } = usePopular(popular)
+	const cuisines = counts?.cuisines ?? []
+	const countries = cravings(cuisines, results ?? [])
+	const [pickedCountry, setCountry] = useEntryState(keptCountry, undefined)
+	const country = pickedCountry ?? countries[0]?.part.name
+
+	const fresh = <Each extends { recipeId: string }>(
+		dishes: readonly Each[],
+	) => [
+		...new Map(
+			dishes.flatMap((dish) =>
+				started.includes(dish.recipeId) ? [] : [[dish.recipeId, dish] as const],
+			),
+		).values(),
+	]
+
+	const onlyOthers =
+		!isPending &&
+		!fresh(rows?.popular ?? []).length &&
+		!fresh(rows?.quick ?? []).length
+
+	const fromCountry = useMoreDinners(
+		'country',
+		picked === 'country' || onlyOthers ? country : undefined,
+	)
+
+	const router = useRouter()
 	const { soon, rest } = foodsToCook(foods)
 
 	// The one that won't keep, until the cook says.
@@ -285,14 +273,13 @@ function Dinners({
 		foods.some((food) => food.name === name),
 	)
 
-	const fresh = <Each extends { recipeId: string }>(dishes: readonly Each[]) =>
-		dishes.filter(({ recipeId }) => !started.includes(recipeId))
+	const picks = useRef(usingUp)
 
-	const using = useDinnersUsing(
-		usingUp,
-		picked === 'uses' ||
-			(!fresh(rows?.popular ?? []).length && !fresh(rows?.quick ?? []).length),
-	)
+	useEffect(() => {
+		picks.current = usingUp
+	})
+
+	const using = useDinnersUsing(usingUp, picked === 'uses' || onlyOthers)
 
 	// Read with the page, for the food it starts on.
 	const usingFirst =
@@ -300,30 +287,62 @@ function Dinners({
 			? rows.uses.dishes.map((dish) => ({ ...dish, uses: usingUp }))
 			: undefined
 
-	const usable = using.data ?? usingFirst
+	// While others are read, only the last ones that use a food still picked.
+	const usable =
+		(using.isPlaceholderData ? undefined : using.data) ??
+		usingFirst ??
+		using.data?.flatMap((dish) => {
+			const uses = dish.uses.filter((food) => usingUp.includes(food))
+
+			return uses.length ? [{ ...dish, uses }] : []
+		})
+
 	const takers = usable && fresh(usable)
 	const title = started.length ? 'make something else' : 'what to make'
+
+	// Whether there are more to read, or to try again.
+	const goesOn = ({ data, isError, hasNextPage }: typeof morePopular) =>
+		isError || !data || hasNextPage
+
+	const lots = ({ data }: typeof morePopular) =>
+		data?.pages.flatMap(({ dishes }) => dishes) ?? []
 
 	const reasons: {
 		name: Reason
 		words: string
 		icon: Icon
 		dishes: Dish[]
+		// Where the ones past these come from, if there are any.
+		more?: typeof morePopular
 		all: (() => void) | undefined
 	}[] = [
 		{
 			name: 'popular' as const,
 			words: 'popular',
 			icon: FireIcon,
-			dishes: fresh(rows?.popular ?? []).map(asDish),
+			dishes: fresh([...(rows?.popular ?? []), ...lots(morePopular)]).map(
+				asDish,
+			),
+			more: morePopular,
 			all: browse.rising,
 		},
 		{
 			name: 'quick' as const,
 			words: 'quick',
 			icon: LightningIcon,
-			dishes: fresh(rows?.quick ?? []).map(asDish),
+			dishes: fresh([...(rows?.quick ?? []), ...lots(moreQuick)]).map(asDish),
+			more: moreQuick,
 			all: browse.quick,
+		},
+		{
+			name: 'country' as const,
+			words: 'country',
+			icon: GlobeHemisphereWestIcon,
+			dishes: fresh(lots(fromCountry)).map(asDish),
+			more: fromCountry,
+			all: country
+				? () => browse.pick({ kind: 'cuisine', names: cuisinesIn(country) })
+				: undefined,
 		},
 		{
 			name: 'uses' as const,
@@ -341,8 +360,14 @@ function Dinners({
 				: [],
 			all: usingUp.length ? () => browse.find(usingUp.join(' ')) : undefined,
 		},
-	].filter(({ name, dishes }) =>
-		name === 'uses' ? !!first : dishes.length > 0,
+	].filter(
+		({ name, dishes, more }) =>
+			name === 'uses' ||
+			(name === 'country'
+				? countries.length > 0
+				: dishes.length > 0 ||
+					// All of its first ones are started, but not all of them.
+					(!!rows?.[name].length && !!more && goesOn(more))),
 	)
 
 	const reason = reasons.find(({ name }) => name === picked) ?? reasons[0]
@@ -357,13 +382,39 @@ function Dinners({
 	if (!reason) return null
 
 	const note = !usingUp.length
-		? 'tap the food you want to use up'
+		? foods.length
+			? 'tap the food you want to use up'
+			: 'add food you have to see what it could make'
 		: takers?.length === 0
 			? `no dinners with ${usingUp.join(' or ')}`
 			: usingUp.length > 1 &&
 				  takers?.every((dish) => dish.uses.length < usingUp.length)
 				? 'nothing takes all of those, but these come close'
 				: undefined
+
+	const forFood = reason.name === 'uses' && usingUp.length > 0
+	const { more } = reason
+	const unread = !!more && !more.isError && goesOn(more)
+
+	const showMore = () => {
+		if (shown < reason.dishes.length) setShown(shown + dinnersShown)
+
+		if (
+			unread &&
+			!more.isFetching &&
+			shown + dinnersShown > reason.dishes.length
+		)
+			void more.fetchNextPage()
+	}
+
+	const addFood = async (text: string) => {
+		const name = await stockFood(text, () => router.invalidate({ sync: true }))
+		// As picked by now, not as it was before the food was saved.
+		const now = picks.current
+
+		if (name && !now.includes(name) && now.length < foodsAtMost)
+			setChosen([...now, name])
+	}
 
 	return (
 		<PageSection
@@ -376,14 +427,30 @@ function Dinners({
 				label="why"
 				choices={reasons}
 				picked={reason.name}
-				onPick={setPicked}
+				onPick={(name) => {
+					setPicked(name)
+					setShown(dinnersShown)
+				}}
 			/>
+			{reason.name === 'country' ? (
+				<CountryPicks
+					cravings={countries}
+					cuisines={cuisines}
+					picked={country}
+					pickedPhoto={reason.dishes[0]?.imageUrl}
+					onPick={(name) => {
+						setCountry(name)
+						setShown(dinnersShown)
+					}}
+				/>
+			) : null}
 			{reason.name === 'uses' ? (
 				<>
 					<FoodPicks
 						foods={foods}
 						picked={usingUp}
 						most={foodsAtMost}
+						onAdd={(text) => void addFood(text)}
 						onPick={(food) =>
 							setChosen(
 								usingUp.includes(food)
@@ -397,10 +464,31 @@ function Dinners({
 					) : null}
 				</>
 			) : null}
-			<DinnerGrid
-				oneRow={started.length > 0}
-				dishes={reason.dishes.slice(0, dinnersShown)}
-			/>
+			{!reason.dishes.length &&
+			(forFood
+				? using.isLoading || using.isPlaceholderData
+				: more?.isLoading) ? (
+				<DinnersPending />
+			) : (
+				<DinnerGrid dishes={reason.dishes.slice(0, shown)} />
+			)}
+			{shown < reason.dishes.length || unread ? (
+				<MoreAsScrolled onMore={showMore} />
+			) : more?.isError ? (
+				<div role="alert" className="flex items-center gap-3">
+					<p>couldn&apos;t load more dinners.</p>
+					<Button variant="outline" onClick={() => void more.fetchNextPage()}>
+						try again
+					</Button>
+				</div>
+			) : forFood && using.isError && !takers ? (
+				<div role="alert" className="flex items-center gap-3">
+					<p>couldn&apos;t load dinners with {usingUp.join(' or ')}.</p>
+					<Button variant="outline" onClick={() => void using.refetch()}>
+						try again
+					</Button>
+				</div>
+			) : null}
 		</PageSection>
 	)
 }

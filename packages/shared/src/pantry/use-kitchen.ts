@@ -65,7 +65,7 @@ export async function keepFood(food: NewFood, refresh: () => Promise<void>) {
 
 // Puts in what the cook typed, by the food it is. What's kept already isn't
 // added twice: it's bought again if it was low, out or past its days.
-export async function stockFood(line: string, refresh: () => Promise<void>) {
+async function stock(line: string, refresh: () => Promise<void>) {
 	const name = pantryNameOf(line)
 
 	try {
@@ -91,6 +91,17 @@ export async function stockFood(line: string, refresh: () => Promise<void>) {
 
 		return undefined
 	}
+}
+
+let stocking: Promise<unknown> = Promise.resolve()
+
+// One at a time, so the same food added twice in a row finds the first there.
+export function stockFood(line: string, refresh: () => Promise<void>) {
+	const stocked = stocking.then(() => stock(line, refresh))
+
+	stocking = stocked
+
+	return stocked
 }
 
 // Removed at once, on the server too, so it never comes back on its own; undo

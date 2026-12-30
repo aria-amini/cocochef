@@ -24,6 +24,7 @@ vi.mock('@/lib/home/server', () => ({
 vi.mock('@/lib/discover/server', () => ({
 	dinnerRows: async () => ({ uses: null, quick: [], popular: [] }),
 	dinnersUsing: async () => [],
+	moreDinners: async () => ({ dishes: [], next: null }),
 	popularRecipes: async () => ({ results: [] }),
 	searchRecipes: async () => ({ results: [] }),
 }))
@@ -46,6 +47,7 @@ vi.mock('@/lib/groceries/server', () => ({
 	countWaitingGroceries: async () => groceryWaiting.count,
 	addGroceries: vi.fn(),
 	setGroceryChecked: vi.fn(),
+	joinGrocery: vi.fn(),
 	renameGrocery: vi.fn(),
 	deleteGrocery: vi.fn(),
 	clearCheckedGroceries: vi.fn(),

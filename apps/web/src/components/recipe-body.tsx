@@ -9,14 +9,10 @@ import {
 	stepRows,
 } from '@cocochef/shared/recipes/step-groups'
 import { useFoodTicks } from '@cocochef/shared/recipes/use-readiness'
-import {
-	type RecipeShop,
-	useRecipeShop,
-} from '@cocochef/shared/recipes/use-recipe-shop'
+import type { RecipeShop } from '@cocochef/shared/recipes/use-recipe-shop'
 import { useRouter } from '@tanstack/react-router'
 import { useId, useState } from 'react'
 
-import { AddToGroceries } from '@/components/add-to-groceries'
 import { IngredientText } from '@/components/ingredient-text'
 import { PantrySprite } from '@/components/pantry-sprite'
 import { TickBox } from '@/components/tick-box'
@@ -39,6 +35,7 @@ const sectionLabelClassName = 'text-xl'
 export function RecipeBody({
 	recipe,
 	shop,
+	shopFor,
 	ingredientsView,
 	ingredientsAction,
 }: {
@@ -50,12 +47,13 @@ export function RecipeBody({
 	}
 	// Whether the ingredients can be shopped for, as well as cooked.
 	shop: boolean
+	// What's here and what's to buy.
+	shopFor: RecipeShop
 	// Another way to show the ingredients, in place of the list as written,
 	// and a control beside their heading.
 	ingredientsView?: React.ReactNode
 	ingredientsAction?: React.ReactNode
 }) {
-	const shopFor = useRecipeShop(recipe.id, recipe.ingredients, shop)
 	// What's here is ticked, unless another view of the ingredients takes their
 	// place.
 	const tracked = shop && !ingredientsView
@@ -121,12 +119,6 @@ export function RecipeBody({
 						</h2>
 						{ingredientsAction}
 					</div>
-					{tracked ? (
-						<div className="mt-2 mb-3 grid empty:hidden">
-							<AddToGroceries recipeId={recipe.id} shop={shopFor} />
-						</div>
-					) : null}
-
 					{ingredientsView ? (
 						<div className="mt-2">{ingredientsView}</div>
 					) : (
@@ -345,6 +337,9 @@ function Cooked({
 	).length
 
 	async function finish() {
+		// Tapped twice as the question closes, it's cooked once.
+		if (finishing) return
+
 		const entry = () => router.state.location.state.__TSR_key
 		const here = entry()
 
