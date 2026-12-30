@@ -149,6 +149,7 @@ type KeptFood = {
 	name: string
 	level: 'plenty' | 'low' | 'out'
 	stale: boolean
+	spoils: boolean
 	confirmedAt: Date
 }
 
@@ -171,6 +172,7 @@ const kept = (
 	name,
 	level,
 	stale,
+	spoils: false,
 	confirmedAt: new Date('2026-03-02T12:00:00Z'),
 })
 
@@ -215,10 +217,20 @@ vi.mock('@/lib/pantry/server', async (importOriginal) => ({
 	}) => {
 		pantryState.levels.push({ id: data.id, level: data.level, list: data.list })
 		pantryState.items = pantryState.items.map((item) =>
-			item.id === data.id ? { ...item, level: data.level, stale: false } : item,
+			item.id === data.id
+				? // Food that spoils goes by when it was bought, which this leaves.
+					{ ...item, level: data.level, stale: item.stale && item.spoils }
+				: item,
 		)
 
 		return Promise.resolve({ item: null, listed: false })
+	},
+	keepPantryItem: ({ data }: { data: { id: string } }) => {
+		pantryState.items = pantryState.items.map((item) =>
+			item.id === data.id ? { ...item, stale: false } : item,
+		)
+
+		return Promise.resolve(null)
 	},
 	haveFood: ({ data }: { data: { text: string } }) => {
 		pantryState.marked.push(data.text)
@@ -957,7 +969,7 @@ describe('recipe detail', () => {
 	test('takes back a tick on food kept too long to trust', async () => {
 		if (!recipeState.recipe) throw new Error('recipe was not seeded')
 		recipeState.recipe.ingredients = ['2 lemons']
-		pantryState.items = [kept('lemons', 'plenty', true)]
+		pantryState.items = [{ ...kept('lemons', 'plenty', true), spoils: true }]
 
 		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
 

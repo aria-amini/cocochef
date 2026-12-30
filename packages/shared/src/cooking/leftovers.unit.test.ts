@@ -28,7 +28,10 @@ test.each([
 })
 
 test('knows when more was bought than a recipe needs', () => {
-	expect(boughtMore('2 bunches cilantro', '1 bunch cilantro')).toBe(true)
-	expect(boughtMore('1 bunch cilantro', '1 bunch cilantro')).toBe(false)
-	expect(boughtMore('cilantro', '1 bunch cilantro')).toBe(false)
+	expect(boughtMore('2 bunches cilantro', ['1 bunch cilantro'])).toBe(true)
+	expect(
+		boughtMore('2 bunches cilantro', ['1 bunch cilantro', '1 bunch cilantro']),
+	).toBe(false)
+	expect(boughtMore('1 bunch cilantro', ['1 bunch cilantro'])).toBe(false)
+	expect(boughtMore('cilantro', ['1 bunch cilantro'])).toBe(false)
 })

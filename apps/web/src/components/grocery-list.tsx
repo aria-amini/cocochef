@@ -505,7 +505,9 @@ function GroceryDetails({
 	onRemove: () => void
 	onClose: () => void
 }) {
-	const [text, setText] = useState(item.text)
+	// Only what's changed here: a name typed in its row is saved as this opens.
+	const [typed, setTyped] = useState<string>()
+	const text = typed ?? item.text
 	const look = text.trim() ? ingredientItemLook(text) : undefined
 	const done = useRef<HTMLButtonElement>(null)
 
@@ -535,7 +537,7 @@ function GroceryDetails({
 						aria-label="item"
 						value={text}
 						maxLength={200}
-						onChange={(event) => setText(event.target.value)}
+						onChange={(event) => setTyped(event.target.value)}
 						onKeyDown={(event) => {
 							if (event.key === 'Enter') finish()
 						}}
@@ -549,7 +551,7 @@ function GroceryDetails({
 				/>
 				<AmountBar
 					line={text}
-					onChange={setText}
+					onChange={setTyped}
 					units={shoppingUnitsFor(text)}
 					shopping
 					className="px-0 pb-0 md:pl-0"
