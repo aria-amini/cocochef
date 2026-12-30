@@ -5,11 +5,11 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { Menu } from '@base-ui/react/menu'
 import { proteinGroupOf } from '@cocochef/shared/assistant/meal-parts'
+import { toBuy } from '@cocochef/shared/discover/effort-choices'
 import {
 	foundLimit,
 	hostOf,
 	optionKey,
-	recipeNote,
 	useFinder,
 	type FilterKey,
 	type FinderFilters,
@@ -17,34 +17,41 @@ import {
 } from '@cocochef/shared/discover/use-finder'
 import { sizedPhoto } from '@cocochef/shared/photos/sized'
 import type { StartingPoint } from '@cocochef/shared/recipes/editing'
-import { type RecipeSort, recipeSorts } from '@cocochef/shared/recipes/loved'
+import {
+	type RecipeSort,
+	recipeSorts,
+	sortNames,
+} from '@cocochef/shared/recipes/loved'
 import { isPastedRecipe } from '@cocochef/shared/recipes/paste'
 import { tileColorFor, tileColors } from '@cocochef/shared/recipes/tile-color'
 import {
 	MagnifyingGlassIcon,
 	ArrowLeftIcon,
 	ArrowsDownUpIcon,
+	BookmarkSimpleIcon,
 	CaretDownIcon,
 	CheckIcon,
 	SnowflakeIcon,
 	ThermometerColdIcon,
 	ThermometerHotIcon,
 	ThermometerSimpleIcon,
+	TrendUpIcon,
 	ForkKnifeIcon,
 	ArrowRightIcon,
 	LinkSimpleIcon,
 	PlusIcon,
 	StarIcon,
+	TimerIcon,
 	UsersThreeIcon,
 	XIcon,
 } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
-import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
+import { useNavigate, useRouter } from '@tanstack/react-router'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
-import { AuthDialog } from '@/components/auth-dialog'
 import { CourseIcon, ProteinIcon } from '@/components/course-icon'
+import { EffortIcon } from '@/components/effort-icon'
 import {
 	ActiveFilter,
 	FilterPanel,
@@ -52,18 +59,15 @@ import {
 } from '@/components/meal-bubbles'
 import { whileLoading } from '@/components/navigation-progress'
 import { FieldError } from '@/components/recipe-form'
-import { compactCount, RecipeRating } from '@/components/recipe-rating'
+import { RecipeRating } from '@/components/recipe-rating'
 import { RecipeReader } from '@/components/recipe-reader'
-import { RecipeTags } from '@/components/recipe-tags'
 import { RecipeThumb } from '@/components/recipe-thumb'
-import { SaveChip } from '@/components/save-chip'
-import { SiteIcon } from '@/components/site-icon'
+import { SiteIcon, SiteName } from '@/components/site-icon'
 import { Skeleton } from '@/components/ui/skeleton'
-import { authClient } from '@/lib/auth/client'
 import type { FoundRecipe, popularRecipes } from '@/lib/discover/server'
 import { importRecipe } from '@/lib/import/server'
 import { getRecipe } from '@/lib/recipes/server'
-import { entryMemory, useEntryState } from '@/lib/use-entry-state'
+import { entryMemory, useEntry, useEntryState } from '@/lib/use-entry-state'
 import { cn } from '@/lib/utils/ui'
 import { useKeyboardInset } from '@/lib/utils/viewport'
 
@@ -81,7 +85,7 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 	return (
 		<li
 			role="presentation"
-			className="text-foreground px-5 pt-4 pb-1.5 text-sm font-bold"
+			className="text-foreground px-4 pt-4 pb-1.5 text-sm font-bold"
 		>
 			{children}
 		</li>
@@ -94,13 +98,12 @@ function LoadingRows() {
 		<li
 			key={row}
 			aria-hidden
-			className="flex items-start gap-3 px-3 py-2 motion-safe:animate-pulse"
+			className="border-border flex items-center gap-3 border-t px-4 py-2.5 first:border-t-0 motion-safe:animate-pulse"
 		>
-			<span className="bg-muted size-18 shrink-0 rounded-xl md:size-28" />
-			<span className="flex flex-1 flex-col gap-2 pt-1">
+			<span className="bg-muted size-14 shrink-0 rounded-xl" />
+			<span className="flex flex-1 flex-col gap-2">
 				<span className="bg-muted h-4 w-3/5 rounded-full" />
 				<span className="bg-muted h-3 w-2/5 rounded-full" />
-				<span className="bg-muted h-3 w-1/4 rounded-full" />
 			</span>
 		</li>
 	))
@@ -110,7 +113,7 @@ function Status({ children }: { children: React.ReactNode }) {
 	return (
 		<li
 			role="presentation"
-			className="text-muted-foreground px-5 pt-4 pb-1.5 text-sm font-semibold"
+			className="text-muted-foreground px-4 pt-4 pb-1.5 text-sm font-semibold"
 		>
 			{children}
 		</li>
@@ -163,55 +166,88 @@ export function RecipeFinder({
 	)
 }
 
-// The finder laid flat in a page: its filters are the page's, and a recipe
-// picked opens its own page.
-export type InlineFinder = {
+// A search over a page: a recipe picked opens its own page, and what was asked
+// is the page's to keep, so the way back finds it as it was left.
+export type PageSearch = {
+	words: string
+	onWords: (words: string) => void
 	filters: FinderFilters
 	onFilters: (filters: FinderFilters) => void
-	// Whether the search was asked for, and wants the keyboard.
-	focus?: boolean | undefined
-	// The list before anything is asked, read with the page, so it is drawn
-	// on the server instead of fetched once the page's code runs.
 	popular?: Awaited<ReturnType<typeof popularRecipes>> | undefined
+	// Whether it takes the keyboard: not when come back to.
+	focus: boolean
+	// Off to a recipe it found, left open to come back to.
+	onLeave: () => void
 }
 
-// What a finder laid flat in a page keeps for each point in history.
-const keptWords = entryMemory<string>()
+export function RecipeSearch({
+	open,
+	onDismiss,
+	inputRef,
+	search,
+}: {
+	open: boolean
+	onDismiss: () => void
+	inputRef: React.RefObject<HTMLInputElement | null>
+	search: PageSearch
+}) {
+	const popup = useRef<HTMLDivElement>(null)
 
-const keptFilters = entryMemory<FinderFilters>()
+	useKeyboardInset(open)
 
+	return (
+		<Dialog.Root open={open} onOpenChange={(next) => !next && onDismiss()}>
+			<Dialog.Portal>
+				<Dialog.Backdrop className="bg-foreground/40 fixed inset-0 z-50" />
+				<Dialog.Popup
+					ref={popup}
+					initialFocus={() => (search.focus ? inputRef.current : popup.current)}
+					className="bg-background md:floating fixed inset-x-0 top-0 z-50 flex h-dvh flex-col overflow-hidden outline-none md:inset-auto md:top-8 md:left-1/2 md:h-[min(46rem,calc(100dvh-4rem))] md:w-[min(42rem,calc(100vw-4rem))] md:-translate-x-1/2"
+				>
+					<Dialog.Title className="sr-only">find a recipe</Dialog.Title>
+					<FinderPanel
+						inputRef={inputRef}
+						defaultQuery=""
+						close={search.onLeave}
+						search={search}
+					/>
+				</Dialog.Popup>
+			</Dialog.Portal>
+		</Dialog.Root>
+	)
+}
+
+// How far down a list went, at each point in history.
 const keptShown = entryMemory<number>()
+
+// Where a search was scrolled to at each point in history, and for which words.
+const keptScroll = entryMemory<{ words: string; top: number }>()
 
 export function FinderPanel({
 	inputRef,
 	defaultQuery,
 	close,
 	onUse,
-	inline,
+	search,
 }: {
 	inputRef: React.RefObject<HTMLInputElement | null>
 	defaultQuery: string
 	close: () => void
 	onUse?: ((start: StartingPoint) => void) | undefined
-	inline?: InlineFinder | undefined
+	search?: PageSearch | undefined
 }) {
 	const navigate = useNavigate()
 	const router = useRouter()
-	const account = authClient.useSession().data?.user
-
-	const pathname = useRouterState({
-		select: (state) => state.location.pathname,
-	})
-
-	// Saving asks a visitor to sign in first.
-	const [authOpen, setAuthOpen] = useState(false)
 
 	const listboxId = useId()
 
 	// Laid flat in a page, the finder comes back as it was left: its words,
 	// its filters and how far down the list it had grown.
-	const [value, setValue] = useEntryState(inline && keptWords, defaultQuery)
-	const [picked, setPicked] = useState<string>()
+	const [ownWords, setOwnWords] = useState(defaultQuery)
+	const value = search?.words ?? ownWords
+	// A list with no preview beside it: a recipe picked opens its page.
+	const flat = !!search
+	const [lit, setLit] = useState<string>()
 	// Whether the pointer chose the highlight, so it can let go when the
 	// pointer leaves; one the keys chose stays put.
 	const pointed = useRef(false)
@@ -221,23 +257,22 @@ export function FinderPanel({
 
 	// A recipe picked is looked at in the box, the results kept behind it.
 	function preview(recipe: FoundRecipe) {
-		// Laid flat on home, the row says enough: it opens the recipe itself.
-		if (inline) {
+		// With no preview, the row says enough: it opens the recipe itself.
+		if (flat) {
 			void openRecipe(recipe)
 
 			return
 		}
 
 		setSelected(recipe)
-		setPicked(optionKey({ kind: 'recipe', recipe }))
+		setLit(optionKey({ kind: 'recipe', recipe }))
 		setPreviewing(true)
 	}
 
 	const backRef = useRef<HTMLButtonElement>(null)
 	const previewRef = useRef<HTMLDivElement>(null)
-	// Laid flat, the input takes the keyboard only when a search was asked
-	// for; read once as a flag, so the page drawing again never pulls focus.
-	const wantsFocus = !inline || inline.focus === true
+	// A search come back to leaves the keyboard down.
+	const wantsFocus = search ? search.focus : true
 
 	useEffect(() => {
 		if (previewing) {
@@ -251,29 +286,29 @@ export function FinderPanel({
 	// Parts of a meal picked in the bubbles, which narrow every list, and the
 	// recipe site picked in its bubble, by name. Laid flat in a page, these are
 	// the page's.
-	const [ownFilters, setOwnFilters] = useEntryState<FinderFilters>(
-		inline && keptFilters,
-		{ picks: {} },
-	)
+	const [ownFilters, setOwnFilters] = useState<FinderFilters>({ picks: {} })
 
 	// The filter panel, and the kind of filter it shows.
 	const [panelOpen, setPanelOpen] = useState(false)
 	const [panelKey, setPanelKey] = useState<FilterKey>('type')
-	const [shown, setShown] = useEntryState(inline && keptShown, foundLimit)
+
+	const entry = useEntry()
+	const [shown, setShown] = useEntryState(search && keptShown, foundLimit)
 
 	const finder = useFinder({
 		value,
-		filters: inline?.filters ?? ownFilters,
-		setFilters: inline?.onFilters ?? setOwnFilters,
+		filters: search?.filters ?? ownFilters,
+		setFilters: search?.onFilters ?? setOwnFilters,
 		shown,
-		startsOn: inline?.popular,
+		startsOn: search?.popular,
+		leastToBuy: flat,
 		canWrite: !onUse,
 		onShelfChange: () => router.invalidate(),
 		onOpen: (id) => void go(id),
 	})
 
 	const { trimmed, url, options, sections, busy, error, lookErrors } = finder
-	const { idOf, isSaved, run, setError, recipeIdFor, readPage } = finder
+	const { idOf, run, setError, recipeIdFor, readPage } = finder
 
 	const groups = finder.groups.map((group) => ({
 		...group,
@@ -281,9 +316,36 @@ export function FinderPanel({
 		icon: optionIcon(group.key, finder.siteLinks),
 	}))
 
-	const pickedAt = options.findIndex((option) => optionKey(option) === picked)
+	const pickedAt = options.findIndex((option) => optionKey(option) === lit)
 
-	const active = pickedAt >= 0 ? pickedAt : url || trimmed ? 0 : -1
+	// Typed on, the last recipes stay, faint, until the next ones come, so the
+	// list doesn't blink at each letter.
+	const [held, setHeld] = useState<{ key: string; recipes: FoundRecipe[] }>({
+		key: '',
+		recipes: [],
+	})
+
+	if (search && !finder.loading) {
+		const key = options.map(optionKey).join(' ')
+
+		if (key !== held.key)
+			setHeld({
+				key,
+				recipes: options.flatMap((option) =>
+					option.kind === 'recipe' ? option.recipe : [],
+				),
+			})
+	}
+
+	const waiting = !!search && finder.loading && held.recipes.length > 0
+
+	const active = waiting
+		? -1
+		: pickedAt >= 0
+			? pickedAt
+			: url || trimmed
+				? 0
+				: -1
 
 	const current: FinderOption | undefined =
 		previewing && selected
@@ -292,7 +354,7 @@ export function FinderPanel({
 
 	// Laid flat there is no preview to fill, so nothing is read ahead.
 	const lookUrl =
-		!inline &&
+		!flat &&
 		current?.kind === 'recipe' &&
 		!current.recipe.recipeId &&
 		current.recipe.url &&
@@ -344,9 +406,21 @@ export function FinderPanel({
 		}
 	}, [lookUrl, lookErrors, fail, setError])
 
+	// Closed while a page was still being read, it opens nothing.
+	const closed = useRef(false)
+
+	useEffect(() => {
+		closed.current = false
+
+		return () => {
+			closed.current = true
+		}
+	}, [])
+
 	// The search goes along, even an empty one, so the recipe's way back
 	// returns to it rather than to the shelf.
 	const go = async (recipeId: string) => {
+		if (closed.current) return
 		close()
 
 		// Home's own entry is left as it is: it keeps its words in memory
@@ -364,6 +438,8 @@ export function FinderPanel({
 	const useFound = (recipe: FoundRecipe) =>
 		run(optionKey({ kind: 'recipe', recipe }), async () => {
 			const full = await getRecipe({ data: { id: await recipeIdFor(recipe) } })
+
+			if (closed.current) return
 
 			if (!full) throw new Error("couldn't read this recipe")
 			close()
@@ -388,10 +464,6 @@ export function FinderPanel({
 				if (router.state.location.pathname === at) await go(id)
 			})
 		})
-
-	// Saving asks a visitor to sign in first.
-	const save = (recipe: FoundRecipe) =>
-		account ? finder.save(recipe) : setAuthOpen(true)
 
 	const write = (title = '') => {
 		close()
@@ -436,14 +508,15 @@ export function FinderPanel({
 	}
 
 	function change(next: string) {
+		if (search) search.onWords(next)
+		else setOwnWords(next)
 		setShown(foundLimit)
-		setValue(next)
-		setPicked(undefined)
+		setLit(undefined)
 		setPreviewing(false)
 		setError(undefined)
 	}
 
-	function handleKey(event: React.KeyboardEvent<HTMLInputElement>) {
+	function handleKey(event: React.KeyboardEvent) {
 		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 			event.preventDefault()
 
@@ -460,7 +533,7 @@ export function FinderPanel({
 
 			pointed.current = false
 
-			if (option) setPicked(optionKey(option))
+			if (option) setLit(optionKey(option))
 		} else if (event.key === 'Enter' && current) {
 			event.preventDefault()
 
@@ -487,7 +560,7 @@ export function FinderPanel({
 			)
 				return
 
-			const id = inline && option.kind === 'recipe' && idOf(option.recipe)
+			const id = flat && option.kind === 'recipe' && idOf(option.recipe)
 
 			// With the search it was found by, as the tap will send it: a
 			// recipe with a public address redirects there, and the tap
@@ -504,7 +577,7 @@ export function FinderPanel({
 		// steal the highlight from the keyboard.
 		onMouseMove: () => {
 			pointed.current = true
-			setPicked(optionKey(option))
+			setLit(optionKey(option))
 		},
 		// A recipe is looked at first; saving and opening are explicit actions.
 		onClick: () => {
@@ -515,18 +588,9 @@ export function FinderPanel({
 
 	const rowClassName = (index: number) =>
 		cn(
-			'flex cursor-pointer items-center gap-3 px-3 py-2 transition-colors',
+			'border-border flex cursor-pointer items-center gap-3 border-t px-4 py-2.5 transition-colors first:border-t-0',
 			index === active && 'bg-kitchen-yolk/40',
 			busy !== undefined && 'cursor-default opacity-60',
-		)
-
-	// A recipe row is outlined when selected, in a darker line than the faint
-	// hairline so it stands out from its neighbours.
-	const recipeRowClassName = (index: number) =>
-		cn(
-			rowClassName(index),
-			'mx-2 rounded-md border',
-			index === active ? 'border-foreground/45' : 'border-transparent',
 		)
 
 	// What to do with the open recipe, under its title as on its own page:
@@ -613,14 +677,12 @@ export function FinderPanel({
 					}}
 					className="placeholder:text-muted-foreground w-full min-w-0 bg-transparent text-lg font-semibold outline-none placeholder:font-normal"
 				/>
-				{inline ? null : (
-					<Dialog.Close
-						aria-label="cancel"
-						className="text-muted-foreground hover:text-foreground hover:bg-muted -m-1.5 grid size-8 shrink-0 place-items-center rounded-md"
-					>
-						<XIcon size={20} weight="bold" aria-hidden />
-					</Dialog.Close>
-				)}
+				<Dialog.Close
+					aria-label="cancel"
+					className="text-muted-foreground hover:text-foreground hover:bg-muted -m-1.5 grid size-8 shrink-0 place-items-center rounded-md"
+				>
+					<XIcon size={20} weight="bold" aria-hidden />
+				</Dialog.Close>
 			</div>
 			{!url && !previewing ? (
 				// The filters and the sort share one bar: what the list holds, then
@@ -657,7 +719,7 @@ export function FinderPanel({
 							) : null,
 						)}
 					</ul>
-					{finder.searching || inline ? (
+					{finder.searching || flat ? (
 						<SortLine sort={finder.sort} onSort={finder.setSort} />
 					) : null}
 				</div>
@@ -665,17 +727,30 @@ export function FinderPanel({
 			<div
 				className={cn(
 					'grid min-h-0 flex-1',
-					!previewing && !inline && 'md:grid-cols-[minmax(18rem,2fr)_3fr]',
+					!previewing && !flat && 'md:grid-cols-[minmax(18rem,2fr)_3fr]',
 				)}
 			>
 				{/* Each list ends clear of the keyboard, so its last rows scroll up
 				    into view. */}
 				<div
+					ref={(node) => {
+						const last = search && keptScroll.get(entry)
+
+						if (node && last && last.words === search.words)
+							node.scrollTop = last.top
+					}}
+					onScroll={(event) => {
+						if (search)
+							keptScroll.set(entry, {
+								words: search.words,
+								top: event.currentTarget.scrollTop,
+							})
+					}}
 					className={cn(
 						// A grid item would grow to its longest row and push the
 						// stars past the card's edge.
 						'min-w-0',
-						!inline && 'min-h-0 overflow-y-auto pb-(--keyboard-inset)',
+						'min-h-0 overflow-y-auto pb-(--keyboard-inset)',
 						previewing && 'hidden',
 					)}
 				>
@@ -687,21 +762,37 @@ export function FinderPanel({
 						// back to the row Enter would open, if any. Beside a preview
 						// the highlight stays, so the pointer can cross to it.
 						onMouseLeave={() => {
-							if (!inline || !pointed.current) return
+							if (!flat || !pointed.current) return
 							pointed.current = false
-							setPicked(undefined)
+							setLit(undefined)
 						}}
-						// Without a heading on top, a little room under the filters.
-						className={cn('pb-3', sections.length < 2 && 'pt-1')}
 					>
-						{finder.status ? <Status>{finder.status}</Status> : null}
+						{waiting
+							? held.recipes.map((recipe) => (
+									<li
+										key={recipe.recipeId ?? recipe.url}
+										aria-hidden
+										className={cn(
+											rowClassName(-2),
+											'pointer-events-none opacity-50',
+										)}
+									>
+										<RecipeRow recipe={recipe} saved={finder.isSaved(recipe)} />
+									</li>
+								))
+							: null}
+						{finder.status && !waiting ? (
+							<Status>{finder.status}</Status>
+						) : null}
 						{/* Before anything has come back, rows to come stand in for
 						    them, so the list never sits blank. */}
-						{options.length === 0 && finder.loading ? <LoadingRows /> : null}
+						{options.length === 0 && finder.loading && !waiting ? (
+							<LoadingRows />
+						) : null}
 						{finder.hidden ? (
 							<Status>nothing here matches these filters</Status>
 						) : null}
-						{sections.map(({ label, from, to }) => (
+						{(waiting ? [] : sections).map(({ label, from, to }) => (
 							<SectionRows
 								key={label || options[from]?.kind}
 								// A list alone needs no name; only side by side are lists
@@ -711,36 +802,20 @@ export function FinderPanel({
 								from={from}
 								busy={busy}
 								optionProps={optionProps}
-								recipeRowClassName={recipeRowClassName}
-
-								save={
-									inline
-										? (recipe) => ({
-												saved: isSaved(recipe),
-												saving:
-													busy ===
-													`${optionKey({ kind: 'recipe', recipe })}:save`,
-												toggle: () =>
-													isSaved(recipe)
-														? finder.unsave(recipe)
-														: save(recipe),
-											})
-										: undefined
-								}
+								rowClassName={rowClassName}
+								isSaved={finder.isSaved}
 							/>
 						))}
 					</ul>
 					{finder.more ? (
-						inline && shown < scrollsOnTo ? (
+						flat && shown < scrollsOnTo ? (
 							// Laid flat in a page, the list goes on as it is scrolled,
 							// for a while; then going on is a choice.
-							<MoreAsScrolled
-								onMore={() => setShown((count) => count + foundLimit)}
-							/>
+							<MoreAsScrolled onMore={() => setShown(shown + foundLimit)} />
 						) : (
 							<button
 								type="button"
-								onClick={() => setShown((count) => count + foundLimit)}
+								onClick={() => setShown(shown + foundLimit)}
 								className="text-muted-foreground mx-2 mb-3 min-h-11 rounded-md px-3 text-sm font-semibold underline underline-offset-4"
 							>
 								show more recipes
@@ -755,7 +830,7 @@ export function FinderPanel({
 				</div>
 				{/* Laid flat in a page, a recipe opens its own page, so the list
 				    has no preview beside it to fill. */}
-				{inline ? null : (
+				{flat ? null : (
 					<div
 						className={cn(
 							'border-border min-h-0 flex-col overflow-hidden',
@@ -792,12 +867,6 @@ export function FinderPanel({
 					</div>
 				)}
 			</div>
-			<AuthDialog
-				open={authOpen}
-				onOpenChange={setAuthOpen}
-				redirect={pathname}
-				onSuccess={() => void router.invalidate()}
-			/>
 		</>
 	)
 }
@@ -808,17 +877,16 @@ function SectionRows({
 	from,
 	busy,
 	optionProps,
-	recipeRowClassName,
-	save,
+	rowClassName,
+	isSaved,
 }: {
 	label: string
 	options: FinderOption[]
 	from: number
 	busy: string | undefined
 	optionProps: (index: number, option: FinderOption) => object
-	recipeRowClassName: (index: number) => string
-	// Laid flat on home, each row saves from where it is.
-	save?: ((recipe: FoundRecipe) => RowSave) | undefined
+	rowClassName: (index: number) => string
+	isSaved: (recipe: FoundRecipe) => boolean
 }) {
 	return (
 		<>
@@ -834,13 +902,9 @@ function SectionRows({
 						<li
 							key={key}
 							{...optionProps(index, option)}
-							className={recipeRowClassName(index)}
+							className={rowClassName(index)}
 						>
-							<RecipeRow
-								recipe={recipe}
-								note={recipeNote(recipe)}
-								save={save?.(recipe)}
-							/>
+							<RecipeRow recipe={recipe} saved={isSaved(recipe)} />
 						</li>
 					)
 				}
@@ -850,7 +914,7 @@ function SectionRows({
 						<li
 							key="link"
 							{...optionProps(index, option)}
-							className={recipeRowClassName(index)}
+							className={rowClassName(index)}
 						>
 							<span
 								aria-hidden
@@ -876,7 +940,7 @@ function SectionRows({
 						<li
 							key="write"
 							{...optionProps(index, option)}
-							className={recipeRowClassName(index)}
+							className={rowClassName(index)}
 						>
 							<span
 								aria-hidden
@@ -1089,18 +1153,13 @@ function RecipePreview({
 
 // The end of a list that goes on: in sight, it asks for more.
 function MoreAsScrolled({ onMore }: { onMore: () => void }) {
-	const more = useRef(onMore)
-
-	useEffect(() => {
-		more.current = onMore
-	})
-
+	// Watched anew after each lot, so an end still in view asks for the next.
 	const watch = (node: HTMLDivElement | null) => {
 		if (!node) return
 
 		const observer = new IntersectionObserver(
 			(entries) => {
-				if (entries.some((entry) => entry.isIntersecting)) more.current()
+				if (entries.some((entry) => entry.isIntersecting)) onMore()
 			},
 			{ rootMargin: '400px 0px' },
 		)
@@ -1121,13 +1180,14 @@ function MoreAsScrolled({ onMore }: { onMore: () => void }) {
 	)
 }
 
-// How the list is ordered, said quietly above it: "sort by" opens the two
+// How the list is ordered, said quietly above it: "sort by" opens the
 // ways to; once one is picked it says so, with a cross to go back to the
 // best match.
 const filterGlyphs: Record<FilterKey, React.ReactNode> = {
 	type: <ForkKnifeIcon size={14} weight="bold" aria-hidden />,
 	temp: <ThermometerSimpleIcon size={14} weight="bold" aria-hidden />,
 	...partGlyphs,
+	effort: <TimerIcon size={14} weight="bold" aria-hidden />,
 	site: <LinkSimpleIcon size={14} weight="bold" aria-hidden />,
 }
 
@@ -1152,9 +1212,12 @@ function optionIcon(
 			return (name: string) => (
 				<ProteinIcon protein={name} group={proteinGroupOf(name)} size={16} />
 			)
+		case 'effort':
+			return (name: string) => <EffortIcon name={name} size={16} />
 		case 'site':
 			return (name: string) => <SiteIcon url={siteLinks.get(name)} />
 		case 'cuisine':
+		case 'flavor':
 			return undefined
 	}
 }
@@ -1166,11 +1229,11 @@ function SortLine({
 	sort: RecipeSort | undefined
 	onSort: (sort: RecipeSort | undefined) => void
 }) {
-	const named = (each: RecipeSort) => (each === 'loved' ? 'rating' : each)
-
 	const mark = (each: RecipeSort) =>
 		each === 'votes' ? (
 			<UsersThreeIcon size={16} weight="bold" aria-hidden />
+		) : each === 'rising' ? (
+			<TrendUpIcon size={16} weight="bold" aria-hidden />
 		) : (
 			<StarIcon
 				size={16}
@@ -1190,7 +1253,7 @@ function SortLine({
 					)}
 				>
 					<ArrowsDownUpIcon size={14} weight="bold" aria-hidden />
-					sort by{sort ? ` ${named(sort)}` : ''}
+					sort by{sort ? ` ${sortNames[sort]}` : ''}
 					<CaretDownIcon size={12} weight="bold" aria-hidden />
 				</Menu.Trigger>
 				<Menu.Portal>
@@ -1208,7 +1271,7 @@ function SortLine({
 									className="data-highlighted:bg-kitchen-yolk/40 flex w-full cursor-default items-center gap-3 px-3 py-2.5 text-sm font-semibold outline-none select-none"
 								>
 									{mark(each)}
-									<span className="flex-1">{named(each)}</span>
+									<span className="flex-1">{sortNames[each]}</span>
 									{sort === each ? (
 										<CheckIcon size={14} weight="bold" aria-hidden />
 									) : null}
@@ -1232,116 +1295,65 @@ function SortLine({
 	)
 }
 
-type RowSave = Pick<
-	React.ComponentProps<typeof SaveChip>,
-	'saved' | 'saving' | 'toggle'
->
-
-// A found recipe: a picture big enough to know the dish by, with a bookmark
-// on its corner; its name, and at the right how it was rated; where it is
-// from; then one line, read from the left so it lines up down the list, of
-// what it asks of the cook, opening in place to say why; and tags for where
-// it is from, what part of a meal it is, and whether it is meat-free.
-
-function RecipeRow({
-	recipe,
-	note,
-	save,
-}: {
-	recipe: FoundRecipe
-	note: string
-	save?: RowSave | undefined
-}) {
+// A found recipe, said quietly: its picture, its name, whose it is, and one line
+// of what to buy and how it was rated. A bookmark marks one already kept; keeping one
+// is done on its own page.
+function RecipeRow({ recipe, saved }: { recipe: FoundRecipe; saved: boolean }) {
 	const { rating } = recipe
+	const buy = toBuy(recipe)
+
+	const words = [
+		recipe.saved && recipe.draft && 'draft',
+		buy !== undefined && (buy ? `${buy} to buy` : 'all home'),
+		// Why it is here, when its name doesn't say.
+		recipe.ingredientMatches.length > 0 &&
+			`has ${recipe.ingredientMatches.join(', ')}`,
+	]
+		.filter(Boolean)
+		.join(' · ')
 
 	return (
 		<>
-			<span className="relative shrink-0 self-start">
-				<RecipeThumb
-					imageUrl={recipe.imageUrl}
-					title={recipe.title}
-					glyphSize={40}
-					className={cn(
-						'size-18 rounded-xl md:size-28',
-						recipe.recipeId && tileColors[tileColorFor(recipe.recipeId)],
-					)}
-				/>
-				{save ? <SaveChip title={recipe.title} {...save} /> : null}
-			</span>
-			<span className="grid min-w-0 flex-1 grid-cols-[1fr_auto] gap-x-3 gap-y-1 self-start">
-				<span className="line-clamp-2 text-base font-bold wrap-anywhere lowercase md:truncate md:text-lg">
+			<RecipeThumb
+				imageUrl={recipe.imageUrl}
+				title={recipe.title}
+				glyphSize={26}
+				className={cn(
+					'size-14 shrink-0 rounded-xl',
+					recipe.recipeId && tileColors[tileColorFor(recipe.recipeId)],
+				)}
+			/>
+			<span className="flex min-w-0 flex-1 flex-col gap-0.5">
+				<span className="line-clamp-2 leading-snug font-bold wrap-anywhere lowercase">
 					{recipe.title}
 				</span>
-				{/* The stars lead, at the row's right, lined up down the list; the tags
-				    run the full width under them. */}
-				<span className="row-span-2 flex flex-col items-end">
-					{rating ? <RatingBlock rating={rating} /> : <NoRating />}
-				</span>
-				{note ? (
-					<span className="text-muted-foreground col-start-1 truncate text-sm font-semibold lowercase md:text-base">
-						{note}
+				<SiteName url={recipe.url} name={recipe.siteName} />
+				{words || rating ? (
+					<span className="text-muted-foreground truncate text-sm font-semibold tabular-nums">
+						{rating ? (
+							<>
+								{rating.value.toFixed(1)}{' '}
+								<StarIcon
+									size={12}
+									weight="fill"
+									aria-label="stars"
+									className="mb-0.5 inline"
+								/>
+								{words ? ' · ' : null}
+							</>
+						) : null}
+						{words}
 					</span>
 				) : null}
-				<RecipeTags
-					title={recipe.title}
-					tags={recipe.tags}
-					vegetarian={recipe.effort?.vegetarian ?? false}
-					vegan={recipe.effort?.vegan}
-					oneLine
-					className="col-span-2"
-				/>
 			</span>
-		</>
-	)
-}
-
-// How a recipe was rated, as the row's lead figure: the stars large, and how
-// many gave them small beneath, so the stars line up down a list whatever
-// the count.
-function RatingBlock({ rating }: { rating: { value: number; count: number } }) {
-	return (
-		<span
-			aria-label={`rated ${rating.value.toFixed(1)} by ${rating.count}`}
-			className="flex flex-col items-end tabular-nums"
-		>
-			<span className="inline-flex items-center gap-1 text-base font-bold md:text-lg">
-				<StarIcon
-					size={14}
+			{saved ? (
+				<BookmarkSimpleIcon
+					size={16}
 					weight="fill"
-					className="text-kitchen-yolk"
-					aria-hidden
+					aria-label="saved"
+					className="text-kitchen-eggplant shrink-0"
 				/>
-				{rating.value.toFixed(1)}
-			</span>
-			<span className="text-muted-foreground text-xs font-semibold md:text-sm">
-				{compactCount(rating.count)} {rating.count === 1 ? 'vote' : 'votes'}
-			</span>
-		</span>
-	)
-}
-
-// Where a recipe has no stars yet: a dashed star, for what isn't real yet,
-// and no votes, so every row's stars sit in the same place.
-function NoRating() {
-	return (
-		<span
-			aria-label="not rated yet"
-			className="text-muted-foreground flex flex-col items-end tabular-nums"
-		>
-			<span className="inline-flex items-center gap-1 text-base font-bold md:text-lg">
-				<svg viewBox="0 0 16 16" aria-hidden className="size-3.5">
-					<path
-						d="m8 1.5 2 4.3 4.6.5-3.4 3.1 1 4.6L8 11.7 3.8 14l1-4.6L1.4 6.3 6 5.8z"
-						fill="none"
-						stroke="currentColor"
-						strokeWidth="1.3"
-						strokeDasharray="2 1.6"
-						strokeLinejoin="round"
-					/>
-				</svg>
-				0.0
-			</span>
-			<span className="text-xs font-semibold md:text-sm">0 votes</span>
-		</span>
+			) : null}
+		</>
 	)
 }

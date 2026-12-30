@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import {
@@ -17,11 +17,26 @@ import {
 import { type Plan, usePlan, usePlanWrites } from '../cooking/use-plans'
 import { groceryCountKey, showAdded } from '../groceries/added'
 import { stepShopping } from '../groceries/amounts'
+import { inTurn } from '../groceries/use-next-grocery'
 import { foodKey, type Readiness as ReadyCount } from '../pantry/readiness'
 import { undoToast } from '../utils/undo-toast'
+import { amountOf, withAmount } from './ingredient-line'
 import { type RecipeShop, together, withAmountSaid } from './use-recipe-shop'
 
 type Row = RecipeShop['rows'][number]
+
+// A list line with one recipe's share taken back out: nothing, when that was
+// all of it. As it was, when the two aren't in the same unit.
+function apart(onList: string, share: string) {
+	const all = amountOf(onList)
+	const one = amountOf(share)
+
+	if (!all || !one || all.unit !== one.unit) return onList
+
+	return all.quantity > one.quantity
+		? withAmount(all.quantity - one.quantity, all.unit, all.rest)
+		: undefined
+}
 
 const count = (n: number, one: string, many: string) =>
 	`${n} ${n === 1 ? one : many}`
@@ -76,26 +91,28 @@ function useShopTaps(recipeId: string) {
 		)
 
 		try {
-			if (fresh.length)
-				await addGroceries({
-					data: fresh.map((line) => ({
-						id: line.id,
-						text: line.text.slice(0, 200),
-						recipeIds: [recipeId],
-					})),
-				})
+			await inTurn(async () => {
+				if (fresh.length)
+					await addGroceries({
+						data: fresh.map((line) => ({
+							id: line.id,
+							text: line.text.slice(0, 200),
+							recipeIds: [recipeId],
+						})),
+					})
 
-			for (const line of shared) {
-				await addGroceries({
-					data: [{ text: line.text.slice(0, 200), recipeIds: [recipeId] }],
-				})
-				await renameGrocery({
-					data: {
-						id: line.id,
-						text: together(line.text, line.adds).slice(0, 200),
-					},
-				})
-			}
+				for (const line of shared) {
+					await addGroceries({
+						data: [{ text: line.text.slice(0, 200), recipeIds: [recipeId] }],
+					})
+					await renameGrocery({
+						data: {
+							id: line.id,
+							text: together(line.text, line.adds).slice(0, 200),
+						},
+					})
+				}
+			})
 
 			showAdded(rows.length)
 			await refresh()
@@ -103,14 +120,21 @@ function useShopTaps(recipeId: string) {
 			// Off the list again: lines this made go, and ones shared with
 			// another recipe go back to that recipe's share.
 			return async () => {
-				await Promise.all([
-					...fresh.map((line) => deleteGrocery({ data: { id: line.id } })),
-					...shared.map((line) =>
-						leaveGrocery({
-							data: { id: line.id, recipeId, text: line.text.slice(0, 200) },
-						}),
-					),
-				])
+				await inTurn(async () => {
+					// All of them land before the next change does, even when one fails.
+					const done = await Promise.allSettled([
+						...fresh.map((line) => deleteGrocery({ data: { id: line.id } })),
+						...shared.map((line) =>
+							leaveGrocery({
+								data: { id: line.id, recipeId, text: line.text.slice(0, 200) },
+							}),
+						),
+					])
+
+					const failed = done.find((each) => each.status === 'rejected')
+
+					if (failed) throw failed.reason
+				})
 			}
 		} catch {
 			toast.error("couldn't add those — try again")
@@ -210,6 +234,37 @@ function useShopTaps(recipeId: string) {
 		}
 	}
 
+	// One food left out or wanted after all, whatever else is being skipped: undo
+	// changes only this food too.
+	async function leaveOut(
+		line: string,
+		leave: boolean,
+	): Promise<TakeBack | undefined> {
+		const before = plans.current(recipeId)
+
+		if (!before) return undefined
+
+		const change = async (skipped: boolean, plannedAt?: Date) => {
+			const now = plans.current(recipeId)
+
+			// Cooked or dropped since, there's nothing to skip it for.
+			if (!now) return
+			const rest = now.skipped.filter((other) => other !== line)
+
+			await plans.plan(recipeId, skipped ? [...rest, line] : rest, plannedAt)
+		}
+
+		try {
+			await change(leave)
+
+			return () => change(!leave, before.plannedAt)
+		} catch {
+			toast.error("couldn't save that — try again")
+
+			return undefined
+		}
+	}
+
 	// Said once the writes land, with one undo for all of them.
 	function said(message: string, takeBacks: readonly TakeBack[]) {
 		undoToast(
@@ -229,7 +284,149 @@ function useShopTaps(recipeId: string) {
 	const home = (row: Row) =>
 		!listed(row) && !gone.has(row.line) && (row.home || kept.has(row.line))
 
-	return { send, out, keep, plan, said, listed, home }
+	return {
+		send,
+		out,
+		keep,
+		plan,
+		leaveOut,
+		said,
+		listed,
+		home,
+		refresh,
+	}
+}
+
+// Where each of a recipe's foods stands, and saying otherwise about one of
+// them. Each toast takes its change back.
+export function useFoodSays(recipeId: string, shop: RecipeShop) {
+	const taps = useShopTaps(recipeId)
+	const plan = usePlan(recipeId, shop.signedIn)
+	const skips = plan.data?.skipped ?? []
+
+	const stateOf = (row: Row) =>
+		taps.listed(row)
+			? row.onList?.inCart
+				? ('carted' as const)
+				: ('listed' as const)
+			: taps.home(row)
+				? ('home' as const)
+				: skips.includes(row.line)
+					? ('skipped' as const)
+					: ('missing' as const)
+
+	// One change at a time for each food: its menu waits while one is saving, and
+	// an undo tapped meanwhile takes its turn after it.
+	const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set())
+	const turns = useRef(new Map<string, Promise<void>>())
+
+	async function alone(row: Row, change: () => Promise<void>) {
+		const turn = (turns.current.get(row.line) ?? Promise.resolve()).then(change)
+		const landed = turn.catch(() => undefined)
+
+		turns.current.set(row.line, landed)
+		setSaving(withLine(row.line))
+
+		try {
+			await turn
+		} finally {
+			if (turns.current.get(row.line) === landed) {
+				turns.current.delete(row.line)
+				setSaving(withoutLines([row.line]))
+			}
+		}
+	}
+
+	const said = (row: Row, message: string, takeBacks: readonly TakeBack[]) =>
+		taps.said(message, [
+			() =>
+				alone(row, async () => {
+					await Promise.all(takeBacks.map((takeBack) => takeBack()))
+					await taps.refresh()
+				}),
+		])
+
+	const have = (row: Row) =>
+		alone(row, async () => {
+			const takeBack = await taps.keep(row)
+
+			if (takeBack) said(row, `put ${row.name} in your pantry`, [takeBack])
+		})
+
+	const ranOut = (row: Row) =>
+		alone(row, async () => {
+			const takeBack = await taps.out(row)
+
+			if (takeBack) said(row, `you're out of ${row.name}`, [takeBack])
+		})
+
+	// Onto the list, and nothing more: whether that starts the recipe is asked.
+	const buy = (row: Row) =>
+		alone(row, async () => {
+			const sent = await taps.send([row])
+
+			if (!sent) return
+
+			// Skipped before, it's wanted after all.
+			const wanted = skips.includes(row.line)
+				? await taps.leaveOut(row.line, false)
+				: undefined
+
+			said(
+				row,
+				`added ${row.name} to your list`,
+				wanted ? [sent, wanted] : [sent],
+			)
+		})
+
+	// Off the list again, but for what another recipe wants or the cook typed
+	// in themselves.
+	const unlist = (row: Row) =>
+		alone(row, async () => {
+			const line = row.onList
+
+			if (!line) return
+
+			const rest = apart(line.text, row.adds)
+			const made = line.recipes.some(({ id, made }) => id === recipeId && made)
+
+			const stays = line.recipes.length > 1 || (!made && rest !== undefined)
+
+			try {
+				await inTurn(async () => {
+					if (stays)
+						await leaveGrocery({
+							data: { id: line.id, recipeId, text: rest ?? line.text },
+						})
+					else await deleteGrocery({ data: { id: line.id } })
+				})
+				toast(`took ${row.name} off your list`)
+			} catch {
+				toast.error("couldn't update the list — try again")
+			}
+
+			await taps.refresh()
+		})
+
+	// Made without it: only said of a recipe in progress, and only for this
+	// cook of it.
+	const skip = (row: Row) =>
+		alone(row, async () => {
+			const takeBack = await taps.leaveOut(row.line, true)
+
+			if (takeBack) said(row, `leaving out ${row.name}`, [takeBack])
+		})
+
+	return {
+		stateOf,
+		saving: (row: Row) => saving.has(row.line),
+		have,
+		ranOut,
+		buy,
+		unlist,
+		skip,
+		started: !!plan.data,
+	}
 }
 
 // Add is the pill's alone, before the pantry knows anything.
@@ -339,7 +536,8 @@ export function useReadiness(recipeId: string, shop: RecipeShop) {
 				? 'listed'
 				: 'ready'
 
-	const shown = shop.known && plan.isSuccess && shop.rows.length > 0
+	const known = shop.known && plan.isSuccess
+	const shown = known && shop.rows.length > 0
 
 	// Under the heading, the bar counts as the shelf's tiles do: each food
 	// once, and a food skipped for this recipe isn't needed, unless it's home
@@ -497,7 +695,31 @@ export function useReadiness(recipeId: string, shop: RecipeShop) {
 		taps.said(message, landed)
 	}
 
+	// What's missing goes on the list as the recipe asks, with no sheet in
+	// between, and the recipe is in progress. Says whether both got there.
+	async function addMissing() {
+		const adding = missing.length
+
+		const takeBacks = await Promise.all([
+			taps.send(missing),
+			taps.plan([...skips], plan.data ?? null),
+		])
+
+		const landed = takeBacks.flatMap((takeBack) => (takeBack ? [takeBack] : []))
+		const [added, started] = takeBacks
+
+		if (added && adding)
+			taps.said(`added ${count(adding, 'food', 'foods')} to your list`, landed)
+
+		return !!added && !!started
+	}
+
 	return {
+		addMissing,
+		known,
+		missing,
+		// On the list and still to pick up, rather than in the cart already.
+		waiting: listed.filter((row) => !row.onList?.inCart),
 		open,
 		openSheet,
 		close: () => setOpen(false),

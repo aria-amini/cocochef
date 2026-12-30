@@ -53,6 +53,13 @@ vi.mock('@/lib/groceries/server', async (importOriginal) => ({
 	deleteGrocery: vi.fn(() => Promise.resolve(true)),
 }))
 
+// An empty grocery list offers dinners to shop for.
+vi.mock('@/lib/discover/server', () => ({
+	dinnerRows: async () => ({ uses: null, quick: [], popular: [] }),
+	searchRecipes: vi.fn(),
+	popularRecipes: vi.fn(),
+}))
+
 vi.mock('@/lib/pantry/server', async (importOriginal) => ({
 	...(await importOriginal<typeof import('@/lib/pantry/server')>()),
 	// Copies, as the server sends, so a change shows up after a reload.
@@ -187,39 +194,32 @@ describe('pantry and groceries', () => {
 		bought.calls.length = 0
 	})
 
-	test('asks a signed-out visitor to sign up before keeping a pantry', async () => {
-		state.signedOut = true
-		const { screen } = await renderRoute({ path: '/pantry' })
+	test.each([
+		{ path: '/pantry', back: '/pantry' },
+		{ path: '/pantry/bulk', back: '/pantry/staples' },
+		{ path: '/groceries', back: '/groceries' },
+	])(
+		'asks a signed-out visitor to sign in before $path, then brings them back',
+		async ({ path, back }) => {
+			state.signedOut = true
+			const { router } = await renderRoute({ path })
 
-		await expect
-			.element(
-				screen.getByRole('heading', { name: 'keep track of your kitchen' }),
-			)
-			.toBeVisible()
-		await expect
-			.element(screen.getByRole('link', { name: 'stock up' }))
-			.not.toBeInTheDocument()
-		await screen.getByRole('button', { name: 'sign in' }).click()
-		await expect
-			.element(screen.getByRole('dialog', { name: 'sign in' }))
-			.toBeVisible()
-	})
+			await expect
+				.poll(() => router.state.location.pathname)
+				.toBe('/auth/login')
+			expect(router.state.location.search).toMatchObject({ redirect: back })
+		},
+	)
 
-	test('sends a signed-out visitor from stocking up to the pantry', async () => {
-		state.signedOut = true
-		const { router } = await renderRoute({ path: '/pantry/bulk' })
-
-		await expect.poll(() => router.state.location.pathname).toBe('/pantry')
-	})
-
-	test('lays food out by how long it has, soonest first', async () => {
+	test('lays fresh food out soonest first, then what to get, then staples', async () => {
 		state.items = [
 			{ ...item('salmon', 'meat'), spoils: true, daysLeft: 3 },
 			{ ...item('spinach', 'vegetables'), spoils: true, daysLeft: 1 },
 			{ ...item('milk', 'dairy'), spoils: true, daysLeft: 10 },
-			{ ...item('eggs', 'dairy'), level: 'out' },
-			{ ...item('garlic', 'vegetables'), level: 'low' },
+			{ ...item('garlic', 'vegetables'), level: 'low', daysLeft: 12 },
+			{ ...item('eggs', 'dairy'), level: 'out', daysLeft: 12 },
 			item('rice', 'grains'),
+			{ ...item('oregano', 'spices'), level: 'low' },
 		]
 
 		const { screen } = await renderRoute({ path: '/pantry', session })
@@ -228,16 +228,12 @@ describe('pantry and groceries', () => {
 		await expect
 			.element(main.getByRole('heading', { level: 2 }).first())
 			.toBeVisible()
-		// Soonest first; what keeps a while is on its shelf, not here.
 		expect(
 			main
 				.getByRole('heading', { level: 2 })
 				.elements()
 				.map((heading) => heading.textContent),
-		).toEqual(['use now', 'this week', 'next week'])
-		await expect
-			.element(screen.getByRole('link', { name: /^rice/ }))
-			.not.toBeInTheDocument()
+		).toEqual(['use up first', 'get more', 'staples'])
 
 		const names = (label: string) =>
 			screen
@@ -246,24 +242,34 @@ describe('pantry and groceries', () => {
 				.elements()
 				.map((link) => link.getAttribute('aria-label'))
 
-		expect(names('use now')).toEqual(['spinach, enough, tomorrow'])
-		expect(names('this week')).toEqual(['salmon, enough, 3 days'])
-		expect(names('next week')).toEqual(['milk, enough, 10 days'])
+		expect(names('use up first')).toEqual([
+			'spinach, enough, tomorrow',
+			'salmon, enough, 3 days',
+			'milk, enough, 10 days',
+		])
+		// Out first.
+		expect(names('get more')).toEqual(['eggs, out', 'garlic, running low'])
+		// What keeps says it's low on its own shelf.
+		expect(names('staples')).toEqual(['rice', 'oregano, low'])
 		await expectPageScreenshot(screen.container, 'kitchen-first')
-
-		// What's low or out waits folded up top, out first.
-		const short = screen.getByRole('region', { name: 'running low' })
-
-		await short.getByRole('button', { name: /2 running low/ }).click()
-		expect(
-			short
-				.getByRole('link')
-				.elements()
-				.map((link) => link.getAttribute('aria-label')),
-		).toEqual(['eggs, out', 'garlic, running low'])
 	})
 
-	test('shelves all your food by kind, each folded until opened', async () => {
+	test('offers what is low at home under the grocery list, and lists it at a tap', async () => {
+		state.items = [
+			{ ...item('garlic', 'vegetables'), level: 'low' },
+			item('rice', 'grains'),
+		]
+
+		const { screen } = await renderRoute({ path: '/groceries', session })
+		const low = screen.getByRole('region', { name: 'running low at home' })
+
+		await low.getByRole('button', { name: 'add garlic to your list' }).click()
+		await expect.poll(() => bought.calls).toHaveLength(1)
+		expect(bought.calls[0]?.[0]?.text).toContain('garlic')
+		expect(low.getByText('rice').elements()).toEqual([])
+	})
+
+	test('shelves all your food by kind, each open until folded', async () => {
 		state.items = [
 			item('cumin', 'spices'),
 			{ ...item('oregano', 'spices'), level: 'low' },
@@ -273,21 +279,23 @@ describe('pantry and groceries', () => {
 
 		const { screen } = await renderRoute({ path: '/pantry/staples', session })
 		const spices = screen.getByRole('region', { name: 'spices', exact: true })
+		const fold = spices.getByRole('button', { name: /^spices/ })
+		const oregano = spices.getByRole('button', { name: 'oregano, running low' })
 
 		await expect
 			.element(screen.getByRole('heading', { level: 1, name: 'all your food' }))
 			.toBeVisible()
-		// Folded, a shelf says only what's short on it.
-		await expect
-			.element(spices.getByRole('button', { name: /^spices/ }))
-			.toHaveAttribute('aria-expanded', 'false')
-		await expect.element(spices.getByText('1 low')).toBeVisible()
+		await expect.element(fold).toHaveAttribute('aria-expanded', 'true')
+		await expect.element(oregano).toBeVisible()
 		await expectPageScreenshot(screen.container, 'kitchen-shelves')
 
-		await spices.getByRole('button', { name: /^spices/ }).click()
-		await expect
-			.element(spices.getByRole('button', { name: 'oregano, running low' }))
-			.toBeVisible()
+		// Folded, a shelf says only what's short on it.
+		await fold.click()
+		await expect.element(fold).toHaveAttribute('aria-expanded', 'false')
+		await expect.element(oregano).not.toBeInTheDocument()
+		await expect.element(spices.getByText('1 low')).toBeVisible()
+
+		await fold.click()
 		await spices.getByRole('button', { name: 'cumin, have it' }).click()
 		await expect
 			.element(page.getByRole('button', { name: 'low', exact: true }))
@@ -313,26 +321,6 @@ describe('pantry and groceries', () => {
 			.toBeVisible()
 	})
 
-	test('leaves where you are to the nav, with no title or back link', async () => {
-		const { screen } = await renderRoute({ path: '/pantry', session })
-
-		await expect
-			.element(screen.getByRole('heading', { level: 1, name: 'pantry' }))
-			.toHaveClass('sr-only')
-		await expect
-			.element(
-				screen.getByRole('main').getByRole('link', { name: 'my recipes' }),
-			)
-			.not.toBeInTheDocument()
-		await expect
-			.element(
-				screen
-					.getByRole('navigation', { name: 'Primary' })
-					.getByRole('link', { name: 'my recipes' }),
-			)
-			.toHaveAttribute('href', '/recipes')
-	})
-
 	test('invites an empty kitchen to stock up', async () => {
 		state.items = []
 
@@ -349,16 +337,16 @@ describe('pantry and groceries', () => {
 			.toBeVisible()
 	})
 
-	test('says when no fresh food is close to its days', async () => {
+	test('opens all your food from the pantry, ready to type one in', async () => {
 		const { screen } = await renderRoute({ path: '/pantry', session })
 
-		await expect
-			.element(screen.getByText('no fresh food expiring soon'))
-			.toBeVisible()
-		await screen.getByRole('link', { name: 'see all your food' }).click()
+		await screen.getByRole('link', { name: 'add', exact: true }).click()
 		await expect
 			.element(screen.getByRole('heading', { name: 'all your food' }))
 			.toBeVisible()
+		await expect
+			.element(screen.getByRole('searchbox', { name: 'find or add a food' }))
+			.toHaveFocus()
 	})
 
 	test('shows a new level at the tap, before the server has it', async () => {
@@ -407,9 +395,13 @@ describe('pantry and groceries', () => {
 			.poll(() => state.items.map((entry) => entry.id))
 			.toEqual(['eggs'])
 		await page.getByRole('button', { name: 'undo' }).click()
-		// Back among what's running low, as it was left.
+		// Back among what to get more of, as it was left.
 		await expect
-			.element(screen.getByRole('button', { name: /1 running low/ }))
+			.element(
+				screen
+					.getByRole('region', { name: 'get more' })
+					.getByRole('link', { name: 'carrots, running low' }),
+			)
 			.toBeVisible()
 		expect(state.items.find((entry) => entry.id === 'carrots')).toMatchObject({
 			level: 'low',
@@ -432,7 +424,6 @@ describe('pantry and groceries', () => {
 		const { screen } = await renderRoute({ path: '/pantry/staples', session })
 		const spices = screen.getByRole('region', { name: 'spices', exact: true })
 
-		await spices.getByRole('button', { name: /^spices/ }).click()
 		await spices.getByRole('button', { name: 'add cumin' }).click()
 		// Solid at once, kept once the server has it.
 		await expect
@@ -492,7 +483,6 @@ describe('pantry and groceries', () => {
 		await expect
 			.element(screen.getByText('tap what you no longer keep'))
 			.toBeVisible()
-		await fridge.getByRole('button', { name: /^fridge/ }).click()
 		// Editing offers nothing new, only what's kept to take off.
 		await expect
 			.element(fridge.getByRole('button', { name: /^add / }).first())
@@ -515,7 +505,6 @@ describe('pantry and groceries', () => {
 		const { screen } = await renderRoute({ path: '/pantry/staples', session })
 		const fridge = screen.getByRole('region', { name: 'fridge', exact: true })
 
-		await fridge.getByRole('button', { name: /^fridge/ }).click()
 		await fridge.getByRole('button', { name: /^carrots, / }).click()
 		await page.getByRole('button', { name: 'delete' }).click()
 		await expect

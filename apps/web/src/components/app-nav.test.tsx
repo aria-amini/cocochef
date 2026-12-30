@@ -4,19 +4,13 @@ import { desktopOnly, isPhone, phoneOnly } from '@tests/support/viewport'
 import { beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 import { page } from 'vitest/browser'
 
-import type { listShelf } from '@/lib/recipes/server'
-
-type Recipe = Awaited<ReturnType<typeof listShelf>>['recipes'][number]
-
-const shelf = vi.hoisted<{ recipes: Recipe[] }>(() => ({ recipes: [] }))
-
 vi.mock('@/lib/recipes/server', () => ({
 	listShelfReadiness: async () => ({}),
 	deleteRecipes: () => Promise.resolve({ removed: 0 }),
 	removeSavedRecipe: () => Promise.resolve(null),
 	saveRecipe: () => Promise.resolve(null),
 	listShelf: () =>
-		Promise.resolve({ recipes: shelf.recipes, signedIn: true, inProgress: [] }),
+		Promise.resolve({ recipes: [], signedIn: true, inProgress: [] }),
 	getRecipe: vi.fn(),
 	createRecipe: vi.fn(),
 	updateRecipe: vi.fn(),
@@ -24,15 +18,12 @@ vi.mock('@/lib/recipes/server', () => ({
 }))
 
 vi.mock('@/lib/home/server', () => ({
-	homeNow: async () => ({
-		signedIn: true,
-		cooking: null,
-		shopping: null,
-		waiting: 0,
-	}),
+	homeNow: async () =>
+		(await import('@tests/support/fixtures/home-now')).idleHome,
 }))
 
 vi.mock('@/lib/discover/server', () => ({
+	dinnerRows: async () => ({ uses: null, quick: [], popular: [] }),
 	popularRecipes: async () => ({ results: [] }),
 	searchRecipes: async () => ({ results: [] }),
 }))
@@ -67,32 +58,9 @@ const member = {
 	session: { id: 'session-1', token: 'token' },
 }
 
-const misoButterPasta: Recipe = {
-	id: 'recipe-1',
-	userId: 'user-1',
-	visibility: null,
-	title: 'miso butter pasta',
-	imageUrl: null,
-	sourceUrl: null,
-	links: [],
-	sourceNotes: null,
-	servings: null,
-	totalMinutes: null,
-	prepMinutes: null,
-	ratingValue: null,
-	ratingCount: null,
-	commentCount: null,
-	notes: null,
-	createdAt: new Date(),
-	finalizedAt: new Date(),
-	forkedFromId: null,
-	savedAt: new Date(),
-}
-
-// The tab bar below the md breakpoint, the sidebar above it.
+// The tab bar below the md breakpoint, the top bar above it.
 describe('app nav', () => {
 	beforeEach(() => {
-		shelf.recipes = []
 		groceryWaiting.count = 0
 	})
 
@@ -114,9 +82,8 @@ describe('app nav', () => {
 			nav
 				.getByRole('link')
 				.elements()
-				.map((link) => link.textContent)
-				.filter((label) => label !== 'cocochef' && label !== 'add'),
-		).toEqual(['home', 'my recipes', 'groceries', 'pantry'])
+				.map((link) => link.textContent),
+		).toEqual(['home', 'recipes', 'groceries', 'pantry'])
 	})
 
 	test('opens the pantry from navigation', async () => {
@@ -172,106 +139,69 @@ describe('app nav', () => {
 			.toBeVisible()
 	})
 
-	test('puts navigation in the thumb zone on phones and a sidebar on desktop', async () => {
+	test('puts navigation in the thumb zone on phones and a bar on top on desktop', async () => {
 		const { screen } = await renderRoute({
-			path: '/pantry',
+			path: '/recipes',
 			session: member,
 		})
 
 		const nav = screen.getByRole('navigation', { name: 'Primary' })
-		const position = () => getComputedStyle(nav.element()).position
 
 		await expect.element(nav).toBeVisible()
+		// The account is a rare visit: an icon at the top, not a tab.
+		await expect
+			.element(screen.getByRole('button', { name: 'Account' }))
+			.toBeVisible()
+		await expect
+			.element(nav.getByRole('button', { name: 'Account' }))
+			.not.toBeInTheDocument()
 
 		if (isPhone()) {
-			expect(position()).toBe('fixed')
+			expect(getComputedStyle(nav.element()).position).toBe('fixed')
 			expect(nav.element().getBoundingClientRect().bottom).toBe(
 				window.innerHeight,
 			)
-			// The account is a rare visit: an avatar in the header, not a tab.
-			await expect
-				.element(nav.getByRole('button', { name: 'Account' }))
-				.not.toBeInTheDocument()
-			await expect
-				.element(
-					screen.getByRole('banner').getByRole('button', { name: 'Account' }),
-				)
-				.toBeVisible()
-			// The round add belongs to the recipes shelf alone.
-			await expect
-				.element(screen.getByRole('link', { name: 'add recipe' }))
-				.not.toBeInTheDocument()
 		} else {
-			expect(position()).toBe('sticky')
+			const bar = nav.element().closest('header')
+
+			if (!bar) throw new Error('missing top bar')
+
+			expect(getComputedStyle(bar).position).toBe('sticky')
+			expect(bar.getBoundingClientRect().top).toBe(0)
 		}
 	})
 
-	phoneOnly(
-		'floats a round add button on phones once the add tile scrolls away',
-		async () => {
-			shelf.recipes = Array.from({ length: 12 }, (_, index) => ({
-				...misoButterPasta,
-				id: `recipe-${index}`,
-				title: `recipe ${index}`,
-			}))
-
-			const { screen, router } = await renderRoute({
-				path: '/recipes',
-				session: member,
-			})
-
-			// While the tile shows, one way to add is enough.
-			await expect
-				.element(screen.getByRole('link', { name: 'add a recipe' }))
-				.toBeVisible()
-			await expect
-				.element(screen.getByRole('link', { name: 'add recipe' }))
-				.not.toBeInTheDocument()
-
-			window.scrollTo(0, document.documentElement.scrollHeight)
-			const add = screen.getByRole('link', { name: 'add recipe' })
-
-			await expect.element(add).toBeVisible()
-			const box = add.element().getBoundingClientRect()
-
-			expect(box.width).toBe(box.height)
-			expect(box.bottom).toBeLessThan(window.innerHeight)
-
-			// One tap opens a blank recipe, which also imports.
-			await add.click()
-			await expect
-				.poll(() => router.state.location.pathname)
-				.toBe('/recipes/new')
-		},
-	)
-
-	test('keeps thumb targets at least 44px tall', async () => {
-		const { screen } = await renderRoute({
+	desktopOnly('opens the search from the bar on any page', async () => {
+		const { screen, router } = await renderRoute({
 			path: '/pantry',
+			session: member,
+		})
+
+		await screen.getByRole('link', { name: 'search any recipe' }).click()
+		await expect
+			.element(page.getByRole('combobox', { name: 'find a recipe' }))
+			.toHaveFocus()
+		expect(router.state.location.pathname).toBe('/')
+	})
+
+	// The top bar is for a pointer; the tab bar is for thumbs.
+	phoneOnly('keeps thumb targets at least 44px tall', async () => {
+		const { screen } = await renderRoute({
+			path: '/recipes',
 			session: member,
 		})
 
 		const nav = screen.getByRole('navigation', { name: 'Primary' })
 
-		const heightOf = (target: { element: () => Element }) =>
-			target.element().getBoundingClientRect().height
-
 		await expect.element(nav).toBeVisible()
 
-		// The sidebar is for a pointer; the tab bar is for thumbs.
-		const targets = isPhone()
-			? nav.getByRole('link').elements()
-			: [nav.getByRole('link', { name: 'cocochef' }).element()]
+		const targets = [
+			...nav.getByRole('link').elements(),
+			screen.getByRole('button', { name: 'Account' }).element(),
+		]
 
-		for (const link of targets)
-			expect(link.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
-
-		if (isPhone())
-			expect(
-				heightOf(
-					screen.getByRole('banner').getByRole('button', { name: 'Account' }),
-				),
-			).toBeGreaterThanOrEqual(44)
+		for (const target of targets)
+			expect(target.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
 	})
 
 	phoneOnly(
@@ -300,83 +230,65 @@ describe('app nav', () => {
 		field.focus()
 		// Hidden elements drop out of the role tree.
 		await expect.element(nav).not.toBeInTheDocument()
-		await expect
-			.element(screen.getByRole('link', { name: 'add recipe' }))
-			.not.toBeInTheDocument()
 		field.remove()
 	})
 
-	desktopOnly(
-		'lines the sidebar logo up with the nav rows, unboxed',
-		async () => {
-			const { screen } = await renderRoute({
-				path: '/recipes',
-				session: member,
-			})
-
-			const nav = screen.getByRole('navigation', { name: 'Primary' })
-			const logo = nav.getByRole('link', { name: 'cocochef' })
-
-			await expect.element(logo).toBeVisible()
-			const logoBox = logo.element().getBoundingClientRect()
-
-			const rowBox = nav
-				.getByRole('link', { name: 'my recipes' })
-				.element()
-				.getBoundingClientRect()
-
-			// One column: the logo starts and ends where the rows do.
-			expect(logoBox.left).toBe(rowBox.left)
-			expect(logoBox.right).toBe(rowBox.right)
-			// A mark on the sidebar, not a card of its own.
-			const style = getComputedStyle(logo.element())
-
-			expect(style.borderTopColor).toBe('rgba(0, 0, 0, 0)')
-			expect(style.backgroundColor).toBe('rgba(0, 0, 0, 0)')
-			expect(
-				logo.element().querySelector('img')?.getBoundingClientRect().left,
-			).toBeCloseTo(logoBox.left + 1, 0)
-		},
-	)
-
-	test('shows the account photo', async () => {
-		const withPhoto = {
-			...member,
-			user: { ...member.user, image: '/sprites/pantry/apple.png' },
-		}
+	test('shows the account photo in its menu, not in the bar', async () => {
+		const photo = '/sprites/pantry/apple.png'
 
 		const { screen } = await renderRoute({
 			path: '/recipes',
-			session: withPhoto,
+			session: { ...member, user: { ...member.user, image: photo } },
 		})
 
 		const button = screen.getByRole('button', { name: 'Account' })
 
 		await expect.element(button).toBeVisible()
-		expect(button.element().querySelector('img')?.getAttribute('src')).toBe(
-			'/sprites/pantry/apple.png',
-		)
+		// A photo's colors may clash with the bar's blue.
+		expect(button.element().querySelector('img')).toBeNull()
+		await button.click()
+		await expect
+			.poll(() =>
+				page
+					.getByRole('menu')
+					.element()
+					.querySelector('img')
+					?.getAttribute('src'),
+			)
+			.toBe(photo)
 	})
 
-	test('holds the avatar spot while the session loads, with no label', async () => {
-		const { screen } = await renderRoute({
+	test('holds the account spot while the session loads, with no label', async () => {
+		const pending = await renderRoute({
 			path: '/recipes',
 			session: member,
 			setup: () => setMockSessionPending(),
 		})
 
-		const area = isPhone()
-			? screen.getByRole('banner')
-			: screen.getByRole('navigation', { name: 'Primary' })
+		await expect
+			.element(pending.screen.getByRole('navigation', { name: 'Primary' }))
+			.toBeVisible()
+		await expect
+			.element(pending.screen.getByRole('button', { name: 'Account' }))
+			.not.toBeInTheDocument()
+		await expect
+			.element(pending.screen.getByRole('link', { name: 'sign in' }))
+			.not.toBeInTheDocument()
 
-		await expect.element(area).toBeVisible()
-		expect(area.element().textContent).not.toContain('account')
-
-		const spot = area.element().querySelector('.animate-pulse')
+		const spot = [
+			...pending.screen.container.querySelectorAll('div[aria-hidden] > svg'),
+		].find((icon) => icon.checkVisibility())?.parentElement
 
 		if (!spot) throw new Error('missing placeholder')
-		// The same footprint as the avatar that replaces it, so nothing shifts.
-		expect(spot.getBoundingClientRect().width).toBe(isPhone() ? 32 : 24)
+
+		const held = spot.getBoundingClientRect().toJSON()
+
+		const { screen } = await renderRoute({ path: '/recipes', session: member })
+		const button = screen.getByRole('button', { name: 'Account' })
+
+		await expect.element(button).toBeVisible()
+		// The same place as the button that replaces it, so nothing shifts.
+		expect(button.element().getBoundingClientRect().toJSON()).toEqual(held)
 	})
 
 	test('offers sign in when signed out', async () => {

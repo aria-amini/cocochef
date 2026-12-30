@@ -3,7 +3,6 @@ import { pantryCategoryLabels } from '@cocochef/shared/pantry/model'
 import { ingredientItemLook } from '@cocochef/shared/pantry/sprites'
 import { ingredientCategory } from '@cocochef/shared/recipes/ingredient-groups'
 import { lineCompletion } from '@cocochef/shared/recipes/line-completion'
-import { PlusIcon } from '@phosphor-icons/react'
 import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
@@ -71,13 +70,13 @@ function DraftRow({
 			}}
 			className="bg-card border-input focus-within:border-foreground/40 rounded-xl border transition-colors"
 		>
-			<div className="relative flex min-h-13 items-center gap-3 pr-1 pl-3">
+			<div className="relative flex min-h-15 items-center gap-3.5 pr-2 pl-4">
 				<span
 					aria-hidden
 					className="border-foreground/40 size-6 shrink-0 rounded-full border-2 border-dashed"
 				/>
-				<span aria-hidden className="grid size-6 shrink-0 place-items-center">
-					{look ? <PantrySprite look={look} className="size-6" /> : null}
+				<span aria-hidden className="grid size-10 shrink-0 place-items-center">
+					{look ? <PantrySprite look={look} className="size-10" /> : null}
 				</span>
 				<div className="min-w-0 flex-1">
 					<IngredientCombobox
@@ -122,7 +121,7 @@ function DraftRow({
 			<p
 				aria-live="polite"
 				className={cn(
-					'text-muted-foreground px-3 pb-2 text-xs font-semibold',
+					'text-muted-foreground px-4 pb-2 text-xs font-semibold',
 					!note && 'sr-only',
 				)}
 			>
@@ -178,17 +177,6 @@ export function useGroceryComposer(onAdd: (text: string) => void) {
 		field.current?.focus()
 	}
 
-	const button = open ? null : (
-		<button
-			type="button"
-			aria-label="add items"
-			onClick={start}
-			className="bg-kitchen-yolk bottom-fab fixed right-4 z-20 grid size-14 place-items-center rounded-full shadow-md transition-colors hover:brightness-95 md:hidden"
-		>
-			<PlusIcon size={26} weight="bold" aria-hidden />
-		</button>
-	)
-
 	const draft = open ? (
 		<div>
 			<DraftRow
@@ -206,5 +194,5 @@ export function useGroceryComposer(onAdd: (text: string) => void) {
 		</div>
 	) : null
 
-	return { open, start, button, draft }
+	return { open, start, draft }
 }

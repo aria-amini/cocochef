@@ -1,7 +1,9 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { Popover } from '@base-ui/react/popover'
+import { XIcon } from '@phosphor-icons/react'
 import { createContext, useContext, useSyncExternalStore } from 'react'
 
+import { buttonVariants } from '@/components/ui/button'
 import { cn } from '@/lib/utils/ui'
 
 const wideQuery = '(min-width: 48rem)'
@@ -157,5 +159,23 @@ export function ItemSheetDone({
 		<Close ref={ref} className={className} {...rest}>
 			{children}
 		</Close>
+	)
+}
+
+// A sheet's name, with its way out across from it.
+export function SheetHead({ children }: { children: React.ReactNode }) {
+	return (
+		<div className="-my-1 flex items-center justify-between gap-2">
+			<h2 className="text-lg font-bold">{children}</h2>
+			<ItemSheetDone
+				className={cn(
+					buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
+					'-mr-2',
+				)}
+			>
+				<XIcon weight="bold" aria-hidden />
+				<span className="sr-only">close</span>
+			</ItemSheetDone>
+		</div>
 	)
 }

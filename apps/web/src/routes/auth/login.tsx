@@ -1,16 +1,15 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { z } from 'zod'
 
 import { AuthField, AuthShell } from '@/components/auth-form'
 import { Button } from '@/components/ui/button'
 import { authClient } from '@/lib/auth/client'
-import { redirectAuthenticatedUsers } from '@/lib/auth/functions'
+import { redirectAuthenticatedUsers, signInSearch } from '@/lib/auth/functions'
 
 export const Route = createFileRoute('/auth/login')({
 	beforeLoad: redirectAuthenticatedUsers,
-	validateSearch: z.object({ redirect: z.string().optional() }),
+	validateSearch: signInSearch,
 	component: Login,
 })
 
@@ -35,7 +34,7 @@ function Login() {
 			})
 
 			if (result.error) toast.error(result.error.message)
-			else await navigate({ to: search.redirect ?? '/' })
+			else await navigate({ href: search.redirect ?? '/' })
 		} catch {
 			toast.error("couldn't sign you in — try again")
 		} finally {
@@ -45,12 +44,17 @@ function Login() {
 
 	return (
 		<AuthShell
-			title="sign in"
-			googleRedirect={search.redirect ?? '/recipes'}
+			title="cocochef"
+			intro="cook what you already have"
+			redirect={search.redirect}
 			footer={
 				<>
 					new here?{' '}
-					<Link to="/auth/signup" className="font-semibold underline">
+					<Link
+						to="/auth/signup"
+						search={search}
+						className="font-semibold underline"
+					>
 						create an account
 					</Link>
 				</>

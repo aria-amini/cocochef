@@ -46,8 +46,9 @@ export function RecipeDetail({ recipe }: { recipe: Recipe }) {
 				'bg-background text-foreground min-h-dvh min-w-0 flex-1 p-6 md:p-10',
 			)}
 		>
-			<div className={cn(editing ? 'max-w-2xl' : 'max-w-5xl')}>
+			<div className={cn('mx-auto', editing ? 'max-w-2xl' : 'max-w-5xl')}>
 				<BackBar
+					over={!editing && !!recipe.imageUrl}
 					end={
 						editing ? undefined : (
 							<RecipeTools recipe={recipe} onEdit={() => setEditing(true)} />
@@ -55,7 +56,7 @@ export function RecipeDetail({ recipe }: { recipe: Recipe }) {
 					}
 				>
 					{foundBy === undefined ? (
-						<BackLink to="/recipes">back to my recipes</BackLink>
+						<BackLink to="/recipes">back to recipes</BackLink>
 					) : (
 						<BackToSearch query={foundBy} />
 					)}
@@ -104,6 +105,7 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
 		<RecipeReader
 			recipe={recipe}
 			shop
+			cover
 			corner={
 				recipe.owned ? undefined : (
 					<SaveRecipeButton recipe={recipe} large={!!recipe.imageUrl} />

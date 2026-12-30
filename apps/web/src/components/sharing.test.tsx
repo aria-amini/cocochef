@@ -261,13 +261,11 @@ describe('sharing', () => {
 		// Reached straight from a link, a recipe from the web is home's: that
 		// is where recipes are found.
 		await expect.element(tab('home')).toHaveAttribute('aria-current', 'page')
-		await expect.element(tab('my recipes')).not.toHaveAttribute('aria-current')
+		await expect.element(tab('recipes')).not.toHaveAttribute('aria-current')
 
-		// Opened off the shelf, the same address lights my recipes.
+		// Opened off the shelf, the same address lights recipes.
 		await router.navigate({ to: '/recipes' })
-		await expect
-			.element(tab('my recipes'))
-			.toHaveAttribute('aria-current', 'page')
+		await expect.element(tab('recipes')).toHaveAttribute('aria-current', 'page')
 		await router.navigate({
 			to: '/sites/$site/$slug',
 			params: { site: 'example.com', slug: 'pasta' },
@@ -275,9 +273,7 @@ describe('sharing', () => {
 		await expect
 			.element(screen.getByRole('main').getByText(recipe.title).first())
 			.toBeVisible()
-		await expect
-			.element(tab('my recipes'))
-			.toHaveAttribute('aria-current', 'page')
+		await expect.element(tab('recipes')).toHaveAttribute('aria-current', 'page')
 		await expect
 			.element(
 				screen
@@ -350,7 +346,7 @@ describe('sharing', () => {
 			.toBeVisible()
 		await expect.element(screen.getByText('1 onion')).not.toBeInTheDocument()
 		await expect
-			.element(screen.getByRole('link', { name: 'back to my recipes' }))
+			.element(screen.getByRole('link', { name: 'back to recipes' }))
 			.toBeVisible()
 	})
 	test('opens a shared recipe in the app for someone with a session, at the same readable address', async () => {

@@ -7,6 +7,7 @@ import {
 import { beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 import { userEvent } from 'vitest/browser'
 
+import type { listCooked } from '@/lib/cooking/server'
 import type { listShelf } from '@/lib/recipes/server'
 
 type Recipe = Awaited<ReturnType<typeof listShelf>>['recipes'][number]
@@ -20,8 +21,9 @@ type ShelfState = {
 	hang: boolean
 	// What the kitchen has of each recipe, read after the shelf.
 	readiness: Record<string, { home: number; listed: number; total: number }>
-	// The recipes being shopped for, newest first.
-	inProgress: string[]
+	// The last meals cooked.
+	cooked: Awaited<ReturnType<typeof listCooked>>
+	cookedFails?: boolean
 	// The next read of the shelf waits for this.
 	read?: Promise<void> | undefined
 }
@@ -32,7 +34,7 @@ const shelfState = vi.hoisted<ShelfState>(() => ({
 	viewerId: null,
 	hang: false,
 	readiness: {},
-	inProgress: [],
+	cooked: [],
 }))
 
 const discovery = vi.hoisted(() => ({
@@ -41,17 +43,22 @@ const discovery = vi.hoisted(() => ({
 
 const saves = vi.hoisted(() => ({
 	remove: vi.fn(),
-	removeMany: vi.fn(),
 	save: vi.fn(),
 }))
 
 vi.mock('@/lib/home/server', () => ({
-	homeNow: async () => ({
-		signedIn: true,
-		cooking: null,
-		shopping: null,
-		waiting: 0,
-	}),
+	homeNow: async () =>
+		(await import('@tests/support/fixtures/home-now')).idleHome,
+}))
+
+vi.mock('@/lib/cooking/server', async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	listCooked: async () => {
+		if (shelfState.cookedFails) throw new Error('unavailable')
+
+		return shelfState.cooked
+	},
+	listInProgress: async () => [],
 }))
 
 vi.mock('@/lib/import/server', () => ({
@@ -60,7 +67,6 @@ vi.mock('@/lib/import/server', () => ({
 }))
 
 vi.mock('@/lib/recipes/server', () => ({
-	deleteRecipes: saves.removeMany,
 	removeSavedRecipe: saves.remove,
 	saveRecipe: saves.save,
 	listShelf: async () => {
@@ -75,7 +81,7 @@ vi.mock('@/lib/recipes/server', () => ({
 			recipes,
 			signedIn: shelfState.signedIn,
 			viewerId: shelfState.viewerId,
-			inProgress: shelfState.inProgress,
+			inProgress: [],
 		}
 	},
 	listShelfReadiness: async () => shelfState.readiness,
@@ -148,16 +154,16 @@ describe('recipes shelf', () => {
 		shelfState.hang = false
 		shelfState.read = undefined
 		shelfState.readiness = {}
-		shelfState.inProgress = []
+		shelfState.cooked = []
+		shelfState.cookedFails = false
 		saves.remove.mockReset().mockResolvedValue(null)
 		saves.save.mockReset().mockResolvedValue(null)
-		saves.removeMany.mockReset().mockResolvedValue({ removed: 0 })
 		discovery.import
 			.mockReset()
 			.mockRejectedValue(new Error('Import failed. Please retry.'))
 	})
 
-	test('separates owned and saved recipes into their own sections', async () => {
+	test('keeps saved recipes and your own apart, opening on the saved', async () => {
 		shelfState.recipes = [
 			{ ...misoButterPasta, visibility: 'public' },
 			{ ...dal, id: 'shared', title: 'shared soup', userId: null },
@@ -168,11 +174,16 @@ describe('recipes shelf', () => {
 			session: testSession,
 		})
 
-		const yours = screen.getByRole('region', { name: 'your recipes' })
-		const saved = screen.getByRole('region', { name: 'saved recipes' })
-		await expect.element(yours.getByText('miso butter pasta')).toBeVisible()
-		await expect.element(saved.getByText('shared soup')).toBeVisible()
-		await expect.element(yours.getByText('shared soup')).not.toBeInTheDocument()
+		await expect.element(screen.getByText('shared soup')).toBeVisible()
+		await expect
+			.element(screen.getByText('miso butter pasta'))
+			.not.toBeInTheDocument()
+
+		await screen.getByRole('button', { name: 'made by you' }).click()
+		await expect.element(screen.getByText('miso butter pasta')).toBeVisible()
+		await expect
+			.element(screen.getByText('shared soup'))
+			.not.toBeInTheDocument()
 	})
 
 	test('files your own recipes as yours before the browser reads the session', async () => {
@@ -185,15 +196,61 @@ describe('recipes shelf', () => {
 		// The browser has no session yet; the shelf already says who asked.
 		const { screen } = await renderRoute({ path: '/recipes' })
 
-		const yours = screen.getByRole('region', { name: 'your recipes' })
-		const saved = screen.getByRole('region', { name: 'saved recipes' })
-		await expect.element(yours.getByText('miso butter pasta')).toBeVisible()
+		await expect.element(screen.getByText('shared soup')).toBeVisible()
 		await expect
-			.element(saved.getByText('miso butter pasta'))
+			.element(screen.getByText('miso butter pasta'))
 			.not.toBeInTheDocument()
+		await screen.getByRole('button', { name: 'made by you' }).click()
+		await expect.element(screen.getByText('miso butter pasta')).toBeVisible()
 	})
 
-	test('opens a blank recipe from the add tile on an empty shelf', async () => {
+	test('says when what was cooked could not be read, and tries again', async () => {
+		shelfState.cookedFails = true
+
+		const { screen } = await renderRoute({
+			path: '/recipes',
+			session: testSession,
+		})
+
+		await screen.getByRole('button', { name: 'cooked', exact: true }).click()
+		const again = screen.getByRole('button', { name: 'try again' })
+		await expect.element(again).toBeVisible()
+
+		shelfState.cookedFails = false
+		await again.click()
+		await expect
+			.element(screen.getByText('recipes you finish cooking show here'))
+			.toBeVisible()
+	})
+
+	test('shows what was cooked lately, and when', async () => {
+		const yesterday = new Date()
+
+		yesterday.setDate(yesterday.getDate() - 1)
+		shelfState.cooked = [
+			{
+				id: 'cooked-1',
+				recipeId: dal.id,
+				title: 'dal',
+				imageUrl: null,
+				sourceUrl: null,
+				siteName: undefined,
+				cookedAt: yesterday,
+			},
+		]
+
+		const { screen } = await renderRoute({
+			path: '/recipes',
+			session: testSession,
+		})
+
+		await screen.getByRole('button', { name: 'cooked', exact: true }).click()
+		await expect
+			.element(screen.getByRole('link', { name: 'dal yesterday' }))
+			.toHaveAttribute('href', '/recipes/recipe-2')
+	})
+
+	test('opens a blank recipe from the add button on an empty shelf', async () => {
 		const { screen, router } = await renderRoute({
 			path: '/recipes',
 			session: testSession,
@@ -204,49 +261,13 @@ describe('recipes shelf', () => {
 		await expect.poll(() => router.state.location.pathname).toBe('/recipes/new')
 	})
 
-	test('asks a visitor to sign up instead of showing a shelf', async () => {
+	test('sends a visitor to sign in, then back to the shelf', async () => {
 		shelfState.signedIn = false
 
-		const { screen } = await renderRoute({ path: '/recipes' })
+		const { router } = await renderRoute({ path: '/recipes' })
 
-		await expect
-			.element(
-				screen.getByRole('heading', { name: 'keep your recipes in one place' }),
-			)
-			.toBeVisible()
-		await expect
-			.element(screen.getByRole('link', { name: 'add a recipe' }))
-			.not.toBeInTheDocument()
-		await screen.getByRole('button', { name: 'create an account' }).click()
-		await expect.element(screen.getByRole('dialog')).toBeVisible()
-	})
-
-	test('marks the saved section with the eggplant bookmark, apart from your own', async () => {
-		shelfState.recipes = [
-			misoButterPasta,
-			{ ...dal, id: 'shared', title: 'shared soup', userId: null },
-		]
-
-		const { screen } = await renderRoute({
-			path: '/recipes',
-			session: testSession,
-		})
-
-		const heading = (name: string) =>
-			screen.getByRole('heading', { name, level: 2 }).element()
-
-		const eggplant = 'rgb(91, 61, 245)'
-
-		await expect.element(screen.getByText('shared soup')).toBeVisible()
-		const bookmark = heading('saved recipes').querySelector('svg')
-
-		if (!bookmark) throw new Error('saved heading is missing its bookmark')
-		expect(getComputedStyle(bookmark).color).toBe(eggplant)
-		// Your own section keeps a plain icon.
-		const person = heading('your recipes').querySelector('svg')
-
-		if (!person) throw new Error('your heading is missing its icon')
-		expect(getComputedStyle(person).color).not.toBe(eggplant)
+		expect(router.state.location.pathname).toBe('/auth/login')
+		expect(router.state.location.search).toEqual({ redirect: '/recipes' })
 	})
 
 	test('takes a saved recipe off its tile, with undo', async () => {
@@ -261,12 +282,15 @@ describe('recipes shelf', () => {
 		})
 
 		// Your own recipes carry no chip; only saved ones do.
+		await screen.getByRole('button', { name: 'made by you' }).click()
+		await expect.element(screen.getByText('miso butter pasta')).toBeVisible()
+		await expect
+			.element(screen.getByRole('button', { name: /^unsave / }))
+			.not.toBeInTheDocument()
+		await screen.getByRole('button', { name: 'saved', exact: true }).click()
 		await expect
 			.element(screen.getByRole('button', { name: 'unsave shared soup' }))
 			.toBeVisible()
-		await expect
-			.element(screen.getByRole('button', { name: 'unsave miso butter pasta' }))
-			.not.toBeInTheDocument()
 
 		// The server is slow to answer, and the tile doesn't wait for it.
 		let answer = () => {}
@@ -295,6 +319,30 @@ describe('recipes shelf', () => {
 		await expect
 			.poll(() => saves.save)
 			.toHaveBeenCalledWith({ data: { id: 'shared' } })
+	})
+
+	test('stays on saved recipes as the last one is taken off', async () => {
+		shelfState.recipes = [
+			misoButterPasta,
+			{ ...dal, id: 'shared', title: 'shared soup', userId: null },
+		]
+		saves.remove.mockReturnValue(new Promise(() => {}))
+
+		const { screen } = await renderRoute({
+			path: '/recipes',
+			session: testSession,
+		})
+
+		await screen.getByRole('button', { name: 'unsave shared soup' }).click()
+		await expect
+			.element(screen.getByText('shared soup'))
+			.not.toBeInTheDocument()
+		await expect
+			.element(screen.getByText('recipes you save show here'))
+			.toBeVisible()
+		await expect
+			.element(screen.getByText('miso butter pasta'))
+			.not.toBeInTheDocument()
 	})
 
 	test('imports a link from a blank recipe, leaving no blank page behind', async () => {
@@ -336,272 +384,6 @@ describe('recipes shelf', () => {
 		await expect.poll(() => router.state.location.pathname).toBe('/recipes')
 	})
 
-	// The select button is off the shelf for now; these come back with it.
-	test.skip('offers no choosing until it knows whose recipes are whose', async () => {
-		shelfState.recipes = [misoButterPasta]
-
-		// The shelf loaded, but the account in the browser hasn't.
-		const { screen } = await renderRoute({ path: '/recipes' })
-
-		await expect
-			.element(screen.getByRole('link', { name: 'miso butter pasta' }))
-			.toBeVisible()
-		await expect
-			.element(screen.getByRole('button', { name: 'select', exact: true }))
-			.not.toBeInTheDocument()
-	})
-
-	test.skip('selects recipes and clears them off the shelf together', async () => {
-		saves.removeMany.mockResolvedValue({ removed: 2 })
-		shelfState.recipes = [
-			misoButterPasta,
-			dal,
-			{ ...dal, id: 'shared', title: 'shared soup', userId: null },
-		]
-
-		const { screen } = await renderRoute({
-			path: '/recipes',
-			session: testSession,
-		})
-
-		await screen.getByRole('button', { name: 'select', exact: true }).click()
-		// While picking, a tile toggles rather than opens.
-		await screen.getByRole('button', { name: 'dal' }).click()
-		await screen.getByRole('button', { name: 'shared soup' }).click()
-		await expect
-			.element(screen.getByRole('button', { name: 'dal' }))
-			.toHaveAttribute('aria-pressed', 'true')
-		await expect.element(screen.getByText('2 selected')).toBeVisible()
-		// The tile to add a recipe steps aside.
-		await expect
-			.element(screen.getByRole('link', { name: 'add a recipe' }))
-			.not.toBeInTheDocument()
-
-		await screen.getByRole('button', { name: 'delete', exact: true }).click()
-		const dialog = screen.getByRole('dialog', { name: 'delete 2 recipes?' })
-
-		// Says what happens to each kind before anything is lost.
-		await expect
-			.element(
-				dialog.getByText(
-					'the 1 recipe you wrote is deleted for good, with your notes. the 1 you saved just comes off your shelf.',
-					{ exact: false },
-				),
-			)
-			.toBeVisible()
-		// The server is slow to answer, and the shelf doesn't wait for it.
-		let answer = () => {}
-
-		saves.removeMany.mockImplementation(
-			() =>
-				new Promise((resolve) => {
-					answer = () => resolve({ removed: 2 })
-				}),
-		)
-		await dialog.getByRole('button', { name: 'delete', exact: true }).click()
-		await expect
-			.poll(() => saves.removeMany.mock.calls[0]?.[0])
-			.toEqual({ data: { ids: ['recipe-2', 'shared'] } })
-		await expect.element(screen.getByText('2 selected')).not.toBeInTheDocument()
-		await expect.element(screen.getByText('dal')).not.toBeInTheDocument()
-		await expect
-			.element(screen.getByText('shared soup'))
-			.not.toBeInTheDocument()
-		await expect.element(screen.getByText('miso butter pasta')).toBeVisible()
-
-		// The shelf is slow to read again too, and the cleared ones stay gone
-		// until it arrives, rather than coming back in the meantime.
-		let arrive = () => {}
-
-		shelfState.read = new Promise((resolve) => {
-			arrive = resolve
-		})
-		shelfState.recipes = [misoButterPasta]
-		answer()
-		await expect
-			.element(screen.getByText('2 recipes off your shelf'))
-			.toBeVisible()
-		await new Promise((resolve) => setTimeout(resolve, 300))
-		expect(screen.getByText('dal').query()).toBeNull()
-
-		arrive()
-		await expect.element(screen.getByText('dal')).not.toBeInTheDocument()
-		expect(screen.getByText('miso butter pasta').query()).not.toBeNull()
-	})
-
-	test.skip('keeps a second clear off the shelf while the first is still being read', async () => {
-		const soup = { ...dal, id: 'recipe-3', title: 'lentil soup' }
-
-		shelfState.recipes = [misoButterPasta, dal, soup]
-		saves.removeMany.mockImplementation(
-			async ({ data }: { data: { ids: string[] } }) => {
-				shelfState.recipes = shelfState.recipes.filter(
-					(recipe) => !data.ids.includes(recipe.id),
-				)
-
-				return { removed: data.ids.length }
-			},
-		)
-
-		const { screen } = await renderRoute({
-			path: '/recipes',
-			session: testSession,
-		})
-
-		const clear = async (title: string) => {
-			await screen.getByRole('button', { name: 'select', exact: true }).click()
-			await screen.getByRole('button', { name: title }).click()
-			await screen.getByRole('button', { name: 'delete', exact: true }).click()
-			await screen
-				.getByRole('dialog')
-				.getByRole('button', { name: 'delete', exact: true })
-				.click()
-		}
-
-		// The first clear's read of the shelf is slow, on a slow connection,
-		// and the cook clears another meanwhile.
-		let arrive = () => {}
-
-		shelfState.read = new Promise((resolve) => {
-			arrive = resolve
-		})
-		await clear('dal')
-		await expect.poll(() => saves.removeMany.mock.calls.length).toBe(1)
-		await clear('lentil soup')
-		await expect.poll(() => saves.removeMany.mock.calls.length).toBe(2)
-
-		arrive()
-		await new Promise((resolve) => setTimeout(resolve, 500))
-		expect(screen.getByText('lentil soup').query()).toBeNull()
-		expect(screen.getByText('dal', { exact: true }).query()).toBeNull()
-		expect(screen.getByText('miso butter pasta').query()).not.toBeNull()
-	})
-
-	test.skip('keeps a newer selection when an earlier clear fails', async () => {
-		const soup = { ...dal, id: 'recipe-3', title: 'lentil soup' }
-
-		shelfState.recipes = [misoButterPasta, dal, soup]
-
-		let fail = () => {}
-
-		saves.removeMany.mockImplementationOnce(
-			() =>
-				new Promise((_resolve, reject) => {
-					fail = () => reject(new Error('offline'))
-				}),
-		)
-
-		const { screen } = await renderRoute({
-			path: '/recipes',
-			session: testSession,
-		})
-
-		// Clearing dal is still on its way when the cook starts choosing again.
-		await screen.getByRole('button', { name: 'select', exact: true }).click()
-		await screen.getByRole('button', { name: 'dal' }).click()
-		await screen.getByRole('button', { name: 'delete', exact: true }).click()
-		await screen
-			.getByRole('dialog')
-			.getByRole('button', { name: 'delete', exact: true })
-			.click()
-		await screen.getByRole('button', { name: 'select', exact: true }).click()
-		await screen.getByRole('button', { name: 'lentil soup' }).click()
-
-		fail()
-		await expect
-			.element(screen.getByText("couldn't delete those — try again"))
-			.toBeVisible()
-		await expect
-			.element(screen.getByRole('button', { name: 'lentil soup' }))
-			.toHaveAttribute('aria-pressed', 'true')
-		await expect
-			.element(screen.getByRole('button', { name: 'dal' }))
-			.toHaveAttribute('aria-pressed', 'false')
-		await expect.element(screen.getByText('1 selected')).toBeVisible()
-	})
-
-	test.skip('restores the later clear, not the earlier, when both fail', async () => {
-		const soup = { ...dal, id: 'recipe-3', title: 'lentil soup' }
-
-		shelfState.recipes = [misoButterPasta, dal, soup]
-
-		const failures: (() => void)[] = []
-
-		const failLater = () =>
-			new Promise((_resolve, reject) => {
-				failures.push(() => reject(new Error('offline')))
-			})
-
-		saves.removeMany
-			.mockImplementationOnce(failLater)
-			.mockImplementationOnce(failLater)
-
-		const { screen } = await renderRoute({
-			path: '/recipes',
-			session: testSession,
-		})
-
-		const clear = async (title: string) => {
-			await screen.getByRole('button', { name: 'select', exact: true }).click()
-			await screen.getByRole('button', { name: title }).click()
-			await screen.getByRole('button', { name: 'delete', exact: true }).click()
-			await screen
-				.getByRole('dialog')
-				.getByRole('button', { name: 'delete', exact: true })
-				.click()
-		}
-
-		// Both clears are on their way; the earlier one fails first.
-		await clear('dal')
-		await clear('lentil soup')
-		await expect.poll(() => failures.length).toBe(2)
-
-		failures[0]?.()
-		await expect
-			.element(screen.getByText("couldn't delete those — try again"))
-			.toBeVisible()
-		await expect
-			.element(screen.getByRole('button', { name: 'select', exact: true }))
-			.toBeVisible()
-
-		// The later one fails too: its recipe is the one picked again.
-		failures[1]?.()
-		await expect
-			.element(screen.getByRole('button', { name: 'lentil soup' }))
-			.toHaveAttribute('aria-pressed', 'true')
-		await expect
-			.element(screen.getByRole('button', { name: 'dal' }))
-			.toHaveAttribute('aria-pressed', 'false')
-		await expect.element(screen.getByText('1 selected')).toBeVisible()
-	})
-
-	test.skip('puts recipes back when clearing them fails', async () => {
-		saves.removeMany.mockRejectedValue(new Error('offline'))
-		shelfState.recipes = [misoButterPasta, dal]
-
-		const { screen } = await renderRoute({
-			path: '/recipes',
-			session: testSession,
-		})
-
-		await screen.getByRole('button', { name: 'select', exact: true }).click()
-		await screen.getByRole('button', { name: 'dal' }).click()
-		await screen.getByRole('button', { name: 'delete', exact: true }).click()
-		await screen
-			.getByRole('dialog')
-			.getByRole('button', { name: 'delete', exact: true })
-			.click()
-
-		await expect
-			.element(screen.getByText("couldn't delete those — try again"))
-			.toBeVisible()
-		// Back on the shelf, and still picked, so trying again is one tap.
-		await expect
-			.element(screen.getByRole('button', { name: 'dal' }))
-			.toHaveAttribute('aria-pressed', 'true')
-		await expect.element(screen.getByText('1 selected')).toBeVisible()
-	})
-
 	test('puts the title beside a recipe photo, not over it', async () => {
 		shelfState.recipes = [{ ...dal, imageUrl: '/sprites/pantry/apple.png' }]
 
@@ -621,7 +403,7 @@ describe('recipes shelf', () => {
 		)
 	})
 
-	test('says how much of each recipe the kitchen has', async () => {
+	test('says how much of each recipe is still to buy', async () => {
 		shelfState.recipes = [
 			{ ...dal, imageUrl: '/sprites/pantry/apple.png' },
 			{ ...misoButterPasta, id: 'scampi', title: 'shrimp scampi' },
@@ -640,12 +422,10 @@ describe('recipes shelf', () => {
 		})
 
 		await expect
-			.element(screen.getByRole('link', { name: 'dal 7 of 8 home' }))
+			.element(screen.getByRole('link', { name: 'dal 1 to buy' }))
 			.toBeVisible()
 		await expect
-			.element(
-				screen.getByRole('link', { name: 'shrimp scampi 6 home · 4 on list' }),
-			)
+			.element(screen.getByRole('link', { name: 'shrimp scampi 4 to buy' }))
 			.toBeVisible()
 		await expect
 			.element(screen.getByRole('link', { name: 'toast all home' }))
@@ -654,42 +434,6 @@ describe('recipes shelf', () => {
 		await expect
 			.element(screen.getByRole('link', { name: 'plain rice', exact: true }))
 			.toBeVisible()
-	})
-
-	test('leads with what is being shopped for, newest first', async () => {
-		shelfState.recipes = [
-			misoButterPasta,
-			dal,
-			{ ...dal, id: 'shared', title: 'shared soup', userId: null },
-		]
-		// One not on the shelf stays on home's list alone.
-		shelfState.inProgress = ['shared', 'elsewhere', misoButterPasta.id]
-
-		const { screen } = await renderRoute({
-			path: '/recipes',
-			session: testSession,
-		})
-
-		const shopping = screen.getByRole('region', { name: 'in progress' })
-		await expect.element(shopping).toBeVisible()
-		expect(
-			shopping
-				.getByRole('heading', { level: 3 })
-				.elements()
-				.map((title) => title.textContent),
-		).toEqual(['shared soup', 'miso butter pasta'])
-		// Saved from someone else, it can still be taken off from its corner.
-		await expect
-			.element(shopping.getByRole('button', { name: 'unsave shared soup' }))
-			.toBeVisible()
-		const yours = screen.getByRole('region', { name: 'your recipes' })
-		await expect.element(yours.getByText('dal')).toBeVisible()
-		await expect
-			.element(yours.getByText('miso butter pasta'))
-			.not.toBeInTheDocument()
-		await expect
-			.element(screen.getByRole('region', { name: 'saved recipes' }))
-			.not.toBeInTheDocument()
 	})
 
 	test('keeps drafts apart, saying how far each has got', async () => {
@@ -703,18 +447,16 @@ describe('recipes shelf', () => {
 			session: testSession,
 		})
 
-		const drafts = screen.getByRole('region', { name: 'drafts' })
+		const drafts = screen.getByRole('list', { name: 'drafts' })
 
 		await expect
 			.element(drafts.getByRole('link', { name: /dal/ }))
-			.toHaveTextContent('dal3 ingredients · no steps yetkeep writing')
+			.toHaveTextContent('daldraft · 3 ingredients · no steps yet')
 		await expect
-			.element(
-				screen
-					.getByRole('region', { name: 'your recipes' })
-					.getByRole('link', { name: /dal/ }),
-			)
-			.not.toBeInTheDocument()
+			.element(screen.getByRole('link', { name: 'miso butter pasta' }))
+			.toBeVisible()
+		// Not among the finished ones as well.
+		expect(screen.getByRole('link', { name: /dal/ }).elements()).toHaveLength(1)
 		await expectIsolatedScreenshot(drafts, 'shelf-drafts')
 	})
 
@@ -739,7 +481,7 @@ describe('recipes shelf', () => {
 		})
 	})
 
-	test('captures the shelf with a draft and a saved recipe', async () => {
+	test('captures your own recipes with a draft', async () => {
 		// The command glyph comes from whichever system font has it, so only the
 		// ctrl hint can be compared across machines. The hint test asserts the Mac
 		// text instead.
@@ -755,6 +497,7 @@ describe('recipes shelf', () => {
 			session: testSession,
 		})
 
+		await screen.getByRole('button', { name: 'made by you' }).click()
 		await expect
 			.element(screen.getByRole('link', { name: /dal/ }))
 			.toBeVisible()

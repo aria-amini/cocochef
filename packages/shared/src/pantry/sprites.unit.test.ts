@@ -188,6 +188,14 @@ describe('ingredient sprites', () => {
 	})
 })
 
+// The sprite apart from the food's photo, which has tests of its own.
+function drawn(look: ReturnType<typeof ingredientItemLook>) {
+	if (!look) return look
+	const { photo: _photo, ...sprite } = look
+
+	return sprite
+}
+
 describe('recolourable sprites', () => {
 	test.each([
 		['2 tbsp white vinegar', 'oil-bottle', '#E4EEF0'],
@@ -220,18 +228,22 @@ describe('recolourable sprites', () => {
 		['1 cup whole milk yogurt', 'tub', '#F5F1E6'],
 		['2 tsp vanilla extract', 'dropper-bottle', '#4A2A14'],
 	])('paints %s as %s in %s', (name, key, tint) => {
-		expect(ingredientItemLook(name)).toEqual({ key, tint })
+		expect(drawn(ingredientItemLook(name))).toEqual({ key, tint })
 	})
 
 	test('a second measure does not hide the food', () => {
 		expect(
-			ingredientItemLook(ingredientSubject('1 cup / 240 ml orange juice')),
+			drawn(
+				ingredientItemLook(ingredientSubject('1 cup / 240 ml orange juice')),
+			),
 		).toEqual({ key: 'tumbler', tint: '#F08A1A' })
 	})
 
 	test('leaves a food that is not recolourable unpainted', () => {
-		expect(ingredientItemLook('1 lime')).toEqual({ key: 'lime' })
-		expect(ingredientItemLook('2 cups celery')).toEqual({ key: 'celery' })
+		expect(drawn(ingredientItemLook('1 lime'))).toEqual({ key: 'lime' })
+		expect(drawn(ingredientItemLook('2 cups celery'))).toEqual({
+			key: 'celery',
+		})
 		expect(ingredientItemLook('a mystery ingredient')).toBeUndefined()
 	})
 
@@ -257,16 +269,16 @@ describe('recolourable sprites', () => {
 	})
 
 	test('paints a pantry item by name, but never over a chosen container', () => {
-		expect(resolveSpriteLook('white vinegar')).toEqual({
+		expect(drawn(resolveSpriteLook('white vinegar'))).toEqual({
 			key: 'oil-bottle',
 			tint: '#E4EEF0',
 		})
 		// A chosen sprite keeps its container, in that container's colour.
-		expect(resolveSpriteLook('white vinegar', 'vinegar')).toEqual({
+		expect(drawn(resolveSpriteLook('white vinegar', 'vinegar'))).toEqual({
 			key: 'oil-bottle',
 			tint: '#D8C48A',
 		})
-		expect(resolveSpriteLook('apple')).toEqual({ key: 'apple' })
+		expect(drawn(resolveSpriteLook('apple'))).toEqual({ key: 'apple' })
 	})
 
 	test('keeps everything on the spice rack in one jar, and fresh plants fresh', () => {

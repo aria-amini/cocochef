@@ -2,59 +2,37 @@ import {
 	useInProgressRow,
 	type Planned,
 } from '@cocochef/shared/cooking/use-in-progress-row'
-import { useInProgress } from '@cocochef/shared/cooking/use-plans'
 import { sizedPhoto } from '@cocochef/shared/photos/sized'
 import { tileColorFor, tileColors } from '@cocochef/shared/recipes/tile-color'
-import { CheckIcon, TrashIcon } from '@phosphor-icons/react'
+import { TrashIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
-import { useId, useRef } from 'react'
 
-import { AnyLeft } from '@/components/recipe-cook'
 import { RecipeGlyph } from '@/components/recipe-glyph'
 import { RecipeMenu } from '@/components/recipe-menu'
-import { ReadinessMark } from '@/components/recipe-ready'
+import { SiteName } from '@/components/site-icon'
+import { StageBadge } from '@/components/stage-badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils/ui'
 
-// The recipes being shopped for and still to cook: on from the first food
-// sent to the list, off once cooked. Each says how far along its shop is.
-export function InProgress() {
-	const recipes = useInProgress(true)
-	const headingId = useId()
-
-	if (!recipes.data?.length) return null
+// The other dishes being made, under the one home leads with, each saying how
+// far along it is.
+export function InProgress({ recipes }: { recipes: readonly Planned[] }) {
+	if (!recipes.length) return null
 
 	return (
-		<section aria-labelledby={headingId} className="flex flex-col gap-3">
-			<h2
-				id={headingId}
-				className="flex items-baseline justify-between text-lg font-semibold"
-			>
-				in progress
-				<span className="text-muted-foreground text-sm font-bold tabular-nums">
-					{recipes.data.length}
-				</span>
-			</h2>
-			<ul className="bg-card border-border flex flex-col rounded-xl border px-4">
-				{recipes.data.map((planned) => (
-					<InProgressRow key={planned.recipeId} planned={planned} />
-				))}
-			</ul>
-		</section>
+		<ul className="flex flex-col gap-3">
+			{recipes.map((planned) => (
+				<InProgressRow key={planned.recipeId} planned={planned} />
+			))}
+		</ul>
 	)
 }
 
 function InProgressRow({ planned }: { planned: Planned }) {
-	const row = useRef<HTMLLIElement>(null)
-
-	const { readiness, skipping, askedSince, keep, drop, done } =
-		useInProgressRow(planned)
+	const { stage, skipping, askedSince, keep, drop } = useInProgressRow(planned)
 
 	return (
-		<li
-			ref={row}
-			className="border-border flex flex-col gap-3 border-b py-3 last:border-0"
-		>
+		<li className="bg-card border-border flex flex-col gap-3 rounded-xl border p-2.5">
 			<div className="flex items-center gap-2">
 				<Link
 					to="/recipes/$recipeId"
@@ -79,10 +57,11 @@ function InProgressRow({ planned }: { planned: Planned }) {
 						</span>
 					)}
 					<span className="flex min-w-0 flex-col gap-1">
-						<span className="truncate font-bold">{planned.title}</span>
-						{readiness ? (
-							<ReadinessMark state={readiness.state} label={readiness.label} />
-						) : null}
+						<span className="truncate font-bold lowercase">
+							{planned.title}
+						</span>
+						<SiteName url={planned.sourceUrl} name={planned.siteName} />
+						{stage ? <StageBadge stage={stage} /> : null}
 						{skipping ? (
 							<span className="text-muted-foreground text-xs font-semibold">
 								{skipping}
@@ -90,22 +69,15 @@ function InProgressRow({ planned }: { planned: Planned }) {
 						) : null}
 					</span>
 				</Link>
-				{/* Cooked, or not happening: either, without opening it. */}
 				<RecipeMenu
 					label={`${planned.title} options`}
 					size="size-10"
 					items={[
 						{
-							key: 'done',
-							label: 'done cooking',
-							icon: CheckIcon,
-							onSelect: done.start,
-						},
-						{
 							key: 'remove',
 							label: 'remove',
 							icon: TrashIcon,
-							onSelect: drop,
+							onSelect: () => void drop(),
 						},
 					]}
 				/>
@@ -120,19 +92,11 @@ function InProgressRow({ planned }: { planned: Planned }) {
 						<Button variant="outline" onClick={keep}>
 							yes
 						</Button>
-						<Button variant="outline" onClick={drop}>
+						<Button variant="outline" onClick={() => void drop()}>
 							no, remove it
 						</Button>
 					</span>
 				</div>
-			) : null}
-			{done.asking ? (
-				<AnyLeft
-					anchor={() => row.current}
-					fresh={done.fresh}
-					onClose={done.stopAsking}
-					onDone={(usedUp) => void done.finish(usedUp)}
-				/>
 			) : null}
 		</li>
 	)

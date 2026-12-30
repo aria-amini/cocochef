@@ -1,4 +1,5 @@
 import { ingredientCategory } from '@cocochef/shared/recipes/ingredient-groups'
+import { idleHome } from '@tests/support/fixtures/home-now'
 import { renderRoute } from '@tests/support/render/route'
 import {
 	expectIsolatedScreenshot,
@@ -22,6 +23,9 @@ type Item = {
 // A read of the list the test holds back, to play a slow connection.
 type HeldRead = { held?: Promise<void> | undefined }
 
+// The same for a tick, which lands once let go.
+type HeldTick = { held?: Promise<void> | undefined }
+
 const list = vi.hoisted(() => {
 	const items: Item[] = []
 
@@ -32,7 +36,16 @@ const list = vi.hoisted(() => {
 	// The next read of the list waits for this.
 	const read: HeldRead = {}
 
-	return { items, signedOut: false, stocked, read }
+	// The next tick waits for this.
+	const tick: HeldTick = {}
+
+	// Each tick and untick, in the order it landed.
+	const ticks: boolean[] = []
+
+	// Clearing the cart waits for this.
+	const clear: HeldRead = {}
+
+	return { items, signedOut: false, stocked, read, tick, ticks, clear }
 })
 
 const make = (text: string, extra: Partial<Item> = {}): Item => ({
@@ -96,20 +109,30 @@ vi.mock('@/lib/groceries/server', () => ({
 	},
 	countWaitingGroceries: () =>
 		Promise.resolve(list.items.filter((item) => !item.checkedAt).length),
-	addGroceries: ({ data }: { data: { text: string }[] }) => {
-		const added = data.map((row) => make(row.text))
+	// Under the id it was sent, as the server keeps it.
+	addGroceries: ({ data }: { data: { id: string; text: string }[] }) => {
+		const added = data.map((row) => make(row.text, { id: row.id }))
 		list.items = [...list.items, ...added]
 
 		return Promise.resolve(added)
 	},
-	setGroceryChecked: ({ data }: { data: { id: string; checked: boolean } }) => {
+	setGroceryChecked: async ({
+		data,
+	}: {
+		data: { id: string; checked: boolean }
+	}) => {
+		const { held } = list.tick
+		list.tick.held = undefined
+		await held
+		list.ticks.push(data.checked)
+
 		list.items = list.items.map((item) =>
 			item.id === data.id
 				? { ...item, checkedAt: data.checked ? new Date() : null }
 				: item,
 		)
 
-		return Promise.resolve(null)
+		return null
 	},
 	renameGrocery: ({ data }: { data: { id: string; text: string } }) => {
 		list.items = list.items.map((item) =>
@@ -125,20 +148,36 @@ vi.mock('@/lib/groceries/server', () => ({
 
 		return Promise.resolve()
 	},
-	clearCheckedGroceries: () => {
+	clearCheckedGroceries: async () => {
+		await list.clear.held
 		const ticked = list.items.filter((item) => item.checkedAt)
 		list.stocked.push(...ticked.map((item) => item.id))
 		list.items = list.items.filter((item) => !item.checkedAt)
 
-		return Promise.resolve({
+		return {
 			cleared: ticked.length,
 			restocked: 0,
 			added: ticked.length,
 			undo: { lines: [], topped: [], made: [] },
-		})
+		}
 	},
 	restoreCart: () => Promise.resolve([]),
 	leaveGrocery: vi.fn(),
+}))
+
+// Home, where a finished shop ends.
+vi.mock('@/lib/home/server', () => ({ homeNow: async () => idleHome }))
+
+vi.mock('@/lib/cooking/server', async (importOriginal) => ({
+	...(await importOriginal<typeof import('@/lib/cooking/server')>()),
+	getCooking: async () => null,
+	listInProgress: async () => [],
+}))
+
+vi.mock('@/lib/discover/server', () => ({
+	dinnerRows: async () => ({ uses: null, quick: [], popular: [] }),
+	searchRecipes: async () => ({ results: [] }),
+	popularRecipes: async () => ({ results: [] }),
 }))
 
 // The row items are added in, at the end of the list: opened by the add row,
@@ -146,7 +185,7 @@ vi.mock('@/lib/groceries/server', () => ({
 async function addField(
 	screen: Awaited<ReturnType<typeof renderRoute>>['screen'],
 ) {
-	await screen.getByRole('button', { name: 'add grocery item' }).click()
+	await screen.getByRole('button', { name: 'add something' }).click()
 
 	return screen.getByRole('combobox', { name: 'add an item' })
 }
@@ -175,7 +214,10 @@ describe('groceries', () => {
 		list.items = []
 		list.signedOut = false
 		list.read.held = undefined
+		list.tick.held = undefined
+		list.clear.held = undefined
 		list.stocked.length = 0
+		list.ticks.length = 0
 		kept.items = []
 		sharing.link = null
 		sharing.shown = null
@@ -188,25 +230,25 @@ describe('groceries', () => {
 		})
 
 		await expect
-			.element(screen.getByRole('region', { name: 'groceries' }))
+			.element(screen.getByRole('heading', { name: 'nothing to buy' }))
 			.toBeVisible()
 		// Nothing to change, so no menu to change it by.
 		await expect
 			.element(screen.getByRole('button', { name: 'list options' }))
 			.not.toBeInTheDocument()
-		// Nothing in the cart, so nothing to put away.
+		// Nothing in the cart, so no shop to finish.
 		await expect
-			.element(screen.getByRole('button', { name: 'put away' }))
+			.element(screen.getByRole('button', { name: 'done shopping' }))
 			.not.toBeInTheDocument()
 		await expectPageScreenshot(screen.container, 'groceries-empty')
 
-		await screen.getByRole('button', { name: 'add grocery item' }).click()
+		await screen.getByRole('button', { name: 'add something' }).click()
 		await expect
 			.element(screen.getByRole('combobox', { name: 'add an item' }))
 			.toHaveFocus()
 	})
 
-	test('shelves the list by aisle, and moves what is ticked into the kitchen', async () => {
+	test('shelves the list by aisle, and ticks a food where it is', async () => {
 		list.items = [
 			make('2 cloves garlic', {
 				recipes: [{ id: 'recipe-1', title: 'miso butter pasta' }],
@@ -226,15 +268,15 @@ describe('groceries', () => {
 			name: 'vegetables & herbs',
 		})
 
-		const completed = screen.getByRole('region', { name: 'in your cart' })
-
 		await expect
 			.element(vegetables.getByRole('checkbox', { name: '1 onion' }))
 			.toBeVisible()
-		// Nothing is ticked yet: nothing in the kitchen, and nothing to put away.
-		await expect.element(completed).not.toBeInTheDocument()
 		await expect
-			.element(screen.getByRole('button', { name: 'put away' }))
+			.element(screen.getByRole('heading', { name: '3 to buy' }))
+			.toBeVisible()
+		// Nothing is ticked yet, so there is no shop to finish.
+		await expect
+			.element(screen.getByRole('button', { name: 'done shopping' }))
 			.not.toBeInTheDocument()
 		await expectPageScreenshot(screen.container, 'groceries')
 
@@ -257,36 +299,21 @@ describe('groceries', () => {
 				.all()
 				.map((box) => box.element().getAttribute('aria-label'))
 
-		// A ticked item holds still while ticking goes on, so the next tap lands
-		// where it was aimed, then moves to the completed box.
+		// A ticked item stays put, so the next tap lands where it was aimed, and
+		// the list says how much is left.
 		await screen.getByRole('checkbox', { name: '2 cloves garlic' }).click()
 		await expect
 			.element(screen.getByRole('checkbox', { name: '2 cloves garlic' }))
 			.toBeChecked()
-		expect(order()).toEqual(['2 cloves garlic', '1 onion'])
-		await expect.poll(order, { timeout: 3000 }).toEqual(['1 onion'])
 		await expect
-			.element(completed.getByRole('checkbox', { name: '2 cloves garlic' }))
-			.toBeChecked()
+			.element(screen.getByRole('heading', { name: '3 to buy' }))
+			.toBeVisible()
+		await expect.element(screen.getByText('3 stay on your list')).toBeVisible()
 		await settled()
+		expect(order()).toEqual(['2 cloves garlic', '1 onion'])
 		await expectPageScreenshot(screen.container, 'groceries-shopping')
-
-		// A tick only puts it in the cart, and the header says how far along.
-		await expect
-			.element(screen.getByText(', 1 of 4 in your cart'))
-			.toBeInTheDocument()
+		// A tick only puts it in the cart.
 		expect(list.stocked).toEqual([])
-
-		// One tap on the bar puts the cart away in the kitchen.
-		await expect.element(screen.getByText('1 in your cart')).toBeVisible()
-		await screen.getByRole('button', { name: 'put away' }).click()
-		await expect.element(completed).not.toBeInTheDocument()
-		expect(list.stocked).toHaveLength(1)
-		expect(list.items.map((item) => item.text)).toEqual([
-			'2 tbsp butter',
-			'1 onion',
-			'paprika',
-		])
 	})
 
 	test('does not add an item already waiting, and takes one back out of the cart', async () => {
@@ -315,7 +342,7 @@ describe('groceries', () => {
 		expect(list.items).toHaveLength(2)
 	})
 
-	test('in the shop, a tap anywhere on a row ticks it, and a tap in the completed box takes it back', async () => {
+	test('in the shop, a tap anywhere on a row ticks it, and another takes it back', async () => {
 		list.items = [make('1 onion'), make('milk')]
 
 		const { screen } = await renderRoute({
@@ -323,36 +350,19 @@ describe('groceries', () => {
 			session,
 		})
 
+		const onion = screen.getByRole('checkbox', { name: '1 onion' })
+
 		// The name is part of the target: there is nothing to open in the shop.
-		await screen.getByText('1 onion').click()
+		await screen.getByText('onion', { exact: true }).click()
 		await expect.poll(() => list.items[0]?.checkedAt).toBeInstanceOf(Date)
+		await expect.element(onion).toBeChecked()
 		await expect
 			.element(screen.getByRole('textbox', { name: /name of/ }))
 			.not.toBeInTheDocument()
 
-		// Once the ticking settles it sits in the completed box, and an aisle with
-		// nothing left to find goes.
-		const completed = screen.getByRole('region', { name: 'in your cart' })
-
-		await expect
-			.element(completed.getByRole('checkbox', { name: '1 onion' }), {
-				timeout: 3000,
-			})
-			.toBeChecked()
-		await expect
-			.element(screen.getByRole('region', { name: 'vegetables & herbs' }))
-			.not.toBeInTheDocument()
-
-		await completed.getByText('1 onion').click()
+		await screen.getByText('onion', { exact: true }).click()
 		await expect.poll(() => list.items[0]?.checkedAt).toBeNull()
-		await expect
-			.element(
-				screen
-					.getByRole('region', { name: 'vegetables & herbs' })
-					.getByRole('checkbox', { name: '1 onion' }),
-				{ timeout: 3000 },
-			)
-			.not.toBeChecked()
+		await expect.element(onion).not.toBeChecked()
 	})
 
 	test('keeps ticks shown while the list is slow to read again', async () => {
@@ -376,7 +386,7 @@ describe('groceries', () => {
 		list.read.held = new Promise((resolve) => {
 			arrive = resolve
 		})
-		await screen.getByText('1 onion').click()
+		await screen.getByText('onion', { exact: true }).click()
 		await expect.poll(() => list.items[0]?.checkedAt).toBeInstanceOf(Date)
 		await screen.getByText('milk').click()
 		await expect.poll(() => list.items[1]?.checkedAt).toBeInstanceOf(Date)
@@ -389,6 +399,49 @@ describe('groceries', () => {
 		expect(ticked('1 onion')).toBe(true)
 		expect(ticked('milk')).toBe(true)
 	})
+
+	// Home ticks beside the dinners, which a phone has no room for.
+	test.runIf(window.innerWidth >= 1024)(
+		'an untick here lands after a slow tick made on home',
+		async () => {
+			list.items = [make('1 onion'), make('milk')]
+
+			const { router, screen } = await renderRoute({
+				path: '/groceries',
+				session,
+			})
+
+			const onion = screen.getByRole('checkbox', { name: '1 onion' })
+			const toBuy = screen.getByRole('heading', { name: '2 to buy' })
+
+			await expect.element(toBuy).toBeVisible()
+			await router.navigate({ to: '/' })
+			await expect.element(toBuy).not.toBeInTheDocument()
+
+			let arrive = () => {}
+
+			list.tick.held = new Promise((resolve) => {
+				arrive = resolve
+			})
+
+			try {
+				await onion.click()
+				await expect.poll(() => list.tick.held).toBeUndefined()
+
+				// Back on the page as it was left, the tick still on its way: ticked
+				// and unticked there, the onion isn't in the cart.
+				void router.navigate({ to: '/groceries' })
+				await expect.element(toBuy).toBeVisible()
+				await onion.click()
+				await onion.click()
+			} finally {
+				arrive()
+			}
+
+			await expect.poll(() => list.ticks).toEqual([true, true, false])
+			expect(list.items[0]?.checkedAt).toBeNull()
+		},
+	)
 
 	test('editing, changes each item in place', async () => {
 		list.items = [
@@ -406,8 +459,9 @@ describe('groceries', () => {
 			session,
 		})
 
-		// In the shop a row is the food's name alone: the recipes it is for are
+		// In the shop a row says only how many dishes it is for: which ones is
 		// said where the list is changed.
+		await expect.element(screen.getByText(/for 2 dishes/)).toBeVisible()
 		await expect
 			.element(screen.getByText('french onion soup'))
 			.not.toBeInTheDocument()
@@ -484,7 +538,7 @@ describe('groceries', () => {
 			.not.toBeInTheDocument()
 	})
 
-	test('keeps what is ticked in a box that folds', async () => {
+	test('says when everything is in the cart', async () => {
 		list.items = [make('1 onion'), make('soy sauce', { checkedAt: new Date() })]
 
 		const { screen } = await renderRoute({
@@ -492,64 +546,65 @@ describe('groceries', () => {
 			session,
 		})
 
-		const completed = screen.getByRole('region', { name: 'in your cart' })
-		const fold = completed.getByRole('button', { name: /in your cart/ })
-
-		await expect.element(fold).toHaveAttribute('aria-expanded', 'true')
-		await expect
-			.element(completed.getByRole('checkbox', { name: 'soy sauce' }))
-			.toBeChecked()
-
-		// Its name folds it to one line with a count, and opens it again.
-		await fold.click()
-		await expect.element(fold).toHaveAttribute('aria-expanded', 'false')
-		await expect.element(completed.getByText('· 1')).toBeVisible()
-		await expect
-			.element(completed.getByRole('checkbox', { name: 'soy sauce' }))
-			.not.toBeInTheDocument()
-		await fold.click()
-		await expect
-			.element(completed.getByRole('checkbox', { name: 'soy sauce' }))
-			.toBeChecked()
-
-		// With everything ticked, only the kitchen's box is left.
+		await expect.element(screen.getByText('1 stays on your list')).toBeVisible()
 		await screen.getByRole('checkbox', { name: '1 onion' }).click()
 		await expect
-			.element(completed.getByRole('checkbox', { name: '1 onion' }), {
-				timeout: 3000,
-			})
-			.toBeChecked()
-		await expect
-			.element(screen.getByRole('region', { name: 'vegetables & herbs' }))
-			.not.toBeInTheDocument()
+			.element(screen.getByRole('heading', { name: 'all in the cart' }))
+			.toBeVisible()
 		await settled()
 		await expectPageScreenshot(screen.container, 'groceries-done')
 	})
 
-	test('puts the whole cart away in one tap, and says so', async () => {
+	test('done shopping puts the cart away, says so, and goes home', async () => {
 		const milk = make('milk', { checkedAt: new Date() })
 		const eggs = make('eggs', { checkedAt: new Date() })
 		list.items = [milk, eggs, make('1 onion')]
 
-		const { screen } = await renderRoute({
+		const { screen, router } = await renderRoute({
 			path: '/groceries',
 			session,
 		})
 
-		await expect.element(screen.getByText('2 in your cart')).toBeVisible()
-		await screen.getByRole('button', { name: 'put away' }).click()
+		await screen.getByRole('button', { name: 'done shopping' }).click()
 
 		await expect
-			.element(screen.getByRole('region', { name: 'in your cart' }))
-			.not.toBeInTheDocument()
+			.element(screen.getByText('put 2 things in your pantry'))
+			.toBeVisible()
+		await expect.poll(() => router.state.location.pathname).toBe('/')
+		// Home's code is loaded here for the first time, which takes a while.
 		await expect
-			.element(screen.getByRole('button', { name: 'put away' }))
-			.not.toBeInTheDocument()
-		await expect
-			.element(screen.getByText('put 2 items away in on hand'))
+			.element(screen.getByRole('button', { name: 'find a recipe' }), {
+				timeout: 10_000,
+			})
 			.toBeVisible()
 		expect(list.stocked).toEqual([milk.id, eggs.id])
+		// What wasn't bought stays listed.
 		expect(list.items.map((item) => item.text)).toEqual(['1 onion'])
+	})
+
+	test('done shopping stays where the cook went meanwhile', async () => {
+		list.items = [make('milk', { checkedAt: new Date() })]
+		let resolve: () => void = () => undefined
+
+		const promise = new Promise<void>((done) => {
+			resolve = done
+		})
+
+		list.clear.held = promise
+
+		const { screen, router } = await renderRoute({
+			path: '/groceries',
+			session,
+		})
+
+		await screen.getByRole('button', { name: 'done shopping' }).click()
+		// The kitchen waits for the list to settle, so its page is still loading.
+		void router.navigate({ to: '/pantry' })
+		await expect.poll(() => router.state.location.pathname).toBe('/pantry')
+		resolve()
+		await expect.poll(() => list.stocked).toHaveLength(1)
+		await new Promise((done) => setTimeout(done, 200))
+		expect(router.state.location.pathname).toBe('/pantry')
 	})
 
 	test('finishes a food from its first letters, and steps its amount', async () => {
@@ -597,7 +652,7 @@ describe('groceries', () => {
 		await userEvent.keyboard('{Enter}')
 		await expect.element(field).not.toBeInTheDocument()
 		await expect
-			.element(screen.getByRole('button', { name: 'add grocery item' }))
+			.element(screen.getByRole('button', { name: 'add something' }))
 			.toBeVisible()
 		expect(list.items.map((item) => item.text)).toEqual(['milk'])
 	})
@@ -678,7 +733,7 @@ describe('groceries', () => {
 			session,
 		})
 
-		await screen.getByRole('button', { name: 'add grocery item' }).click()
+		await screen.getByRole('button', { name: 'add something' }).click()
 
 		const field = screen.getByRole('combobox', { name: 'add an item' })
 

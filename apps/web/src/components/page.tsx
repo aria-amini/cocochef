@@ -95,7 +95,7 @@ export function BackToSearch({ query }: { query: string }) {
 					void router.navigate({ to: '/', search: query ? { q: query } : {} })
 			}}
 		>
-			{query ? 'back to results' : 'back to home'}
+			{query ? 'back to results' : 'back'}
 		</BackButton>
 	)
 }
@@ -112,10 +112,14 @@ export const BarAccount = React.createContext<React.ReactNode>(null)
 export function BackBar({
 	children,
 	end,
+	over = false,
 }: {
 	children: React.ReactNode
 	// What the page offers, quietly, across from the way back.
 	end?: React.ReactNode
+	// On a phone, laid over the photo the page opens on: no bar, only its
+	// buttons, each on a chip of its own.
+	over?: boolean
 }) {
 	const hidden = useScrollHidden()
 	const account = React.useContext(BarAccount)
@@ -125,13 +129,15 @@ export function BackBar({
 			className={cn(
 				'border-border bg-background sticky top-[env(safe-area-inset-top,0px)] z-20 -mx-6 -mt-6 mb-4 flex min-h-14 items-center justify-between gap-3 border-b px-6 motion-safe:transition-transform md:static md:m-0 md:mb-2 md:min-h-0 md:border-0 md:p-0',
 				hidden && 'max-md:-translate-y-full',
+				over &&
+					'max-md:*:bg-background max-md:*:shadow-md max-md:-mb-14 max-md:border-0 max-md:bg-transparent max-md:px-4 max-md:*:rounded-full max-md:[&>*:first-child]:justify-center',
 			)}
 		>
 			{children}
 			<div className="flex items-center gap-2">
 				{end ? <div className="flex items-center gap-1">{end}</div> : null}
 				{/* A phone's header gives way to this bar, so the account comes
-				    along; on desktop it lives in the sidebar. */}
+				    along; on desktop it is in the header. */}
 				{account ? <div className="md:hidden">{account}</div> : null}
 			</div>
 		</div>

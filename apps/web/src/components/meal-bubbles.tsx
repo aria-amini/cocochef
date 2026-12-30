@@ -2,6 +2,7 @@ import { Checkbox } from '@base-ui/react/checkbox'
 import { Popover } from '@base-ui/react/popover'
 import type { PartCount } from '@cocochef/shared/assistant/meal-parts'
 import { pickTree } from '@cocochef/shared/assistant/pick-tree'
+import { resolveSpriteLook } from '@cocochef/shared/pantry/sprites'
 import {
 	BoneIcon,
 	GlobeHemisphereWestIcon,
@@ -9,6 +10,7 @@ import {
 	CheckIcon,
 	FunnelSimpleIcon,
 	MinusIcon,
+	PepperIcon,
 	XIcon,
 } from '@phosphor-icons/react'
 import { useRef, useState } from 'react'
@@ -18,8 +20,12 @@ import { cn } from '@/lib/utils/ui'
 
 // Each bubble's mark, beside its name, in ink so it never outshouts the
 // food: the world for a country, a bone for protein.
-export const partGlyphs: Record<'cuisine' | 'protein', React.ReactNode> = {
+export const partGlyphs: Record<
+	'cuisine' | 'flavor' | 'protein',
+	React.ReactNode
+> = {
 	cuisine: <GlobeHemisphereWestIcon size={14} weight="bold" aria-hidden />,
+	flavor: <PepperIcon size={14} weight="bold" aria-hidden />,
 	protein: <BoneIcon size={14} weight="bold" aria-hidden />,
 }
 
@@ -46,10 +52,16 @@ const flagFiles = new Map(
 	).map(([path, url]) => [path.replace(/^.*\/|\.svg$/g, ''), url]),
 )
 
-export function Flag({ code }: { code: string }) {
+export function Flag({
+	code,
+	className = flagClassName,
+}: {
+	code: string
+	className?: string
+}) {
 	const url = flagFiles.get(code)
 
-	return url ? <img src={url} alt="" className={flagClassName} /> : null
+	return url ? <img src={url} alt="" className={className} /> : null
 }
 
 // What a bubble with picks says: the one picked, or the first and how many
@@ -231,7 +243,10 @@ function PickOptions({ group }: { group: FilterGroup }) {
 					{icon ? (
 						icon(option.name)
 					) : (
-						<PantrySprite look={{ key: option.sprite }} className="size-5" />
+						<PantrySprite
+							look={resolveSpriteLook(option.name)}
+							className="size-5"
+						/>
 					)}
 				</PickRow>
 			))}

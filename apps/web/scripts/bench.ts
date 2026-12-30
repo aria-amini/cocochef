@@ -306,10 +306,17 @@ async function tap(
 	)
 }
 
-// A cook's loop: the shelf, a recipe and back, the kitchen and its grocery
-// list, home, then the shelf and the same recipe again (pages already seen).
+// A cook's loop: the shelf, a recipe and back, the pantry, the grocery list,
+// home, then the shelf and the same recipe again (pages already seen).
 const tab = (name: string) => (page: Page) =>
 	page.getByRole('link', { name, exact: true }).locator('visible=true').first()
+
+// Its name counts what's still to buy.
+const groceries = (page: Page) =>
+	page
+		.getByRole('link', { name: /^groceries/ })
+		.locator('visible=true')
+		.first()
 
 const lentilSoup = (page: Page) =>
 	page
@@ -317,24 +324,19 @@ const lentilSoup = (page: Page) =>
 		.locator('visible=true')
 		.first()
 
-const groceries = (page: Page) =>
-	page
-		.getByRole('navigation', { name: 'kitchen' })
-		.getByRole('link', { name: /^groceries/ })
-
 const journey: [string, ((page: Page) => Locator) | 'back', RegExp][] = [
-	['→ my recipes', tab('my recipes'), /\/recipes$/],
+	['→ recipes', tab('recipes'), /\/recipes$/],
 	['→ a recipe', lentilSoup, /\/[^/]+\/lentil-soup$/],
 	['← back', 'back', /\/recipes$/],
-	['→ kitchen', tab('kitchen'), /\/kitchen$/],
-	['→ groceries', groceries, /\/kitchen\?view=groceries$/],
+	['→ pantry', tab('pantry'), /\/pantry$/],
+	['→ groceries', groceries, /\/groceries$/],
 	['→ home', tab('home'), /\/$/],
-	['→ my recipes again', tab('my recipes'), /\/recipes$/],
+	['→ recipes again', tab('recipes'), /\/recipes$/],
 	['→ recipe again', lentilSoup, /\/[^/]+\/lentil-soup$/],
 ]
 
-// Clearing a recipe off the shelf: from the finger lifting off "delete" in
-// the dialog to its tile gone. Each run uses up one of the spare recipes
+// Clearing a saved recipe off the shelf: from the finger lifting off its
+// bookmark to its tile gone. Each run uses up one of the spare recipes
 // scripts/bench-seed.sql makes, so seed again before each sitting.
 async function clearOff(page: Page): Promise<Row> {
 	await page.goto(new URL('/recipes', page.url()).href, { waitUntil: 'load' })
@@ -347,16 +349,10 @@ async function clearOff(page: Page): Promise<Row> {
 
 	const title = name.match(/spare \d+/)?.[0] ?? name
 
-	await page.getByRole('button', { name: 'select', exact: true }).click()
-
-	await page.getByRole('button', { name: title, exact: true }).click()
-	await page.getByRole('button', { name: 'delete', exact: true }).click()
-
-	const confirm = page
-		.getByRole('dialog')
-		.getByRole('button', { name: 'delete', exact: true })
-
-	await confirm.waitFor()
+	const unsave = page.getByRole('button', {
+		name: `unsave ${title}`,
+		exact: true,
+	})
 
 	// The shelf's read after the clear: a GET, where the delete is a POST.
 	const refreshed = page.waitForResponse(
@@ -366,10 +362,8 @@ async function clearOff(page: Page): Promise<Row> {
 		{ timeout: 30_000 },
 	)
 
-	const start = await fingerTap(page, confirm)
+	const start = await fingerTap(page, unsave)
 
-	// By its name, not its role: the open dialog hides the shelf from roles,
-	// and leaving select mode turns the tile back into a link.
 	const seen = await page.waitForFunction(
 		(name) =>
 			[...document.querySelectorAll('main h3')].some(
@@ -385,7 +379,7 @@ async function clearOff(page: Page): Promise<Row> {
 
 	// The tile leaves before the server has the change. A sample only counts
 	// if the clear went through, and waiting for that is outside the timing.
-	const said = page.getByText(/off your shelf|couldn't/)
+	const said = page.getByText(/taken off your recipes|couldn't/)
 
 	await said.first().waitFor({ timeout: 30_000 })
 
@@ -497,6 +491,13 @@ for (let run = 0; run < runs; run++) {
 		await page.waitForTimeout(1000)
 
 		for (const [name, target, path] of journey) {
+			// The shelf opens on the saved ones, which are the spares.
+			if (target === lentilSoup)
+				await page
+					.getByRole('button', { name: 'made by you' })
+					.locator('visible=true')
+					.click()
+
 			try {
 				add(taps, name, await tap(page, target, path))
 			} catch (cause) {

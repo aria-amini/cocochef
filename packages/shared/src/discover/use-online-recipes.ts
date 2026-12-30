@@ -39,7 +39,8 @@ const askedOf = (
 	query: string,
 	sort: RecipeSort | undefined,
 	picks: MealPicks,
-) => JSON.stringify([viewer, sort ?? '', query, picks])
+	minutes: number | undefined,
+) => JSON.stringify([viewer, sort ?? '', query, picks, minutes ?? 0])
 
 // A question answered lately, kept in the query client (one per visit, and
 // one per test), so a search come back to (back from a recipe, or retyped)
@@ -48,16 +49,19 @@ const answerKey = (asked: string) => ['search-answer', asked] as const
 
 // Searches cocochef's recipes for `query` once it settles, or sorted by `sort`,
 // every rated recipe; `picks` (kept in state, so one object while unchanged)
-// narrow every match on the server. Pass `undefined` to stay idle.
+// and `minutes` narrow every match on the server. Pass `undefined` to stay idle.
 export function useOnlineRecipes(
 	query: string | undefined,
 	sort?: RecipeSort,
 	picks: MealPicks = noPicks,
+	minutes?: number,
 ): OnlineSearch {
 	const viewer = authClient.useSession().data?.user.id ?? ''
 
 	const asked =
-		query === undefined ? undefined : askedOf(viewer, query, sort, picks)
+		query === undefined
+			? undefined
+			: askedOf(viewer, query, sort, picks, minutes)
 
 	const client = useQueryClient()
 
@@ -77,6 +81,7 @@ export function useOnlineRecipes(
 			? {
 					picks: {
 						cuisine: picks.cuisine && [...picks.cuisine],
+						flavor: picks.flavor && [...picks.flavor],
 						protein: picks.protein && [...picks.protein],
 						form: picks.form && [...picks.form],
 					},
@@ -86,13 +91,13 @@ export function useOnlineRecipes(
 		async function run(q: string) {
 			try {
 				const found = await searchRecipes({
-					data: { q: q.slice(0, 80), sort, ...asking },
+					data: { q: q.slice(0, 80), sort, minutes, ...asking },
 				})
 
 				if (cancelled) return
 
 				const done = {
-					asked: askedOf(viewer, q, sort, picks),
+					asked: askedOf(viewer, q, sort, picks, minutes),
 					results: found.results,
 					counts: found.counts,
 					failed: false,
@@ -103,7 +108,7 @@ export function useOnlineRecipes(
 			} catch {
 				if (!cancelled)
 					setSettled({
-						asked: askedOf(viewer, q, sort, picks),
+						asked: askedOf(viewer, q, sort, picks, minutes),
 						results: [],
 						failed: true,
 					})
@@ -116,7 +121,7 @@ export function useOnlineRecipes(
 			cancelled = true
 			clearTimeout(timer)
 		}
-	}, [client, viewer, query, sort, picks])
+	}, [client, viewer, query, sort, picks, minutes])
 
 	// Results belong to the question that fetched them; a new one starts empty.
 	// The last counts stay while the next ones load, so bubbles don't flicker;

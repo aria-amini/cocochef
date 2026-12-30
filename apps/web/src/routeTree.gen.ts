@@ -13,6 +13,7 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known.$'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppCookingRouteImport } from './routes/_app/cooking'
 import { Route as AppGroceriesRouteImport } from './routes/_app/groceries'
 import { Route as AppHomeRouteImport } from './routes/_app/home'
 import { Route as AppPrivacyRouteImport } from './routes/_app/privacy'
@@ -65,6 +66,11 @@ const DotwellKnownSplatRoute = DotwellKnownSplatRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCookingRoute = AppCookingRouteImport.update({
+  id: '/cooking',
+  path: '/cooking',
   getParentRoute: () => AppRoute,
 } as any)
 const AppGroceriesRoute = AppGroceriesRouteImport.update({
@@ -242,6 +248,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/mcp': typeof McpRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
+  '/cooking': typeof AppCookingRoute
   '/groceries': typeof AppGroceriesRoute
   '/home': typeof AppHomeRoute
   '/privacy': typeof AppPrivacyRoute
@@ -280,6 +287,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/mcp': typeof McpRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
+  '/cooking': typeof AppCookingRoute
   '/groceries': typeof AppGroceriesRoute
   '/home': typeof AppHomeRoute
   '/privacy': typeof AppPrivacyRoute
@@ -321,6 +329,7 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/mcp': typeof McpRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
+  '/_app/cooking': typeof AppCookingRoute
   '/_app/groceries': typeof AppGroceriesRoute
   '/_app/home': typeof AppHomeRoute
   '/_app/privacy': typeof AppPrivacyRoute
@@ -363,6 +372,7 @@ export interface FileRouteTypes {
     | '/'
     | '/mcp'
     | '/.well-known/$'
+    | '/cooking'
     | '/groceries'
     | '/home'
     | '/privacy'
@@ -401,6 +411,7 @@ export interface FileRouteTypes {
   to:
     | '/mcp'
     | '/.well-known/$'
+    | '/cooking'
     | '/groceries'
     | '/home'
     | '/privacy'
@@ -441,6 +452,7 @@ export interface FileRouteTypes {
     | '/_app'
     | '/mcp'
     | '/.well-known/$'
+    | '/_app/cooking'
     | '/_app/groceries'
     | '/_app/home'
     | '/_app/privacy'
@@ -521,6 +533,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/cooking': {
+      id: '/_app/cooking'
+      path: '/cooking'
+      fullPath: '/cooking'
+      preLoaderRoute: typeof AppCookingRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/groceries': {
@@ -777,6 +796,7 @@ const AppProfileRouteWithChildren = AppProfileRoute._addFileChildren(
 )
 
 interface AppRouteChildren {
+  AppCookingRoute: typeof AppCookingRoute
   AppGroceriesRoute: typeof AppGroceriesRoute
   AppHomeRoute: typeof AppHomeRoute
   AppPrivacyRoute: typeof AppPrivacyRoute
@@ -805,6 +825,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppCookingRoute: AppCookingRoute,
   AppGroceriesRoute: AppGroceriesRoute,
   AppHomeRoute: AppHomeRoute,
   AppPrivacyRoute: AppPrivacyRoute,

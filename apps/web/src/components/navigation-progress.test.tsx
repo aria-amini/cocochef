@@ -41,7 +41,7 @@ describe('page loading', () => {
 		})
 
 		await expect
-			.element(screen.getByRole('heading', { name: 'my recipes', level: 1 }))
+			.element(screen.getByRole('heading', { name: 'recipes', level: 1 }))
 			.toBeInTheDocument()
 
 		void router.navigate({ to: '/pantry' })
@@ -66,7 +66,7 @@ describe('page loading', () => {
 		await expect.element(screen.getByText('nothing here yet')).toBeVisible()
 		await router.navigate({ to: '/recipes' })
 		await expect
-			.element(screen.getByRole('heading', { name: 'my recipes', level: 1 }))
+			.element(screen.getByRole('heading', { name: 'recipes', level: 1 }))
 			.toBeInTheDocument()
 		await expect
 			.element(page.getByRole('progressbar', { name: 'loading page' }))

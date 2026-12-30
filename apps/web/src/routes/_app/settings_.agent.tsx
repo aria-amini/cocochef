@@ -2,14 +2,16 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
 
+import { AgentGuide } from '@/components/agent-guide'
 import { PageTitle } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import { authClient } from '@/lib/auth/client'
 import { getCurrentSession } from '@/lib/auth/session'
-import { readAgentRequest } from '@/lib/mcp/server'
+import { readAgentAddress, readAgentRequest } from '@/lib/mcp/server'
 
 // Where an agent such as Claude sends the cook to let it see their kitchen:
-// first to sign in (`start`), then to say yes (`request`).
+// first to sign in (`start`), then to say yes (`request`). On its own, how to
+// connect one.
 export const Route = createFileRoute('/_app/settings_/agent')({
 	validateSearch: z.object({
 		start: z.string().max(8000).optional(),
@@ -23,23 +25,29 @@ export const Route = createFileRoute('/_app/settings_/agent')({
 			})
 	},
 	loaderDeps: ({ search }) => ({ request: search.request }),
-	loader: ({ deps }) =>
-		deps.request ? readAgentRequest({ data: { request: deps.request } }) : null,
+	loader: async ({ deps }) => ({
+		asking: deps.request
+			? await readAgentRequest({ data: { request: deps.request } })
+			: null,
+		address: await readAgentAddress(),
+	}),
 	head: () => ({ meta: [{ title: 'connect an agent · cocochef' }] }),
 	component: Agent,
 })
 
 function Agent() {
 	const { start, request } = Route.useSearch()
-	const asking = Route.useLoaderData()
+	const { asking, address } = Route.useLoaderData()
 
 	return (
-		<main className="flex w-full max-w-xl flex-col gap-6 p-6 md:p-10">
+		<main className="mx-auto flex w-full max-w-xl flex-col gap-6 p-6 md:p-10">
 			<PageTitle>connect an agent</PageTitle>
 			{start ? (
 				<StartAgain start={start} />
 			) : request && asking ? (
 				<Approve request={request} {...asking} />
+			) : !request ? (
+				<AgentGuide address={address} />
 			) : (
 				<p>this link ran out. connect from your agent again.</p>
 			)}

@@ -2,24 +2,24 @@ import {
 	CookingPotIcon,
 	HouseIcon,
 	JarLabelIcon,
+	MagnifyingGlassIcon,
 	ShoppingCartIcon,
 } from '@phosphor-icons/react'
 import { Link, useMatches, useRouterState } from '@tanstack/react-router'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 
 import { AccountMenu, tabClassName } from '@/components/account-menu'
+import { AppName } from '@/components/app-name'
 import { GroceryCount, GroceryTabIcon } from '@/components/grocery-badge'
 import { markTabJump } from '@/lib/kept-match'
 import { useScrollHidden } from '@/lib/use-scroll-reveal'
 import { cn } from '@/lib/utils/ui'
 
-// Each tab's key is its path's name; the name on it says whose recipes the
-// shelf holds, since home finds new ones.
 const navItems = [
 	{ label: 'home', name: 'home', icon: HouseIcon, to: '/' },
 	{
 		label: 'recipes',
-		name: 'my recipes',
+		name: 'recipes',
 		icon: CookingPotIcon,
 		to: '/recipes',
 	},
@@ -39,7 +39,7 @@ type TabBarMode = 'none' | 'bar' | 'bar-own-fab'
 // (the router marks the tapped link `data-transitioning` until the page is
 // ready) so a slow load never reads as a dead tap.
 const navFeedbackClassName =
-	'group transition duration-100 active:bg-kitchen-yolk/50 motion-safe:active:scale-95 data-[transitioning=transitioning]:bg-kitchen-yolk/30'
+	'group transition duration-100 active:bg-kitchen-yolk/60 motion-safe:active:scale-95 data-[transitioning=transitioning]:bg-kitchen-yolk/30'
 
 const navIconFeedbackClassName =
 	'group-data-[transitioning=transitioning]:animate-pulse motion-reduce:animate-none'
@@ -100,7 +100,7 @@ let openedFrom: 'home' | 'recipes' | undefined
 
 // The tab a page belongs to. A recipe's page, wherever its address, lights
 // the tab it was opened from; reached straight from a link, a recipe of the
-// shelf's own (/recipes/…) lights my recipes and any other home.
+// shelf's own (/recipes/…) lights recipes and any other home.
 function useActiveTab(): (typeof navItems)[number]['label'] | undefined {
 	const matches = useMatches()
 
@@ -173,80 +173,102 @@ export function AppNav() {
 	return (
 		<>
 			<MobileHeader />
-			<Sidebar />
+			<TopBar />
 			<TabBar />
 		</>
 	)
 }
 
-function Sidebar() {
+// Where the header's search sits, on a wide screen: past the name and the
+// tabs, up to the account. Home lays its own box over the same place.
+const barClassName = 'mx-auto flex h-18 max-w-6xl items-center px-10'
+
+const barSearchClassName = 'ml-6 min-w-0 flex-1'
+
+const barNameClassName =
+	'font-heading mr-4 shrink-0 rounded-md text-2xl font-extrabold tracking-tight'
+
+// The app's header on a wide screen: its name, the tabs, a search from any
+// page, and the account, in the blue a phone's pages open with.
+function TopBar() {
 	const tab = useActiveTab()
+	const home = useHomeTarget()
+	const matches = useMatches()
+
+	if (matches.some((match) => match.staticData?.header === 'never')) return null
+
+	// Under a page's own search box, the link is only there to hold its place.
+	const covered = matches.some((match) => match.staticData?.ownSearch)
 
 	return (
-		<nav
-			aria-label="Primary"
-			className="border-foreground/20 bg-background sticky top-0 hidden h-dvh w-48 shrink-0 flex-col items-stretch gap-1.5 border-r px-3 py-6 md:flex"
-		>
-			<Link
-				to="/"
-				aria-label="cocochef"
-				className="mb-6 flex w-full shrink-0 items-center gap-2 rounded-md border border-transparent py-2 text-sm font-bold whitespace-nowrap"
-			>
-				<img
-					src="/logo.webp"
-					alt=""
-					width={96}
-					height={96}
-					className="size-7 shrink-0 rounded-md"
-				/>
-				cocochef
-			</Link>
-			{navItems.map(({ label, name, icon: Icon, to }) => {
-				const active = tab === label
-
-				return (
-					<Link
-						key={to}
-						{...tabTarget(to, active)}
-						aria-current={active ? 'page' : undefined}
-						className={cn(
-							navFeedbackClassName,
-							'flex w-full shrink-0 items-center gap-2 border px-2.5 py-1.5 text-xs font-semibold rounded-md',
-							active
-								? 'border-foreground/15 bg-kitchen-yolk/30'
-								: 'border-transparent hover:bg-card focus-visible:border-border',
-						)}
-					>
-						{/* A grid, so the icon sits on no text line and the rows stay even. */}
-						<span
-							className={cn(
-								'grid place-items-center',
-								navIconFeedbackClassName,
-							)}
-						>
-							{label === 'groceries' ? (
-								<GroceryTabIcon
-									icon={Icon}
-									size={18}
-									weight={active ? 'fill' : 'regular'}
-								/>
-							) : (
-								<Icon
-									size={18}
-									weight={active ? 'fill' : 'regular'}
-									aria-hidden
-								/>
-							)}
-						</span>
-						{name}
-						{label === 'groceries' ? <GroceryCount /> : null}
+		<header className="bg-frame text-frame-foreground sticky top-0 z-20 hidden md:block">
+			<div className={barClassName}>
+				<div className="flex w-sm shrink-0 items-center lg:w-xl">
+					<Link {...home} aria-label="cocochef" className={barNameClassName}>
+						<AppName />
 					</Link>
-				)
-			})}
-			<div className="mt-auto flex flex-col gap-4 pt-6">
-				<AccountMenu variant="rail" />
+					<nav aria-label="Primary" className="flex items-center gap-1">
+						{navItems.map(({ label, name, to }) => {
+							const active = tab === label
+
+							return (
+								<Link
+									key={to}
+									{...(to === '/' ? home : tabTarget(to, active))}
+									aria-current={active ? 'page' : undefined}
+									className={cn(
+										navFeedbackClassName,
+										'focus-visible:outline-frame-foreground flex min-h-10 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm font-semibold lg:px-3 lg:text-base',
+										active
+											? 'bg-kitchen-yolk text-foreground'
+											: 'hover:bg-frame-foreground/15',
+									)}
+								>
+									{name}
+									{label === 'groceries' ? <GroceryCount /> : null}
+								</Link>
+							)
+						})}
+					</nav>
+				</div>
+				<Link
+					to="/"
+					search={{ q: '' }}
+					inert={covered}
+					className={cn(
+						barSearchClassName,
+						'bg-card text-muted-foreground flex h-12 items-center gap-2.5 rounded-xl px-4 text-base',
+					)}
+				>
+					<MagnifyingGlassIcon
+						size={20}
+						weight="bold"
+						aria-hidden
+						className="text-foreground shrink-0"
+					/>
+					<span className="truncate">search any recipe</span>
+				</Link>
+				<div className="ml-4 flex w-14 shrink-0 justify-end">
+					<AccountMenu />
+				</div>
 			</div>
-		</nav>
+		</header>
+	)
+}
+
+// Home's own search box: in the page's blue on a phone, and in the header,
+// over its link to here, on a wide screen.
+export function InTopBar({ children }: { children: React.ReactNode }) {
+	return (
+		<div className="md:pointer-events-none md:fixed md:inset-x-0 md:top-0 md:z-30">
+			<div className="md:mx-auto md:flex md:h-18 md:max-w-6xl md:items-center md:px-10">
+				<div className="hidden w-sm shrink-0 md:block lg:w-xl" />
+				<div className="md:pointer-events-auto md:ml-6 md:min-w-0 md:flex-1">
+					{children}
+				</div>
+				<div className="ml-4 hidden w-14 shrink-0 md:block" />
+			</div>
+		</div>
 	)
 }
 
@@ -256,12 +278,10 @@ function MobileHeader() {
 	const mode = useTabBar()
 	const matches = useMatches()
 	const hidden = useScrollHidden()
+	const home = useHomeTarget()
 
 	// A page that leads with its own back bar has no use for the header.
-	if (
-		mode === 'none' ||
-		matches.some((match) => match.staticData?.header === 'none')
-	)
+	if (mode === 'none' || matches.some((match) => match.staticData?.header))
 		return null
 
 	return (
@@ -269,30 +289,38 @@ function MobileHeader() {
 		// out of the way while reading down, back on the way up.
 		<header
 			className={cn(
-				'border-border bg-background sticky top-[env(safe-area-inset-top,0px)] z-20 flex min-h-14 items-center justify-between border-b px-6 motion-safe:transition-transform md:hidden',
+				'bg-frame text-frame-foreground sticky top-[env(safe-area-inset-top,0px)] z-20 flex min-h-14 items-center justify-between px-6 motion-safe:transition-transform md:hidden',
 				hidden && '-translate-y-full',
 			)}
 		>
 			<Link
-				to="/"
+				{...home}
 				aria-label="cocochef"
-				className="flex min-h-11 items-center gap-2 rounded-md text-sm font-bold"
+				className="font-heading flex min-h-11 items-center gap-2 rounded-md text-xl font-extrabold tracking-tight"
 			>
-				<img
-					src="/logo.webp"
-					alt=""
-					width={96}
-					height={96}
-					className="size-7 shrink-0 rounded-md"
-				/>
-				cocochef
+				<AppName />
 			</Link>
-			<AccountMenu variant="avatar" />
+			<AccountMenu />
 		</header>
 	)
 }
 
-// A tab returns to where it was left, as a phone's tab bar does; tapped while
+// Home opens clean, with no search and from its top, however it was left; back
+// still finds the search. Tapped while on it, it takes the search's place.
+export function useHomeTarget() {
+	const there = useRouterState({
+		select: (state) => state.location.pathname === '/',
+	})
+
+	return {
+		to: '/',
+		search: {},
+		state: () => ({ homeStart: Date.now() }),
+		replace: there,
+	} as const
+}
+
+// Any other tab returns to where it was left, as a phone's tab bar does; tapped while
 // it is already shown, it goes back to its top.
 function tabTarget(to: (typeof navItems)[number]['to'], active: boolean) {
 	return {
@@ -309,6 +337,7 @@ function tabTarget(to: (typeof navItems)[number]['to'], active: boolean) {
 function TabBar() {
 	const visible = useTabBarVisible()
 	const tab = useActiveTab()
+	const home = useHomeTarget()
 
 	if (!visible) return null
 
@@ -316,7 +345,7 @@ function TabBar() {
 		<>
 			<nav
 				aria-label="Primary"
-				className="border-border bg-background pb-safe fixed inset-x-0 bottom-0 z-20 flex items-stretch border-t md:hidden"
+				className="border-border bg-background pb-safe fixed inset-x-0 bottom-0 z-20 flex items-stretch gap-1 border-t px-1 pt-1 md:hidden"
 			>
 				{navItems.map(({ label, name, icon: Icon, to }) => {
 					const active = tab === label
@@ -324,12 +353,13 @@ function TabBar() {
 					return (
 						<Link
 							key={to}
-							{...tabTarget(to, active)}
+							{...(to === '/' ? home : tabTarget(to, active))}
 							aria-current={active ? 'page' : undefined}
 							className={cn(
 								tabClassName,
 								navFeedbackClassName,
-								active ? 'bg-kitchen-yolk/30' : 'hover:bg-card',
+								'rounded-xl',
+								active ? 'bg-kitchen-yolk/50' : 'text-muted-foreground',
 							)}
 						>
 							<span

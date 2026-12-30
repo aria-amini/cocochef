@@ -42,8 +42,9 @@ const tintedKeys = new Set<string>(tintedSpriteKeys)
 
 export const isTintedSprite = (key: string) => tintedKeys.has(key)
 
-// A sprite and, for a tinted one, the colour to paint it.
-export type SpriteLook = { key: string; tint?: string }
+// A sprite and, for a tinted one, the colour to paint it; and the food's photo,
+// where there is one, which is shown in the sprite's place.
+export type SpriteLook = { key: string; tint?: string; photo?: string }
 
 type TintedKey = (typeof tintedSpriteKeys)[number]
 

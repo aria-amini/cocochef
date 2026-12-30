@@ -5,6 +5,7 @@ import {
 	Outlet,
 	Scripts,
 	createRootRouteWithContext,
+	useMatches,
 } from '@tanstack/react-router'
 import { Toaster } from 'sonner'
 
@@ -16,6 +17,8 @@ import appCss from '../styles.css?url'
 // offset stops at 600px, so the desktop offset is put back from md up in
 // styles.css.
 const tabBarOffset = 'calc(5rem + env(safe-area-inset-bottom))'
+
+const cookingFooterOffset = 'calc(5.5rem + env(safe-area-inset-bottom))'
 
 export const Route = createRootRouteWithContext<{
 	queryClient: QueryClient
@@ -56,6 +59,14 @@ export const Route = createRootRouteWithContext<{
 
 function RootComponent() {
 	const tabBar = useTabBarVisible()
+
+	// Cooking ends in a button a message must not cover.
+	const footed = useMatches({
+		select: (matches) =>
+			matches.some((match) => match.staticData?.header === 'never'),
+	})
+
+	const above = footed ? cookingFooterOffset : tabBarOffset
 	const { queryClient } = Route.useRouteContext()
 
 	return (
@@ -69,9 +80,10 @@ function RootComponent() {
 				</QueryClientProvider>
 				<Toaster
 					position="top-right"
-					{...(tabBar && {
-						offset: { bottom: tabBarOffset },
-						mobileOffset: { bottom: tabBarOffset },
+					className={footed ? 'over-footer' : ''}
+					{...((tabBar || footed) && {
+						offset: { bottom: above },
+						mobileOffset: { bottom: above },
 					})}
 					// Done is said with a small check, not a green slab; only a
 					// failure is loud.
@@ -90,7 +102,7 @@ function RootComponent() {
 						classNames: {
 							toast:
 								'floating bg-card text-foreground font-sans flex w-full items-center gap-3 px-4 py-3 text-sm font-semibold overflow-hidden',
-							error: 'bg-kitchen-tomato text-foreground',
+							error: 'bg-kitchen-tomato text-background',
 							// The words take the room, so the buttons sit together.
 							content: 'min-w-0 flex-1',
 							// Undo is a button to reach for, not a word in the line.

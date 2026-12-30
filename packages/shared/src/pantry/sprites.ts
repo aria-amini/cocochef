@@ -2,7 +2,9 @@ import { z } from 'zod'
 
 import { ingredientSubject } from '../recipes/ingredient-line'
 import { foodFamily } from './food-family'
+import { foodPhoto } from './food-photos'
 import type { PantryCategory } from './model'
+import { normalizeName, singularIngredientWords } from './plain-name'
 import {
 	isFreshPlant,
 	jarLook,
@@ -717,7 +719,13 @@ export function resolveSpriteLook(
 		standardLook({ key: resolveSpriteKey(name, spriteKey, category) })
 
 	// Whatever is kept with the spices is kept dried, in a jar.
-	return category === 'spices' ? jarLook(look) : look
+	return withPhoto(category === 'spices' ? jarLook(look) : look, name)
+}
+
+function withPhoto(look: SpriteLook, name: string): SpriteLook {
+	const photo = foodPhoto(name)
+
+	return photo ? { ...look, photo } : look
 }
 
 function resolveSpriteKey(
@@ -899,15 +907,18 @@ export function ingredientItemLook(name: string): SpriteLook | undefined {
 
 	if (!look) return undefined
 
-	return isFreshPlant(look) && driedWords.test(normalizeName(name))
-		? jarLook(look)
-		: look
+	return withPhoto(
+		isFreshPlant(look) && driedWords.test(normalizeName(name))
+			? jarLook(look)
+			: look,
+		mainFood(name),
+	)
 }
 
-function freshItemLook(name: string): SpriteLook | undefined {
-	// The food itself: the measuring is taken off, then everything from a
-	// comma, a bracket, "with ..." or "in oil/brine" on.
-	const main = normalizeName(
+// The food a line is about: the measuring is taken off, then everything from
+// a comma, a bracket, "with ..." or "in oil/brine" on.
+function mainFood(name: string) {
+	return normalizeName(
 		(ingredientSubject(name).split(/[,;(]/, 1)[0] ?? '')
 			.replace(
 				/\b(?:packed )?in (?:[\w-]+ )*(?:oil|brine|water|syrup|juice)\b.*$/i,
@@ -915,6 +926,10 @@ function freshItemLook(name: string): SpriteLook | undefined {
 			)
 			.replace(/\bwith\b.*$/i, ''),
 	)
+}
+
+function freshItemLook(name: string): SpriteLook | undefined {
+	const main = mainFood(name)
 
 	if (!main || name.trimStart().startsWith('#')) return undefined
 
@@ -955,30 +970,6 @@ function freshItemLook(name: string): SpriteLook | undefined {
 	if (family?.id === 'seed') return { key: 'fallback-grain' }
 
 	return match ? standardLook({ key: match.key }) : undefined
-}
-
-function singularIngredientWords(name: string) {
-	return name
-		.split(' ')
-		.map((word) => {
-			if (word.endsWith('ies')) return `${word.slice(0, -3)}y`
-
-			if (word.endsWith('oes')) return word.slice(0, -2)
-
-			if (word.endsWith('s') && !word.endsWith('ss')) return word.slice(0, -1)
-
-			return word
-		})
-		.join(' ')
-}
-
-function normalizeName(name: string) {
-	return name
-		.toLowerCase()
-		.normalize('NFD')
-		.replace(/\p{M}/gu, '')
-		.replace(/[^\p{L}\p{N}]+/gu, ' ')
-		.trim()
 }
 
 const spriteMatches = [

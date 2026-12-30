@@ -1,14 +1,19 @@
+import { toRestock } from '@cocochef/shared/groceries/restock'
 import { checkableStepIndexes } from '@cocochef/shared/recipes/step-groups'
 import { createServerFn } from '@tanstack/react-start'
 
 import { getAccountId } from '@/lib/auth/session'
-import { planIdsForUser } from '@/lib/cooking/plans'
+import {
+	inProgressWithPhotos,
+	myDishesWithPhotos,
+} from '@/lib/cooking/in-progress'
 import { listActiveCookingForUser } from '@/lib/cooking/repository'
+import { siteNameFor } from '@/lib/discover/sites'
 import { listGroceriesForUser } from '@/lib/groceries/repository'
+import { listAgentsForUser } from '@/lib/mcp/consent.server'
+import { pantryWithShelf } from '@/lib/pantry/server'
 import { getRecipeForUser } from '@/lib/recipes/repository'
-
-// A recipe left this long is a meal over, not one still cooking.
-const cookingLasts = 6 * 60 * 60 * 1000
+import { resolveStoredImage } from '@/lib/s3'
 
 // What the cook is in the middle of, for home to lead with: a recipe being
 // cooked, the step it is on and the one after; and a shop under way, with
@@ -24,19 +29,27 @@ export const homeNow = createServerFn({ method: 'GET' }).handler(async () => {
 			waiting: 0,
 			inProgress: 0,
 			loose: 0,
+			plans: [],
+			mine: [],
+			groceries: [],
+			foods: [],
+			restock: [],
+			hasAgent: false,
 		}
 
-	const [sessions, groceries, planned] = await Promise.all([
-		listActiveCookingForUser(accountId),
-		listGroceriesForUser(accountId),
-		planIdsForUser(accountId),
-	])
+	const [sessions, groceries, planned, pantry, mine, agents] =
+		await Promise.all([
+			listActiveCookingForUser(accountId),
+			listGroceriesForUser(accountId),
+			inProgressWithPhotos(accountId),
+			pantryWithShelf(accountId),
+			myDishesWithPhotos(accountId, 6),
+			listAgentsForUser(accountId),
+		])
 
-	const latest = sessions
-		.filter(
-			(session) => Date.now() - session.updatedAt.getTime() < cookingLasts,
-		)
-		.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())[0]
+	const latest = [...sessions].sort(
+		(a, b) => b.updatedAt.getTime() - a.updatedAt.getTime(),
+	)[0]
 
 	const recipe = latest
 		? await getRecipeForUser(accountId, latest.recipeId)
@@ -51,6 +64,11 @@ export const homeNow = createServerFn({ method: 'GET' }).handler(async () => {
 			? {
 					recipeId: latest.recipeId,
 					title: latest.title,
+					sourceUrl: recipe.sourceUrl,
+					siteName: siteNameFor(recipe.sourceUrl),
+					imageUrl: recipe.imageUrl
+						? await resolveStoredImage(recipe.imageUrl).catch(() => null)
+						: null,
 					minutesIn: Math.round(
 						(Date.now() - latest.startedAt.getTime()) / 60_000,
 					),
@@ -83,7 +101,29 @@ export const homeNow = createServerFn({ method: 'GET' }).handler(async () => {
 		// Lines no recipe in progress asks for, which only the list's own bar
 		// points to.
 		loose: left.filter(
-			(item) => !item.recipes.some((recipe) => planned.includes(recipe.id)),
+			(item) =>
+				!item.recipes.some((recipe) =>
+					planned.some((plan) => plan.recipeId === recipe.id),
+				),
 		).length,
+		// Both in full, so home leads with them from the first draw.
+		plans: planned,
+		mine,
+		groceries,
+		// What to offer the list when there's little on it.
+		restock: toRestock(pantry),
+		// An agent such as Claude can already look around.
+		hasAgent: agents.length > 0,
+		// What the kitchen has to cook with.
+		foods: pantry
+			.filter((item) => !item.expired && item.level !== 'out')
+			.map(({ name, brand, spriteKey, category, spoils, daysLeft }) => ({
+				name,
+				brand,
+				spriteKey,
+				category,
+				spoils,
+				daysLeft,
+			})),
 	}
 })

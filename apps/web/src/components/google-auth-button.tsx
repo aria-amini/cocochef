@@ -11,6 +11,7 @@ type GoogleAuthButtonProps = {
 	onClick?: () => void
 	isLoading?: boolean
 	variant?: 'default' | 'outline'
+	size?: 'default' | 'lg'
 	className?: string
 	children?: React.ReactNode
 	disabled?: boolean
@@ -21,6 +22,7 @@ export function GoogleAuthButton({
 	onClick,
 	isLoading: externalIsLoading,
 	variant = 'outline',
+	size = 'default',
 	className,
 	children = 'continue with google',
 	disabled = false,
@@ -34,6 +36,7 @@ export function GoogleAuthButton({
 			onClick={onClick ?? internal.signIn}
 			disabled={isLoading || disabled || !internal.isAvailable}
 			variant={variant}
+			size={size}
 			className={className}
 		>
 			{isLoading ? (

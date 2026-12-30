@@ -1,5 +1,5 @@
 import { categorizeIngredient } from '@cocochef/shared/pantry/catalog'
-import type { PantryShelf } from '@cocochef/shared/pantry/kinds'
+import { pantryShelves, type PantryShelf } from '@cocochef/shared/pantry/kinds'
 import { shelvesToShow } from '@cocochef/shared/pantry/shelves'
 import { resolveSpriteLook } from '@cocochef/shared/pantry/sprites'
 import {
@@ -22,7 +22,7 @@ import {
 	SnowflakeIcon,
 	X,
 } from '@phosphor-icons/react'
-import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
+import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
 
@@ -32,6 +32,7 @@ import { DetailPanel } from '@/components/kitchen-page'
 import { BackLink } from '@/components/page'
 import { PantrySprite } from '@/components/pantry-sprite'
 import { buttonVariants } from '@/components/ui/button'
+import { signInFirst } from '@/lib/auth/functions'
 import { listPantry } from '@/lib/pantry/server'
 import { cn } from '@/lib/utils/ui'
 
@@ -42,11 +43,10 @@ export const Route = createFileRoute('/_app/pantry/staples')({
 		// Opened to add a food: the search box takes it.
 		find: z.boolean().optional().catch(undefined),
 	}),
-	// Signed out, there is no pantry: its page says how to get one.
-	loader: async () => {
+	loader: async ({ location }) => {
 		const items = await listPantry()
 
-		if (!items) throw redirect({ to: '/pantry' })
+		if (!items) throw signInFirst(location)
 
 		return items
 	},
@@ -65,11 +65,10 @@ function Shelves() {
 	const [editing, setEditing] = useState(false)
 
 	// Shelves whose whole catalog shows, the one a link opened among them.
-	// Shelves opened to their food, all closed but the one a link named,
-	// since the pantry page already shows what's fresh; and shelves showing
-	// all the catalog offers.
+	// Shelves opened to their food, all of them to begin with; and shelves
+	// showing all the catalog offers.
 	const [expanded, setExpanded] = useState<ReadonlySet<string>>(
-		() => new Set(opened ? [opened] : []),
+		() => new Set(pantryShelves.map((shelf) => shelf.id)),
 	)
 
 	const [full, setFull] = useState<ReadonlySet<string>>(
@@ -113,7 +112,7 @@ function Shelves() {
 		// Its own rows only: the pantry tab, kept alive and hidden, has rows with
 		// the same marks.
 		<main data-staples className="flex-1">
-			<div className="flex max-w-3xl flex-col gap-6 p-6 pb-28 md:p-10 md:pb-28">
+			<div className="mx-auto flex max-w-3xl flex-col gap-6 p-6 pb-28 md:p-10 md:pb-28">
 				<div className="flex flex-col gap-1">
 					<BackLink to="/pantry">pantry</BackLink>
 					<div className="flex min-h-11 items-center gap-3">
@@ -410,7 +409,7 @@ function KeptTile({
 					food={item.name}
 					brand={item.brand}
 					look={resolveSpriteLook(item.name, item.spriteKey, item.category)}
-					className="size-9 shrink-0 [image-rendering:pixelated]"
+					className="size-9 shrink-0"
 				/>
 				<span className="flex min-w-0 flex-1 flex-col items-start gap-0.5 leading-tight">
 					<span className="line-clamp-2 max-w-full break-words">
@@ -472,7 +471,7 @@ function AddedTile({ food }: { food: NewFood }) {
 			>
 				<PantrySprite
 					look={resolveSpriteLook(food.name, null, food.category)}
-					className="size-9 shrink-0 [image-rendering:pixelated]"
+					className="size-9 shrink-0"
 				/>
 				<span className="line-clamp-2 min-w-0 flex-1 leading-tight break-words">
 					{food.name}

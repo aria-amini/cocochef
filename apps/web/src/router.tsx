@@ -45,8 +45,11 @@ declare module '@tanstack/react-router' {
 		// 'none' when the page pins its own bottom actions; 'own-fab' when the
 		// page floats an add button of its own above the tab bar.
 		tabBar?: 'none' | 'own-fab'
-		// 'none' when the page leads with its own back bar on phones.
-		header?: 'none'
+		// 'none' when the page leads with its own back bar on phones; 'never'
+		// when it has the whole screen, wide too.
+		header?: 'none' | 'never'
+		// Puts a search of its own over the one in the wide header.
+		ownSearch?: true
 	}
 
 	interface HistoryState {
@@ -55,6 +58,8 @@ declare module '@tanstack/react-router' {
 		// The search a recipe was opened from, to go back to its results; empty
 		// when it was home's list before anything was asked.
 		foundBy?: string
+		// When home was asked for by its name or tab, which starts it clean.
+		homeStart?: number
 		// Open the recipe straight in the editor, such as a copy made to edit.
 		editing?: boolean
 	}

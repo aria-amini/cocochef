@@ -22,18 +22,13 @@ const server = vi.hoisted(() => ({
 	popular: vi.fn(),
 	import: vi.fn(),
 	save: vi.fn(),
-	remove: vi.fn(),
 	getRecipe: vi.fn(),
 	peek: vi.fn(),
 }))
 
 vi.mock('@/lib/home/server', () => ({
-	homeNow: async () => ({
-		signedIn: true,
-		cooking: null,
-		shopping: null,
-		waiting: 0,
-	}),
+	homeNow: async () =>
+		(await import('@tests/support/fixtures/home-now')).idleHome,
 }))
 
 vi.mock('@/lib/groceries/server', () => ({
@@ -56,7 +51,10 @@ vi.mock('@/lib/groceries/server', () => ({
 
 // Nothing in progress.
 vi.mock('@/lib/cooking/server', () => ({
+	listActiveCooking: async () => [],
 	getCooking: async () => null,
+	listCooked: async () => [],
+	startCook: vi.fn(async () => ({ putAway: 0 })),
 	updateCooking: vi.fn(),
 	getPlan: async () => null,
 	listInProgress: async () => [],
@@ -84,6 +82,7 @@ vi.mock('@/lib/pantry/server', async (importOriginal) => ({
 }))
 
 vi.mock('@/lib/discover/server', () => ({
+	dinnerRows: async () => ({ uses: null, quick: [], popular: [] }),
 	searchRecipes: server.search,
 	popularRecipes: server.popular,
 }))
@@ -98,7 +97,7 @@ vi.mock('@/lib/recipes/server', async (importOriginal) => ({
 	// in, need the rest, which they never call here.
 	...(await importOriginal<object>()),
 	deleteRecipes: () => Promise.resolve({ removed: 0 }),
-	removeSavedRecipe: server.remove,
+	removeSavedRecipe: vi.fn(),
 	listShelf: () =>
 		Promise.resolve({
 			recipes: shelfState.recipes,
@@ -165,8 +164,7 @@ const miso = shelfRecipe('recipe-1', 'miso butter pasta')
 
 const dal = shelfRecipe('recipe-2', 'dal')
 
-// A result row, by the name it shows. Its name for a screen reader starts
-// with the row's own buttons, so it is found by its text.
+// A result row, by the whole name it shows.
 const rowOf = (title: string) =>
 	page
 		.getByRole('option')
@@ -179,7 +177,7 @@ async function openSearch() {
 
 	await expect.element(input).toHaveFocus()
 
-	const panel = rendered.screen.getByRole('region', { name: 'find a recipe' })
+	const panel = page.getByRole('dialog', { name: 'find a recipe' })
 
 	return { ...rendered, input, panel }
 }
@@ -235,7 +233,6 @@ function resetServer() {
 		.mockReset()
 		.mockRejectedValue(new Error('Import failed. Please retry.'))
 	server.save.mockReset().mockResolvedValue({})
-	server.remove.mockReset().mockResolvedValue(null)
 	server.getRecipe.mockReset().mockResolvedValue(null)
 	server.peek.mockReset().mockResolvedValue([])
 	kitchen.items = []
@@ -348,6 +345,30 @@ describe('the search on home', () => {
 		await expect.element(more).not.toBeInTheDocument()
 	})
 
+	test('is over once home is opened again, but back finds it', async () => {
+		const { screen, router } = await renderRoute({
+			path: '/',
+			session: testSession,
+		})
+
+		const box = page.getByRole('dialog', { name: 'find a recipe' })
+
+		await screen.getByRole('button', { name: 'find a recipe' }).click()
+		await expect.element(box).toBeVisible()
+
+		await router.navigate({ to: '/recipes' })
+		await expect.element(box).not.toBeInTheDocument()
+		// As finishing a shop does.
+		await router.navigate({ to: '/' })
+		await expect
+			.element(screen.getByRole('button', { name: 'find a recipe' }))
+			.toBeVisible()
+		await expect.element(box).not.toBeInTheDocument()
+
+		router.history.go(-2)
+		await expect.element(box).toBeVisible()
+	})
+
 	test('comes back from another page as long as it was left', async () => {
 		server.popular.mockResolvedValue({
 			results: Array.from({ length: 75 }, (_, i) =>
@@ -411,14 +432,11 @@ describe('the search on home', () => {
 			'bbcgoodfood.com',
 		)
 
-		// Made your own: no site, and no text in its place. Unrated, its stars
-		// are a dashed placeholder.
+		// Made your own and unrated: its name alone, with nothing in place of a
+		// site or a rating.
 		await input.fill('dal')
 		await expect.element(rowOf('dal')).toBeVisible()
-		await expect
-			.element(rowOf('dal').getByLabelText('not rated yet'))
-			.toBeVisible()
-		expect(rowOf('dal').element().textContent).toBe('dal0.00 votes')
+		expect(rowOf('dal').element().textContent).toBe('dal')
 	})
 
 	test('finds shelf recipes by name at once and opens one with enter', async () => {
@@ -566,17 +584,12 @@ describe('the search on home', () => {
 		await input.fill('lemon')
 		await expect
 			.element(
-				screen
-					.getByRole('option', { name: /lemon chicken/ })
-					.getByLabelText('rated 4.9 by 1204'),
+				screen.getByRole('option', { name: /lemon chicken/ }).getByText('4.9'),
 			)
 			.toBeVisible()
 		expect(
-			screen
-				.getByRole('option', { name: /lemon tart/ })
-				.getByLabelText(/^rated/)
-				.all(),
-		).toHaveLength(0)
+			screen.getByRole('option', { name: /lemon tart/ }).element().textContent,
+		).not.toMatch(/\d\.\d/)
 	})
 
 	test('sorts by rating, from everywhere, without a search', async () => {
@@ -644,20 +657,22 @@ describe('the search on home', () => {
 		})
 	})
 
-	test('says how a recipe was rated, where it is from, and what it is built on', async () => {
+	test('says whose a recipe is, how much of it to buy, and whether it is kept', async () => {
+		const stock = { uses: [], foods: [], need: [], lines: [] }
+
 		server.search.mockResolvedValue({
 			results: [
 				found({
 					recipeId: 'shared-1',
 					title: 'Galbi Jjim',
 					rating: { value: 4.5, count: 349 },
-					totalMinutes: 150,
-					tags: {
-						cuisines: ['east asian', 'korean'],
-						flavors: [],
-						proteins: ['beef'],
-						forms: [],
-					},
+					stock: { ...stock, have: 7, total: 10 },
+					saved: true,
+				}),
+				found({
+					recipeId: 'shared-2',
+					title: 'galbi tacos',
+					stock: { ...stock, have: 4, total: 4 },
 				}),
 			],
 		})
@@ -667,184 +682,20 @@ describe('the search on home', () => {
 		await input.fill('galbi')
 
 		const row = screen.getByRole('option', { name: /galbi jjim/i })
+		const tacos = screen.getByRole('option', { name: /galbi tacos/ })
 
-		// Its name, as the list writes every name; its stars with the votes
-		// under them; the site it is from; and its tags.
 		await expect
 			.element(row.getByText('Galbi Jjim', { exact: true }))
 			.toBeVisible()
-		await expect.element(row.getByLabelText('rated 4.5 by 349')).toBeVisible()
-		await expect.element(row.getByText('349 votes')).toBeVisible()
 		await expect
 			.element(row.getByText('Example', { exact: true }))
 			.toBeVisible()
-		await expect.element(row.getByText('korean')).toBeVisible()
-		await expect.element(row.getByText('beef')).toBeVisible()
-		// The list leaves time and shopping to the recipe's page.
-		expect(row.element().textContent).not.toContain('to make')
-		expect(row.element().textContent).not.toContain('buy')
+		await expect.element(row.getByText('4.5 · 3 to buy')).toBeVisible()
+		await expect.element(row.getByLabelText('saved')).toBeVisible()
+		await expect.element(tacos.getByText('all home')).toBeVisible()
+		await expect.element(tacos.getByLabelText('saved')).not.toBeInTheDocument()
 		expect(router.state.location.pathname).toBe('/')
 		await expectIsolatedScreenshot(row, 'finder-row')
-	})
-
-	test('tags a row by what matters most, leaving out the usual entree', async () => {
-		server.search.mockResolvedValue({
-			results: [
-				found({
-					recipeId: 'shared-1',
-					title: 'chocolate cake',
-					tags: {
-						cuisines: ['french'],
-						flavors: [],
-						proteins: [],
-						forms: [],
-					},
-					effort: {
-						waits: [],
-						dayBefore: false,
-						keeps: { days: '3–4 days', freezes: false },
-						foods: 4,
-						vegetarian: true,
-						vegan: false,
-					},
-				}),
-				found({
-					recipeId: 'shared-2',
-					title: 'beef stew',
-					tags: {
-						cuisines: [],
-						flavors: [],
-						proteins: ['beef'],
-						forms: [],
-					},
-				}),
-			],
-		})
-
-		const { screen, input } = await openSearch()
-
-		await input.fill('dinner')
-
-		const cake = screen.getByRole('option', { name: /chocolate cake/ })
-		const stew = screen.getByRole('option', { name: /beef stew/ })
-
-		// Meat-free is marked, and so is where it is from.
-		await expect.element(cake.getByText('vegetarian')).toBeVisible()
-		await expect.element(cake.getByText('french')).toBeVisible()
-		// The usual dish is not worth saying.
-		await expect.element(stew.getByText('entree')).not.toBeInTheDocument()
-		await expect.element(stew.getByText('beef')).toBeVisible()
-
-		// A phone's row keeps the two tags that say the most; the kind of dish
-		// waits for room.
-		if (isPhone())
-			await expect.element(cake.getByText('dessert')).not.toBeVisible()
-		else await expect.element(cake.getByText('dessert')).toBeVisible()
-	})
-
-	test('saves a recipe from its row, and takes it back off', async () => {
-		server.search.mockResolvedValue({
-			results: [
-				found({ recipeId: 'shared-1', title: 'lemon chicken' }),
-				found({ url: 'https://example.com/dal', title: 'tadka dal' }),
-			],
-		})
-		server.save.mockResolvedValue({ id: 'shared-1' })
-		server.import.mockResolvedValue({ id: 'shared-2', title: 'tadka dal' })
-
-		const { screen, router, input } = await openSearch()
-
-		await input.fill('lemon')
-
-		const save = (title: string) =>
-			screen.getByRole('button', { name: `save ${title}`, exact: true })
-
-		const unsave = (title: string) =>
-			screen.getByRole('button', { name: `unsave ${title}`, exact: true })
-
-		await expect
-			.element(save('lemon chicken'))
-			.toHaveAttribute('aria-pressed', 'false')
-		await save('lemon chicken').click()
-		await expect
-			.element(unsave('lemon chicken'))
-			.toHaveAttribute('aria-pressed', 'true')
-		expect(server.save).toHaveBeenCalledWith({ data: { id: 'shared-1' } })
-
-		// Keeping it is not opening it.
-		expect(router.state.location.pathname).toBe('/')
-
-		await unsave('lemon chicken').click()
-		await expect
-			.element(save('lemon chicken'))
-			.toHaveAttribute('aria-pressed', 'false')
-		expect(server.remove).toHaveBeenCalledWith({ data: { id: 'shared-1' } })
-
-		// A site page is brought in and kept in one go.
-		await save('tadka dal').click()
-		await expect
-			.element(unsave('tadka dal'))
-			.toHaveAttribute('aria-pressed', 'true')
-		expect(server.import).toHaveBeenCalledWith({
-			data: { url: 'https://example.com/dal', keep: true },
-		})
-
-		// Kept, it is known by its id, so it can be taken off again.
-		await unsave('tadka dal').click()
-		await expect
-			.element(save('tadka dal'))
-			.toHaveAttribute('aria-pressed', 'false')
-		expect(server.remove).toHaveBeenLastCalledWith({ data: { id: 'shared-2' } })
-	})
-
-	test('shows a page saved while it is brought in, and unsaved if that fails', async () => {
-		server.search.mockResolvedValue({
-			results: [found({ url: 'https://example.com/dal', title: 'tadka dal' })],
-		})
-
-		let fail = () => {}
-
-		server.import.mockImplementation(
-			() =>
-				new Promise((_resolve, reject) => {
-					fail = () => reject(new Error("couldn't read that page"))
-				}),
-		)
-
-		const { screen, input } = await openSearch()
-
-		await input.fill('dal')
-		await screen
-			.getByRole('button', { name: 'save tadka dal', exact: true })
-			.click()
-		await expect
-			.element(
-				screen.getByRole('button', { name: 'unsave tadka dal', exact: true }),
-			)
-			.toHaveAttribute('aria-pressed', 'true')
-
-		fail()
-		await expect
-			.element(
-				screen.getByRole('button', { name: 'save tadka dal', exact: true }),
-			)
-			.toHaveAttribute('aria-pressed', 'false')
-	})
-
-	test('asks a visitor to sign in before saving', async () => {
-		server.search.mockResolvedValue({
-			results: [found({ recipeId: 'shared-1', title: 'lemon chicken' })],
-		})
-
-		const { screen } = await renderRoute({ path: '/?q=lemon' })
-
-		await screen
-			.getByRole('button', { name: 'save lemon chicken', exact: true })
-			.click()
-		await expect
-			.element(page.getByRole('dialog', { name: 'create an account' }))
-			.toBeVisible()
-		expect(server.save).not.toHaveBeenCalled()
 	})
 
 	test('reads the pages in view ahead of a tap, to show their stars', async () => {
@@ -868,9 +719,7 @@ describe('the search on home', () => {
 		await input.fill('lemon')
 		await expect
 			.element(
-				screen
-					.getByRole('option', { name: /lemon tart/ })
-					.getByLabelText('rated 4.7 by 310'),
+				screen.getByRole('option', { name: /lemon tart/ }).getByText('4.7'),
 			)
 			.toBeVisible()
 		// Only the page nobody has read yet goes, and only once.
@@ -910,6 +759,30 @@ describe('the search on home', () => {
 			data: { url: 'https://example.com/dal', keep: true },
 		})
 		expect(server.search).not.toHaveBeenCalled()
+	})
+
+	test('opens nothing once the search is closed on an import', async () => {
+		let resolve: (value: { id: string; title: string }) => void = () =>
+			undefined
+
+		const promise = new Promise<{ id: string; title: string }>((done) => {
+			resolve = done
+		})
+
+		server.import.mockReturnValue(promise)
+
+		const { screen, router, input, panel } = await openSearch()
+
+		await input.fill('https://example.com/dal')
+		await screen.getByRole('option', { name: /import this recipe/ }).click()
+		await expect.poll(() => server.import.mock.calls.length).toBe(1)
+		await panel.getByRole('button', { name: 'cancel' }).click()
+		await expect.element(panel).not.toBeInTheDocument()
+
+		resolve({ id: dal.id, title: 'dal' })
+		await expect.element(page.getByText(/is on your shelf/)).toBeVisible()
+		await new Promise((done) => setTimeout(done, 200))
+		expect(router.state.location.pathname).toBe('/')
 	})
 
 	test('brings in a recipe-site page on pick, and says when it fails', async () => {

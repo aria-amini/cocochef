@@ -4,8 +4,8 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils/ui'
 
 // One button family for every screen: ink for the one primary action, paper
-// with a field line for the rest, 8px corners, semibold lowercase labels, and
-// the eggplant focus outline.
+// with a field line for the rest, 12px corners, semibold lowercase labels, and
+// the blue focus outline.
 const buttonStyles = cva(
 	"group/button inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-transparent text-sm font-semibold whitespace-nowrap transition-colors select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 	{
@@ -13,9 +13,15 @@ const buttonStyles = cva(
 			variant: {
 				default: 'bg-foreground text-background hover:bg-foreground/85',
 				outline: 'border-input bg-background hover:bg-muted/60',
+				// A second choice, or one of a few not picked.
+				secondary:
+					'bg-secondary text-secondary-foreground hover:bg-secondary/70',
 				saved:
 					'border-kitchen-eggplant/35 bg-kitchen-eggplant/10 text-kitchen-eggplant hover:bg-kitchen-eggplant/20',
 				ghost: 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+				// At the top of a page: on blue on a phone, on paper wide.
+				frame:
+					'text-frame-foreground hover:bg-frame-foreground/15 focus-visible:outline-frame-foreground md:text-muted-foreground md:hover:bg-muted/60 md:hover:text-foreground md:focus-visible:outline-ring',
 				destructive: 'bg-kitchen-tomato/20 hover:bg-kitchen-tomato/30',
 			},
 			size: {

@@ -4,7 +4,7 @@
 import { z } from 'zod'
 
 const afterSignIn = z.object({
-	action: z.enum(['save', 'edit', 'shop']),
+	action: z.enum(['save', 'edit']),
 	recipeId: z.string(),
 })
 
