@@ -248,6 +248,7 @@ describe('home', () => {
 		await expect
 			.element(screen.getByRole('link', { name: 'keep cooking' }))
 			.not.toBeInTheDocument()
+		expect(home.dropPlan).toHaveBeenCalledWith({ data: { recipeId: 'pasta' } })
 	})
 
 	test('fills the progress bar once every step is done', async () => {
