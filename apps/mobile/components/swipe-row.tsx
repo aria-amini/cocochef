@@ -44,8 +44,10 @@ export function SwipeRow({
 				overshootRight
 				renderRightActions={() => (
 					<View className="bg-kitchen-tomato w-28 flex-row items-center justify-end gap-2 pr-5">
-						<TrashIcon size={18} weight="bold" color={color.ink} />
-						<Text className="text-sm font-bold">{says}</Text>
+						<TrashIcon size={18} weight="bold" color={color.card} />
+						<Text className="text-destructive-foreground text-sm font-bold">
+							{says}
+						</Text>
 					</View>
 				)}
 				onSwipeableWillOpen={() => {
