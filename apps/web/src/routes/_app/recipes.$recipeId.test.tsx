@@ -322,6 +322,7 @@ vi.mock('@/lib/home/server', () => ({ homeNow: async () => idleHome }))
 vi.mock('@/lib/discover/server', () => ({
 	dinnerRows: async () => ({ uses: null, quick: [], popular: [] }),
 	dinnersUsing: async () => [],
+	moreDinners: async () => ({ dishes: [], next: null }),
 	searchRecipes: vi.fn(),
 	popularRecipes: async () => [],
 }))
@@ -337,7 +338,7 @@ const tick = (screen: Screen, food: string) =>
 
 // The button that puts what isn't here on the grocery list, saying how much.
 const addButton = (screen: Screen) =>
-	screen.getByRole('button', { name: /to groceries$/ })
+	screen.getByRole('button', { name: /^start shopping|to groceries$/ })
 
 const lookOver = () => page.getByRole('dialog', { name: 'add to groceries' })
 
@@ -515,14 +516,14 @@ describe('recipe detail', () => {
 		}
 	})
 
-	test('shows private status on an owned recipe image', async () => {
+	test('leaves a private recipe unmarked', async () => {
 		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
 		await expect
 			.element(screen.getByText('saved recipe', { exact: true }))
 			.not.toBeInTheDocument()
 		await expect
-			.element(screen.getByText('private recipe', { exact: true }))
-			.toBeInTheDocument()
+			.element(screen.getByText(/^(private|public) recipe$/))
+			.not.toBeInTheDocument()
 	})
 
 	phoneOnly(
@@ -760,7 +761,7 @@ describe('recipe detail', () => {
 		// The avocado, and salmon not seen in a while. The ribs are on the list.
 		await expect
 			.element(addButton(screen))
-			.toHaveTextContent('add 2 more to groceries')
+			.toHaveTextContent('start shopping· 2 to buy')
 		await expect.element(tick(screen, 'garlic')).toBeChecked()
 		await expect.element(tick(screen, 'milk')).toBeChecked()
 		await expect.element(tick(screen, 'salmon')).not.toBeChecked()
@@ -784,7 +785,7 @@ describe('recipe detail', () => {
 
 		await expect
 			.element(addButton(screen))
-			.toHaveTextContent('add 2 to groceries')
+			.toHaveTextContent('start shopping· 2 to buy')
 		await addButton(screen).click()
 		await lookOver().getByRole('button', { name: 'add 2 foods' }).click()
 
@@ -938,7 +939,7 @@ describe('recipe detail', () => {
 		await tick(screen, 'lemons').click()
 		await expect
 			.element(addButton(screen))
-			.toHaveTextContent('add 1 to groceries')
+			.toHaveTextContent('start shopping· 1 to buy')
 		await expect.poll(() => pantryState.marked).toEqual(['2 lemons'])
 		await expect.element(tick(screen, 'lemons')).toBeChecked()
 
@@ -1005,7 +1006,7 @@ describe('recipe detail', () => {
 
 		await expect
 			.element(addButton(screen))
-			.toHaveTextContent('add 1 to groceries')
+			.toHaveTextContent('start shopping· 1 to buy')
 	})
 
 	test('pictures the foods it knows and leaves the unknown ones empty', async () => {
@@ -1159,15 +1160,14 @@ describe('recipe detail', () => {
 			.toBeVisible()
 	})
 
-	test('exports one recipe as a file from the share dialog', async () => {
+	test('exports one recipe as a file from its menu', async () => {
 		const click = vi
 			.spyOn(HTMLAnchorElement.prototype, 'click')
 			.mockImplementation(() => undefined)
 
 		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
 
-		await fromMenu(screen, 'share')
-		await screen.getByRole('button', { name: 'export as file' }).click()
+		await fromMenu(screen, 'save as a file')
 		await expect.poll(() => click.mock.calls.length).toBe(1)
 		expect(updateCalls.exported).toEqual(['recipe-1'])
 	})

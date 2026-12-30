@@ -1,4 +1,5 @@
 import { useSaveRecipe } from '@cocochef/shared/recipes/use-save'
+import { BookmarkSimpleIcon } from '@phosphor-icons/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter, useRouterState } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useState } from 'react'
@@ -6,7 +7,7 @@ import { toast } from 'sonner'
 
 import { AuthDialog } from '@/components/auth-dialog'
 import { DeleteRecipeDialog } from '@/components/delete-recipe-dialog'
-import { SaveChip } from '@/components/save-chip'
+import { Button } from '@/components/ui/button'
 import { rememberAfterSignIn, takeAfterSignIn } from '@/lib/auth/after-sign-in'
 import { authClient } from '@/lib/auth/client'
 import { getRecipe, saveRecipe } from '@/lib/recipes/server'
@@ -14,11 +15,8 @@ import { getRecipe, saveRecipe } from '@/lib/recipes/server'
 export function SaveRecipeButton({
 	recipe,
 	onAuthenticated,
-	large = false,
 }: {
 	onAuthenticated?: () => void
-	// On a full photo rather than a thumbnail.
-	large?: boolean
 	recipe: { id: string; title: string; saved?: boolean | undefined }
 }) {
 	const session = authClient.useSession()
@@ -111,14 +109,17 @@ export function SaveRecipeButton({
 
 	return (
 		<>
-			{/* The same bookmark as on a found recipe, on the photo's corner. */}
-			<SaveChip
-				title={recipe.title}
-				saved={saved}
-				saving={disabled}
-				toggle={press}
-				large={large}
-			/>
+			<Button
+				size="lg"
+				variant={saved ? 'saved' : 'outline'}
+				aria-label={`${saved ? 'unsave' : 'save'} ${recipe.title}`}
+				aria-pressed={saved}
+				disabled={disabled}
+				onClick={press}
+			>
+				<BookmarkSimpleIcon weight={saved ? 'fill' : 'bold'} aria-hidden />
+				{saved ? 'saved' : 'save'}
+			</Button>
 			<AuthDialog
 				open={authOpen}
 				onOpenChange={setAuthOpen}
