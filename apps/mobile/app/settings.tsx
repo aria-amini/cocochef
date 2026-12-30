@@ -1,4 +1,5 @@
 import { handleFrom } from '@cocochef/shared/sharing/handle'
+import { galleryKey } from '@cocochef/shared/sharing/use-publishing'
 import { useAvatarUrl } from '@cocochef/shared/use-avatar-url'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as WebBrowser from 'expo-web-browser'
@@ -289,6 +290,7 @@ function PublicProfile({ account }: { account: Account }) {
 						void queries.invalidateQueries({ queryKey: key })
 						// Each recipe's link has the handle in it.
 						void queries.resetQueries({ queryKey: ['recipe-share'] })
+						void queries.resetQueries({ queryKey: galleryKey })
 					}}
 				/>
 			) : (

@@ -4,6 +4,9 @@ import { openSharingProfile, publishRecipes } from '@/lib/sharing/server'
 
 import type { ShelfRecipe } from '../recipes/shelf'
 
+// The cook's gallery as it will show, made from their name if they have none.
+export const galleryKey = ['sharing-profile', 'open'] as const
+
 // Finished recipes the cook made. One saved from a site or another cook is
 // theirs, and public already.
 export const shareable = (
@@ -33,7 +36,7 @@ export function usePublishing({
 	const client = useQueryClient()
 
 	const profile = useQuery({
-		queryKey: ['sharing-profile', 'open'],
+		queryKey: galleryKey,
 		queryFn: () => openSharingProfile(),
 		staleTime: 0,
 	})
@@ -74,6 +77,7 @@ export function usePublishing({
 
 	return {
 		handle: profile.data?.handle,
+		name: profile.data?.displayName,
 		isPublic,
 		listed,
 		all,

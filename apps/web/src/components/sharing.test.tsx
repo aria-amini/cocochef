@@ -409,6 +409,44 @@ describe('sharing', () => {
 			.toBeVisible()
 	})
 
+	test('says whose name a recipe goes public under before it does', async () => {
+		api.getRecipe.mockResolvedValue({
+			...recipe,
+			userId: 'cook-1',
+			finalizedAt: new Date(),
+			owned: true,
+			saved: true,
+			ingredientCategories: {},
+			publicPath: null,
+		})
+		api.share.mockResolvedValue(null)
+
+		let answer = () => {}
+
+		const asked = new Promise<void>((resolve) => (answer = resolve))
+
+		api.profile.mockImplementation(async () => {
+			await asked
+
+			return { userId: 'cook-1', handle: 'sam-lee', displayName: 'Sam Lee' }
+		})
+
+		const { screen } = await renderRoute({ path: '/recipes/pasta', session })
+
+		await screen.getByRole('button', { name: 'recipe options' }).click()
+		await page.getByRole('menuitem', { name: 'share' }).click()
+
+		const send = page.getByRole('button', { name: /^add to gallery/ })
+
+		// Not until there's a name to show.
+		await expect.element(send).toBeDisabled()
+		answer()
+		await expect.element(page.getByText('Sam Lee')).toBeVisible()
+		await expect.element(page.getByText('/sam-lee')).toBeVisible()
+		await expect.element(send).toBeEnabled()
+		expect(api.updateShare).not.toHaveBeenCalled()
+	})
+
 	test('keeps the owner at the readable address when made private', async () => {
 		const mine = {
 			...recipe,

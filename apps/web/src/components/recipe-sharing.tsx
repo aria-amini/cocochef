@@ -1,5 +1,6 @@
 import { useRecipeShare } from '@cocochef/shared/sharing/use-recipe-share'
 import { ShareNetworkIcon } from '@phosphor-icons/react'
+import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 
 import { FieldError } from '@/components/recipe-form'
@@ -42,23 +43,25 @@ export function RecipeSharing({
 }
 
 function SharingOptions({ recipe }: { recipe: { id: string; title: string } }) {
-	const { share, update, listed, publish, unpublish } = useRecipeShare(
+	const { share, update, listed, gallery, publish, unpublish } = useRecipeShare(
 		recipe.id,
 	)
 
 	const [asking, setAsking] = useState(false)
 
-	if (share.isError)
+	const failed = share.isError ? share : gallery.isError ? gallery : undefined
+
+	if (failed)
 		return (
 			<div role="alert" className="flex flex-col items-start gap-3">
 				<p>couldn&apos;t load sharing options.</p>
-				<Button variant="outline" onClick={() => void share.refetch()}>
+				<Button variant="outline" onClick={() => void failed.refetch()}>
 					try again
 				</Button>
 			</div>
 		)
 
-	const busy = share.isPending || update.isPending
+	const busy = share.isPending || update.isPending || (!listed && !gallery.data)
 
 	// A failure to save is said below.
 	const send = async () => {
@@ -89,6 +92,22 @@ function SharingOptions({ recipe }: { recipe: { id: string; title: string } }) {
 
 	return (
 		<div className="flex flex-col gap-3">
+			{!listed && gallery.data ? (
+				<p className="text-base">
+					it shows under the name{' '}
+					<span className="font-semibold">{gallery.data.displayName}</span>, in
+					your gallery at{' '}
+					<span className="font-semibold">/{gallery.data.handle}</span>
+					{' · '}
+					<Link
+						to="/settings"
+						hash="public-profile"
+						className="underline underline-offset-2"
+					>
+						change
+					</Link>
+				</p>
+			) : null}
 			<Button size="lg" disabled={busy} onClick={() => void send()}>
 				<ShareNetworkIcon weight="bold" aria-hidden />
 				{listed ? 'send its link' : 'add to gallery and send link'}

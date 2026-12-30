@@ -1,7 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { authClient } from '@/lib/auth/client'
-import { getMyRecipeShare, updateRecipeShare } from '@/lib/sharing/server'
+import {
+	getMyRecipeShare,
+	openSharingProfile,
+	updateRecipeShare,
+} from '@/lib/sharing/server'
+
+import { galleryKey } from './use-publishing'
 
 type Visibility = 'private' | 'public'
 
@@ -16,6 +22,16 @@ export function useRecipeShare(recipeId: string) {
 		queryFn: () => getMyRecipeShare({ data: { id: recipeId } }),
 	})
 
+	const listed = share.data?.visibility === 'public'
+
+	// Whose name it goes under, to be seen before anyone else can.
+	const gallery = useQuery({
+		queryKey: galleryKey,
+		queryFn: () => openSharingProfile(),
+		enabled: share.isSuccess && !listed,
+		staleTime: 0,
+	})
+
 	const update = useMutation({
 		mutationFn: (visibility: Visibility) =>
 			updateRecipeShare({ data: { recipeId, visibility } }),
@@ -25,7 +41,8 @@ export function useRecipeShare(recipeId: string) {
 	return {
 		share,
 		update,
-		listed: share.data?.visibility === 'public',
+		listed,
+		gallery,
 		// Its address, putting it in the gallery first if it isn't there.
 		publish: async () =>
 			share.data?.path ?? (await update.mutateAsync('public'))?.path,

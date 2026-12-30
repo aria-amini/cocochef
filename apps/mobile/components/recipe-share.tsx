@@ -14,7 +14,8 @@ export function RecipeShareSheet({
 	recipeId: string
 	onClose: () => void
 }) {
-	const { share, update, listed, publish, unpublish } = useRecipeShare(recipeId)
+	const { share, update, listed, gallery, publish, unpublish } =
+		useRecipeShare(recipeId)
 
 	const send = async () => {
 		// A failure is said below.
@@ -29,12 +30,23 @@ export function RecipeShareSheet({
 				anyone can read what's in your gallery. your notes and cooking history
 				stay private.
 			</Text>
-			{share.isPending ? (
+			{share.isPending || (!listed && gallery.isPending) ? (
 				<Loading />
 			) : share.error ? (
 				<Broken error={share.error} retry={() => void share.refetch()} />
+			) : !listed && gallery.error ? (
+				<Broken error={gallery.error} retry={() => void gallery.refetch()} />
 			) : (
 				<>
+					{!listed && gallery.data ? (
+						<Text>
+							it shows under the name{' '}
+							<Text className="font-bold">{gallery.data.displayName}</Text>, in
+							your gallery at{' '}
+							<Text className="font-bold">/{gallery.data.handle}</Text>. you can
+							change both in settings.
+						</Text>
+					) : null}
 					<Button
 						icon={ExportIcon}
 						busy={update.isPending}

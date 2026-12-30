@@ -38,6 +38,7 @@ export function ShareRecipes({
 
 	const {
 		handle,
+		name,
 		isPublic,
 		listed,
 		all,
@@ -101,6 +102,13 @@ export function ShareRecipes({
 						<>
 							, in your gallery at{' '}
 							<span className="text-foreground font-semibold">/{handle}</span>
+							{name ? (
+								<>
+									{' '}
+									under the name{' '}
+									<span className="text-foreground font-semibold">{name}</span>
+								</>
+							) : null}
 							{' · '}
 							<Link
 								to="/settings"

@@ -110,6 +110,7 @@ const callable = {
 		createWebSharingLink: sharing.createWebSharingLink,
 		getMyRecipeShare: sharing.getMyRecipeShare,
 		getMySharingProfile: sharing.getMySharingProfile,
+		openSharingProfile: sharing.openSharingProfile,
 		updateRecipeShare: sharing.updateRecipeShare,
 		updateSharingProfile: sharing.updateSharingProfile,
 	},

@@ -1,4 +1,5 @@
 import { handleFrom } from '@cocochef/shared/sharing/handle'
+import { galleryKey } from '@cocochef/shared/sharing/use-publishing'
 import {
 	ArrowRightIcon,
 	CopySimpleIcon,
@@ -93,6 +94,7 @@ export function PublicProfileSettings({
 					void profile.refetch()
 					// Each recipe's link has the handle in it.
 					void queryClient.resetQueries({ queryKey: ['recipe-share'] })
+					void queryClient.resetQueries({ queryKey: galleryKey })
 				}}
 			/>
 		</SettingsGroup>
