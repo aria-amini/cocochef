@@ -128,3 +128,36 @@ test('fresh herbs and food only named like a basic are asked for', () => {
 		'coconut oil',
 	])
 })
+
+test('a line typed by hand that runs short is for every dinner that takes it', () => {
+	const [line] = listedFor('a', '2 onions')
+
+	const [offer] = dinnerFood(
+		[dinner('a', '2 onions'), dinner('b', '2 onions')],
+		[{ ...line!, recipes: [] }],
+		[],
+	)
+
+	expect(offer).toMatchObject({
+		text: '4 onions',
+		recipes: [{ id: 'a' }, { id: 'b' }],
+	})
+})
+
+test('two of a dinner’s foods on one line are offered together', () => {
+	const offered = dinnerFood(
+		[
+			dinner('a', '2 lemongrass stalks'),
+			dinner(
+				'b',
+				'2 lemongrass stalks, trimmed and bruised with a knife',
+				'2 lemongrass stalks, white part only',
+			),
+		],
+		listedFor('a', '2 lemongrass stalks'),
+		[],
+	)
+
+	expect(offered).toHaveLength(1)
+	expect(offered[0]?.text).toBe('6 lemongrass stalks')
+})

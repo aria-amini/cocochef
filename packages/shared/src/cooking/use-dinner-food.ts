@@ -47,6 +47,9 @@ export function dinnerFood(
 	// The recipes' lines for each food, as far as what's offered goes.
 	const asked = new Map<string, string[]>()
 
+	// The dinners a line typed by hand is enough for so far.
+	const fits = new Map<string, Missing['recipes']>()
+
 	for (const plan of plans) {
 		const shop = shopFor(plan.recipeId, plan.ingredients, pantry ?? [], lines)
 
@@ -55,50 +58,60 @@ export function dinnerFood(
 			: []
 
 		for (const row of lacking) {
-			const key = foodKey(row.line)
+			// Two foods can be on one line, so what's on the list goes by its line.
+			const key = row.elsewhere?.id ?? foodKey(row.line)
 			const recipe = { id: plan.recipeId, title: plan.title }
 			const name = foodOf(row.line)?.name ?? row.name
 			const same = missing.get(key)
 
-			const share = (offer: Missing) => {
-				if (!offer.recipes.some(({ id }) => id === recipe.id))
-					offer.recipes.push(recipe)
+			const share = (offer: Missing, by: Missing['recipes']) => {
+				for (const each of by)
+					if (!offer.recipes.some(({ id }) => id === each.id))
+						offer.recipes.push(each)
 			}
 
 			// On the list for another dinner, it's offered only when that isn't
 			// enough for them all, and shared by them either way.
 			if (row.elsewhere) {
 				const { id, text, recipes } = row.elsewhere
-				const wanted = asked.get(key) ?? wantedBy(row.line, recipes, plans)
-
 				const byHand = !recipes.length
+				const before = asked.get(key) ?? []
+				const wanted = wantedBy(row.line, recipes, plans)
 
 				const next = byHand
-					? atLeast(text, [...(wanted ?? []), ...row.asks])
-					: ((wanted && enoughFor(same?.text ?? text, wanted, row.asks)) ??
+					? atLeast(text, [...before, ...row.asks])
+					: ((wanted &&
+							enoughFor(
+								same?.text ?? text,
+								[...wanted, ...before],
+								row.asks,
+							)) ??
 						// With no telling, what it needs goes on top.
 						together(same?.text ?? text, row.adds))
 
 				if (!next) continue
 
-				if (wanted) asked.set(key, [...wanted, ...row.asks])
+				asked.set(key, [...before, ...row.asks])
 
-				// Typed by hand and enough, it isn't tied to a dinner unasked.
-				if (byHand && !same && next === text) continue
+				// Typed by hand and enough, it isn't tied to a dinner unasked. Once
+				// it isn't enough, it's for them all.
+				if (byHand && !same && next === text) {
+					fits.set(key, [...(fits.get(key) ?? []), recipe])
+					continue
+				}
 
-				if (same) {
-					same.text = next
-					same.covered = next === text
-					share(same)
-				} else
-					missing.set(key, {
-						key,
-						name,
-						text: next,
-						recipes: [recipe],
-						onto: id,
-						covered: next === text,
-					})
+				const offer = same ?? {
+					key,
+					name,
+					text: next,
+					recipes: [],
+					onto: id,
+				}
+
+				offer.text = next
+				offer.covered = next === text
+				share(offer, [...(fits.get(key) ?? []), recipe])
+				missing.set(key, offer)
 
 				continue
 			}
@@ -126,7 +139,7 @@ export function dinnerFood(
 					: together(same.text, row.adds)
 			).slice(0, 200)
 
-			share(same)
+			share(same, [recipe])
 		}
 	}
 
