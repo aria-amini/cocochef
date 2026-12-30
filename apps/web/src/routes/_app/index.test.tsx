@@ -398,6 +398,26 @@ describe('home', () => {
 		)
 	})
 
+	test('removes a recipe only once its groceries have landed', async () => {
+		homeHas({ plans: [{ ...chili, plannedAt: new Date(2026, 9, 1) }] })
+		home.dropPlan.mockReset().mockResolvedValue(null)
+		let resolve: () => void = () => undefined
+
+		const adding = new Promise<void>((done) => {
+			resolve = done
+		})
+
+		void inTurn(() => adding)
+
+		const { screen } = await renderRoute({ path: '/', session })
+
+		await screen.getByRole('button', { name: 'no, remove it' }).click()
+		await new Promise((done) => setTimeout(done, 200))
+		expect(home.dropPlan).not.toHaveBeenCalled()
+		resolve()
+		await expect.poll(() => home.dropPlan.mock.calls).toHaveLength(1)
+	})
+
 	test('puts food running out on the list at a tap', async () => {
 		homeHas({ restock: [{ name: 'milk', brand: 'Oatly', level: 'low' }] })
 

@@ -281,14 +281,14 @@ describe('app nav', () => {
 
 		if (!spot) throw new Error('missing placeholder')
 
-		const held = spot.getBoundingClientRect()
+		const held = spot.getBoundingClientRect().toJSON()
 
 		const { screen } = await renderRoute({ path: '/recipes', session: member })
 		const button = screen.getByRole('button', { name: 'Account' })
 
 		await expect.element(button).toBeVisible()
 		// The same place as the button that replaces it, so nothing shifts.
-		expect(button.element().getBoundingClientRect()).toEqual(held)
+		expect(button.element().getBoundingClientRect().toJSON()).toEqual(held)
 	})
 
 	test('offers sign in when signed out', async () => {

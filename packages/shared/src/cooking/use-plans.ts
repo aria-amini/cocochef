@@ -157,6 +157,8 @@ export function usePlanWrites() {
 		let gone: Awaited<ReturnType<typeof dropPlan>> | undefined
 
 		await write(recipeId, null, async () => {
+			// Food still on its way to the list lands first, so it goes too.
+			await groceriesSettled()
 			gone = await dropPlan({ data: { recipeId, groceries: true } })
 		})
 
