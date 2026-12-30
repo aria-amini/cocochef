@@ -254,7 +254,9 @@ function Dinners({
 	]
 
 	const onlyOthers =
-		!fresh(rows?.popular ?? []).length && !fresh(rows?.quick ?? []).length
+		!isPending &&
+		!fresh(rows?.popular ?? []).length &&
+		!fresh(rows?.quick ?? []).length
 
 	const fromCountry = useMoreDinners(
 		'country',

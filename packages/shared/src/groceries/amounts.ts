@@ -188,7 +188,37 @@ export function amountApart(buying: string, asked: string) {
 // What a shop sells a food in, between a count and the food, after any size
 // in brackets: "2 (15-ounce) cans beans", "1 jar of salsa".
 const heldIn =
-	/^(?:\([^()]*\)\s*)?(cans?|jars?|bottles?|packages?|boxes|box|bags?|cartons?|tubs?)\s+(?:of\s+)?/i
+	/^(?:\([^()]*\)\s*)?(cans?|jars?|bottles?|packages?|packs?|boxes|box|bags?|cartons?|tubs?)\s+(?:of\s+)?/i
+
+// The units a shop sells by, which a recipe asks for as they are bought.
+const soldBy = new Set([
+	'dozen',
+	'can',
+	'pack',
+	'bag',
+	'box',
+	'jar',
+	'bottle',
+	'carton',
+	'gallon',
+	'bunch',
+	'head',
+])
+
+// What a recipe's line says is bought, and how many: 2 cans for "2 (15-oz) cans
+// beans", and nothing for "2 cups broth".
+function soldAs(line: string): Need | undefined {
+	const amount = amountOf(line)
+
+	if (!amount) return undefined
+
+	const held = amount.unit ? undefined : heldIn.exec(amount.rest)?.[1]
+
+	// "cans" and "can" are one unit; a tub isn't one of the list's.
+	const unit = held ? (amountOf(`1 ${held} x`)?.unit ?? '') : amount.unit
+
+	return soldBy.has(unit) ? { quantity: amount.quantity, unit } : undefined
+}
 
 // The food alone, short enough to name a row: sizes and containers off, and
 // whatever follows a comma left in the kitchen. "(2½-pound) rotisserie
@@ -204,7 +234,12 @@ function foodAlone(text: string) {
 
 		if (char === '(') depth += 1
 		else if (char === ')') depth = Math.max(0, depth - 1)
-		else if (char === ',' && depth === 0) {
+		// "1,000 g" is one number.
+		else if (
+			char === ',' &&
+			depth === 0 &&
+			!/^\d{3}/.test(subject.slice(at + 1))
+		) {
 			end = at
 			break
 		}
@@ -229,7 +264,12 @@ const cupsOf = (line: string) => {
 
 // How much of a food a recipe's line takes, before it's rounded to what a shop
 // sells: "3 onions" is 3, and 2 tbsp of parsley an eighth of a bunch.
-function needOf(line: string) {
+function needOf(asked: string) {
+	// "Juice of 2 limes" is bought as 2 limes, and "1,000 g" is one number.
+	const line = asked
+		.replace(/^\s*(?:the\s+)?(?:juice|zest)\s+(?:of|from)\s+/i, '')
+		.replace(/(\d),(?=\d{3}\b)/g, '$1')
+
 	// "1-2 chiles" buys the most it might take.
 	const bought = shoppingLine(line).replace(
 		/^\d+\s*(?:-|–|to)\s*(\d+)\s+/,
@@ -252,11 +292,11 @@ function needOf(line: string) {
 	const share = shareOf(line)
 	const resold = !!amount?.unit && amount.unit !== amountOf(line)?.unit
 
-	if (freshHerb(line)) {
-		const bunches = amount?.unit === 'bunch' ? amount.quantity : share
+	const sold = soldAs(line)
 
-		return { name, quantity: bunches ?? 1, unit: 'bunch' }
-	}
+	if (sold) return { name: foodAlone(name.replace(heldIn, '')), ...sold }
+
+	if (freshHerb(line)) return { name, quantity: share ?? 1, unit: 'bunch' }
 
 	if (amount && resold && share !== undefined)
 		return { name, quantity: share, unit: amount.unit }

@@ -175,6 +175,9 @@ function StartCooking({
 						<Button
 							variant="outline"
 							onClick={() => {
+								// Tapped twice as it closes, it stops once.
+								if (saving) return
+
 								setAsking(false)
 								save(onStop)
 							}}
@@ -281,9 +284,20 @@ function LookOver({ sheet }: { sheet: ReturnType<typeof useReadiness> }) {
 						</ul>
 					</section>
 				) : null}
-				<Button size="lg" disabled={!adding} onClick={() => void sheet.save()}>
-					<PlusMark size="inline" />
-					add {adding} {adding === 1 ? 'food' : 'foods'}
+				{/* With all of them left off, that's kept too. */}
+				<Button
+					size="lg"
+					disabled={!adding && !sheet.changed}
+					onClick={() => void sheet.save()}
+				>
+					{adding || !sheet.changed ? (
+						<>
+							<PlusMark size="inline" />
+							add {adding} {adding === 1 ? 'food' : 'foods'}
+						</>
+					) : (
+						'save'
+					)}
 				</Button>
 			</DialogContent>
 		</Dialog>

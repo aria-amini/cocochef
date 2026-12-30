@@ -47,6 +47,16 @@ export function useCookDone(recipeId: string, shop: RecipeShop) {
 
 		const id = kept?.id ?? cart?.id
 
+		// Four avocados at home, for its one.
+		const spare =
+			!!kept?.quantity &&
+			boughtMore(
+				`${kept.quantity} ${kept.name}`,
+				shop.rows.flatMap((row) =>
+					row.item?.id === kept.id ? [row.adds] : [],
+				),
+			)
+
 		if (id)
 			foods.set(id, {
 				id,
@@ -55,7 +65,7 @@ export function useCookDone(recipeId: string, shop: RecipeShop) {
 				pantryId: kept?.id,
 				cartId: cart?.id,
 				// Asked for twice, one line that takes all of it is enough.
-				some: leavesSome(line) && (foods.get(id)?.some ?? true),
+				some: spare || (leavesSome(line) && (foods.get(id)?.some ?? true)),
 			})
 	}
 

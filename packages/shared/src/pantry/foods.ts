@@ -116,6 +116,8 @@ function foodNamed(line: string) {
 			.replace(/\b(?:low|lower|reduced|less|no)[-\s]+\p{L}+/giu, ' ')
 			.replace(/\b\p{L}+-free\b/giu, ' ')
 			.replace(stockWords, 'broth')
+			// The peas, not the sugar.
+			.replace(/\bsugar[-\s]+snaps?\b/gi, 'snap')
 			.replace(/\bbread\s+crumbs\b/gi, 'breadcrumbs')
 			.replace(/\b(?:green|spring|salad)\s+onions?\b/gi, 'scallions')
 			.replace(/\bcans?\b/gi, 'canned'),
@@ -360,7 +362,12 @@ export function isBasic(name: string, category: PantryCategory) {
 
 	return food
 		? food.category === 'spices' || basics.has(food.name)
-		: category === 'spices' || /\b(?:oil|cooking spray)\b/i.test(name)
+		: category === 'spices' ||
+				(/\b(?:oil|cooking spray)\b/i.test(name) &&
+					// Bought for a dish, not kept for frying.
+					!/\b(?:coconut|chili|chilli|truffle|walnut|hazelnut|pistachio|palm)\b/i.test(
+						name,
+					))
 }
 
 // How long a food keeps, in days, from the day it was bought.

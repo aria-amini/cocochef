@@ -201,12 +201,13 @@ function useShopTaps(recipeId: string) {
 		try {
 			const item = row.item
 
-			const made = item
-				? []
-				: (await haveFood({ data: { text: row.line.slice(0, 200) } })).addedIds
+			// One kept too long to show is there still, and is said to be out too.
+			const { addedIds: made, restockedIds: found } = item
+				? { addedIds: [], restockedIds: [item.id] }
+				: await haveFood({ data: { text: row.line.slice(0, 200) } })
 
 			await Promise.all(
-				(item ? [item.id] : made).map((id) =>
+				[...made, ...found].map((id) =>
 					setPantryItemLevel({ data: { id, level: 'out' } }),
 				),
 			)
@@ -221,9 +222,12 @@ function useShopTaps(recipeId: string) {
 						data: { ...item, spriteKey: item.spriteKey ?? undefined },
 					})
 				else
-					await Promise.all(
-						made.map((id) => deletePantryItem({ data: { id } })),
-					)
+					await Promise.all([
+						...made.map((id) => deletePantryItem({ data: { id } })),
+						...found.map((id) =>
+							setPantryItemLevel({ data: { id, level: 'plenty' } }),
+						),
+					])
 
 				setGone(withoutLines([row.line]))
 			}

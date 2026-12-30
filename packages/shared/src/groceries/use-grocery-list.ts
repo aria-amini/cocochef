@@ -303,13 +303,17 @@ export function useGroceryList(saved: Item[], refresh: () => Promise<void>) {
 
 	// Off the list, and not in the pantry yet as far as this page has read.
 	const [leaving, setLeaving] = useState<Item[]>([])
+	const clearing = useRef<Promise<boolean>>(undefined)
 
 	// What's ticked goes off the list in one tap, and the toast can put it back.
 	// It's home now, so the pantry has it.
 	function clearTicked() {
+		// A second tap clears nothing more, and would take the undo's place.
+		if (clearing.current) return clearing.current
+
 		setLeaving(inCart)
 
-		return change(
+		const cleared = change(
 			{ kind: 'clear' },
 			async () => {
 				const done = await clearCheckedGroceries()
@@ -324,6 +328,11 @@ export function useGroceryList(saved: Item[], refresh: () => Promise<void>) {
 			},
 			() => setLeaving([]),
 		)
+
+		clearing.current = cleared
+		void cleared.finally(() => (clearing.current = undefined))
+
+		return cleared
 	}
 
 	function add(text: string) {

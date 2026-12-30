@@ -8,6 +8,7 @@ import {
 } from '../groceries/amounts'
 import { groceryLine, shoppingLine } from '../groceries/list'
 import { sameItem } from '../groceries/model'
+import { freshHerb } from '../groceries/packs'
 import { findInPantry, isBasic, keptOnHand } from '../pantry/foods'
 import { asksFor, foodsOf } from '../pantry/readiness'
 import { lineStatus } from '../pantry/status'
@@ -106,7 +107,10 @@ export function shopFor(
 		const have = findInPantry(line, kept)
 
 		// Salt and the like are home until the cook says they're out.
-		const home = isBasic(line, ingredientCategory(line))
+		// A fresh herb isn't kept as its dried jar is.
+		const basic = !freshHerb(line) && isBasic(line, ingredientCategory(line))
+
+		const home = basic
 			? have?.level !== 'out'
 			: have !== undefined && have.level !== 'out' && !have.stale
 

@@ -75,3 +75,56 @@ test.each([
 
 	expect(offered[0]?.text).toBe(text)
 })
+
+test.each([
+	// The recipe's words for a can don't matter.
+	[
+		'2 (15-ounce) cans black beans',
+		'2 cans black beans',
+		'1 (15-ounce) can black beans',
+		'3 cans black beans',
+	],
+	// A food the catalog doesn't know, at two weights.
+	['2 lb short ribs', '2 lb short ribs', '3 lb short ribs', '5 lb short ribs'],
+	['1 lb ground beef', '1 lb ground beef', '500 g ground beef', /^2¼|^2 ¼/],
+	// By count and by weight: one more, since they can't be added.
+	[
+		'2 chicken breasts',
+		'2 chicken breasts',
+		'1 lb chicken breasts',
+		'3 chicken breasts',
+	],
+])('%s listed as %s, and %s, take %s', (first, listed, second, enough) => {
+	const [offer] = dinnerFood(
+		[dinner('a', first), dinner('b', second)],
+		listedFor('a', listed),
+		[],
+	)
+
+	expect(offer).toMatchObject({ onto: 'line', recipes: [{ id: 'b' }] })
+	expect(offer?.text).toMatch(enough)
+})
+
+test('fresh herbs and food only named like a basic are asked for', () => {
+	const offered = dinnerFood(
+		[
+			dinner(
+				'a',
+				'2 sprigs fresh rosemary',
+				'1 cup sugar snap peas',
+				'¼ cup coconut oil',
+				'1 tsp dried rosemary',
+				'1 tbsp canola oil',
+				'1 tsp sugar',
+			),
+		],
+		[],
+		[],
+	)
+
+	expect(offered.map((food) => food.name)).toEqual([
+		'rosemary',
+		'peas',
+		'coconut oil',
+	])
+})

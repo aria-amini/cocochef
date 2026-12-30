@@ -37,7 +37,7 @@ export function foodsOf(lines: readonly string[]) {
 // The food a line is for, to count it once: "1 onion" and "2 onions" are
 // both onions.
 export function foodKey(line: string) {
-	return foodOf(line)?.key ?? sameItem(shoppingLine(line))
+	return foodOf(line)?.key ?? sameItem(ingredientSubject(groceryLine(line)))
 }
 
 // How ready a recipe is to cook, counted as its own page counts it: of the

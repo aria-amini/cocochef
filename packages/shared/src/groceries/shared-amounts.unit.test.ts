@@ -54,3 +54,22 @@ test('fresh herbs come by the bunch, and dried by the jar', () => {
 	expect(buyingAmount('2 bunches fresh thyme').amount).toBe('2 bunches')
 	expect(buyingAmount('1 tsp dried thyme').amount).toBe('1 jar')
 })
+
+test.each([
+	['2 dozen eggs', '2 dozen eggs'],
+	['2 cans chicken broth', '2 cans chicken broth'],
+	['8 cups chicken broth', '5 cans chicken broth'],
+	['2 (8-oz) packages cream cheese', '2 packs cream cheese'],
+	['3 (15-ounce) cans black beans, rinsed', '3 cans black beans'],
+	['1 jar of salsa', '1 jar salsa'],
+	['1 gallon milk', '1 gallon milk'],
+	['juice of 2 limes', '2 limes'],
+	['zest of 1 lemon', '1 lemon'],
+	['1,000 g potatoes', '1000 g potatoes'],
+	['2 cups flour, plus more for dusting', '1 bag flour'],
+	['3 cloves garlic', '1 head garlic'],
+])('"%s" is bought as "%s"', (line, bought) => {
+	const { amount, name } = buyingAmount(line)
+
+	expect(`${amount} ${name}`).toBe(bought)
+})

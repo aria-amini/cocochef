@@ -337,6 +337,9 @@ function Cooked({
 	).length
 
 	async function finish() {
+		// Tapped twice as the question closes, it's cooked once.
+		if (finishing) return
+
 		const entry = () => router.state.location.state.__TSR_key
 		const here = entry()
 

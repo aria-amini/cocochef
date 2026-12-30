@@ -75,10 +75,13 @@ export function dinnerFood(
 
 				const next = byHand
 					? atLeast(text, [...(wanted ?? []), ...row.asks])
-					: wanted && enoughFor(same?.text ?? text, wanted, row.asks)
+					: ((wanted && enoughFor(same?.text ?? text, wanted, row.asks)) ??
+						// With no telling, what it needs goes on top.
+						together(same?.text ?? text, row.adds))
 
-				if (!next || !wanted) continue
-				asked.set(key, [...wanted, ...row.asks])
+				if (!next) continue
+
+				if (wanted) asked.set(key, [...wanted, ...row.asks])
 
 				// Typed by hand and enough, it isn't tied to a dinner unasked.
 				if (byHand && !same && next === text) continue

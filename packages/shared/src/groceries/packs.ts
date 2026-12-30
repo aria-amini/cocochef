@@ -21,6 +21,8 @@ const packs = new Map<string, Pack>([
 	['heavy cream', { tbsp: 32 }],
 	['half and half', { tbsp: 32 }],
 	['milk', { tbsp: 128 }],
+	['chicken broth', { tbsp: 29 }],
+	['vegetable broth', { tbsp: 29 }],
 	['parmesan', { tbsp: 32, grams: 200 }],
 	['cheddar', { tbsp: 32, grams: 227 }],
 	['mozzarella', { tbsp: 32, grams: 227 }],
