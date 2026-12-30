@@ -815,6 +815,33 @@ describe('recipe detail', () => {
 		expect(groceryCalls).toEqual([])
 	})
 
+	test('stays to try again when the food is listed but the recipe is not started', async () => {
+		if (!recipeState.recipe) throw new Error('recipe was not seeded')
+		recipeState.recipe.ingredients = ['2 lb short ribs']
+		pantryState.items = [kept('salt')]
+		const failed = Promise.reject(new Error('plan unavailable'))
+		failed.catch(() => undefined)
+		gate.now.plan = failed
+
+		const { screen, router } = await renderRoute({
+			path: '/recipes/recipe-1',
+			session,
+		})
+
+		await cookButton(screen).click()
+		const go = shopFirst().getByRole('button', { name: 'go shopping' })
+		await go.click()
+		await expect.element(page.getByText(/save that/)).toBeVisible()
+		await expect.element(go).toBeEnabled()
+		expect(router.state.location.pathname).toBe('/recipes/recipe-1')
+
+		await go.click()
+		await expect.poll(() => router.state.location.pathname).toBe('/groceries')
+		expect(planState.plans.has('recipe-1')).toBe(true)
+		// Listed the first time, and not again.
+		expect(groceryCalls.flat()).toHaveLength(1)
+	})
+
 	test('with an empty pantry, marks nothing but still offers to shop', async () => {
 		if (!recipeState.recipe) throw new Error('recipe was not seeded')
 		recipeState.recipe.ingredients = ['2 lb short ribs', '2 tsp cumin']

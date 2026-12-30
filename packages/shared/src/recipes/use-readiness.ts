@@ -691,7 +691,7 @@ export function useReadiness(recipeId: string, shop: RecipeShop) {
 	}
 
 	// What's missing goes on the list as the recipe asks, with no sheet in
-	// between, and the recipe is in progress. Says whether the food got there.
+	// between, and the recipe is in progress. Says whether both got there.
 	async function addMissing() {
 		const adding = missing.length
 
@@ -701,12 +701,12 @@ export function useReadiness(recipeId: string, shop: RecipeShop) {
 		])
 
 		const landed = takeBacks.flatMap((takeBack) => (takeBack ? [takeBack] : []))
-		const added = !!takeBacks[0]
+		const [added, started] = takeBacks
 
 		if (added && adding)
 			taps.said(`added ${count(adding, 'food', 'foods')} to your list`, landed)
 
-		return added
+		return !!added && !!started
 	}
 
 	return {
