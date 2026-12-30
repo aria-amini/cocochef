@@ -27,10 +27,24 @@ export function useDinnerFood(
 	// What was just cleared is home before the pantry says so.
 	list: { items: GroceryItem[]; leaving: GroceryItem[] },
 ) {
-	const lines = toLines([...list.items, ...list.leaving])
-	const pantry = usePantry(true).data
+	return dinnerFood(
+		plans,
+		toLines([...list.items, ...list.leaving]),
+		usePantry(true).data,
+	)
+}
+
+export function dinnerFood(
+	plans: readonly Pick<
+		Planned,
+		'recipeId' | 'title' | 'ingredients' | 'skipped'
+	>[],
+	lines: Parameters<typeof shopFor>[3],
+	pantry: Parameters<typeof shopFor>[2] | undefined,
+) {
 	const missing = new Map<string, Missing>()
 
+	// The recipes' lines for each food, as far as what's offered goes.
 	const asked = new Map<string, string[]>()
 
 	for (const plan of plans) {
@@ -46,14 +60,27 @@ export function useDinnerFood(
 			const name = foodOf(row.line)?.name ?? row.name
 			const same = missing.get(key)
 
+			const share = (offer: Missing) => {
+				if (!offer.recipes.some(({ id }) => id === recipe.id))
+					offer.recipes.push(recipe)
+			}
+
 			// On the list for another dinner, it's offered only when that isn't
-			// enough for both, and shared by the two either way.
+			// enough for them all, and shared by them either way.
 			if (row.elsewhere) {
 				const { id, text, recipes } = row.elsewhere
-				const wanted = wantedBy(row.line, recipes, plans)
-				const next = wanted && enoughFor(text, wanted, row.line)
+				const wanted = asked.get(key) ?? wantedBy(row.line, recipes, plans)
 
-				if (!same && next)
+				const next = wanted && enoughFor(same?.text ?? text, wanted, row.line)
+
+				if (!next) continue
+				asked.set(key, [...wanted, row.line])
+
+				if (same) {
+					same.text = next
+					same.covered = next === text
+					share(same)
+				} else
 					missing.set(key, {
 						key,
 						name,
@@ -89,8 +116,7 @@ export function useDinnerFood(
 					: together(same.text, row.adds)
 			).slice(0, 200)
 
-			if (!same.recipes.some(({ id }) => id === recipe.id))
-				same.recipes.push(recipe)
+			share(same)
 		}
 	}
 

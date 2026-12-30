@@ -36,6 +36,16 @@ test('buys once for every recipe that asks', () => {
 	expect(buyingForAll(['1 cup parsley', '1 cup parsley'])).toBe('2 bunches')
 })
 
+test.each([
+	[['3 eggs', '3 large eggs'], '1 dozen'],
+	[['8 eggs', '6 eggs'], '2 dozen'],
+	[['1 stick butter', '1 stick butter'], '1 pack'],
+	[['1 cup chopped onion', '1 cup chopped onion'], '2'],
+	[['¼ cup chopped onion', '½ onion'], '1'],
+])('%j together take %s', (lines, amount) => {
+	expect(buyingForAll(lines)?.trim()).toBe(amount)
+})
+
 test('fresh herbs come by the bunch, and dried by the jar', () => {
 	expect(buyingAmount('10 sprigs fresh thyme').amount).toBe('1 bunch')
 	expect(buyingAmount('1 tsp dried thyme').amount).toBe('1 jar')

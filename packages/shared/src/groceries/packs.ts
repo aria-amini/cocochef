@@ -3,7 +3,7 @@ import { ingredientCategory } from '../recipes/ingredient-groups'
 import { amountOf } from '../recipes/ingredient-line'
 
 // About how much of a food one of what a shop sells holds: by the spoonful as a
-// recipe measures it, by the sprig, clove or stalk, and by weight. On the low
+// recipe measures it, by the sprig, clove, stalk or stick, and by weight. On the low
 // side, so a guess buys enough.
 type Pack = { tbsp?: number; count?: number; grams?: number }
 
@@ -16,7 +16,8 @@ const packs = new Map<string, Pack>([
 	['garlic', { tbsp: 5, count: 10 }],
 	['ginger', { tbsp: 6 }],
 	['celery', { tbsp: 64, count: 8 }],
-	['butter', { tbsp: 32, grams: 454 }],
+	['eggs', { count: 12 }],
+	['butter', { tbsp: 32, count: 4, grams: 454 }],
 	['heavy cream', { tbsp: 32 }],
 	['half and half', { tbsp: 32 }],
 	['milk', { tbsp: 128 }],
@@ -121,8 +122,15 @@ export function shareOf(line: string) {
 		unit === 'clove' ||
 		(!unit && /\b(?:cloves?|sprigs?|stems?|leaves|stalks?|ribs?)\b/i.test(rest))
 
-	// Scallions are counted as they are.
-	if (pieces || (!unit && foodOf(line)?.name === 'scallions'))
+	const name = foodOf(line)?.name
+
+	// Counted as they are, and butter by the stick.
+	const whole =
+		name === 'scallions' ||
+		name === 'eggs' ||
+		(name === 'butter' && /^sticks?\b/i.test(rest))
+
+	if (pieces || (!unit && whole))
 		return pack.count ? quantity / pack.count : undefined
 
 	return undefined

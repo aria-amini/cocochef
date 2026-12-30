@@ -79,30 +79,6 @@ const faceClassName =
 const named = (food: KitchenFood, timed: boolean) =>
 	timed ? `${food.name}, ${daysWord(food.daysLeft)}` : food.name
 
-// Food at home, each a tap from its details, as in the pantry.
-export function KitchenFoods({
-	foods,
-	timed = false,
-	onOpen,
-}: {
-	foods: readonly KitchenFood[]
-	timed?: boolean
-	onOpen: (food: KitchenFood, from: Element) => void
-}) {
-	return foods.map((food) => (
-		<li key={food.id} className="min-w-0">
-			<button
-				type="button"
-				aria-label={named(food, timed)}
-				onClick={(event) => onOpen(food, event.currentTarget)}
-				className={faceClassName}
-			>
-				<FoodFace food={food} timed={timed} />
-			</button>
-		</li>
-	))
-}
-
 // How many show before the rest are asked for, on a phone and wide.
 const phoneFoods = 3
 

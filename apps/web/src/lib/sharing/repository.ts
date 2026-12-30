@@ -440,7 +440,8 @@ export async function getPublishedRecipe(
 							eq(recipeShares.visibility, 'public'),
 						),
 				isNotNull(recipes.finalizedAt),
-				or(eq(recipes.userId, sharingProfiles.userId), isNull(recipes.userId)),
+				// One a site made isn't under the cook's name, even if it was once.
+				eq(recipes.userId, sharingProfiles.userId),
 			),
 		)
 

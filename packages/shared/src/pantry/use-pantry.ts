@@ -30,17 +30,6 @@ export const toLines = (
 
 export const groceryLinesKey = ['groceries', 'lines']
 
-// The list in full, for a page that changes it, which may have read it with its
-// own data.
-export function useGroceries(read: Awaited<ReturnType<typeof listGroceries>>) {
-	return useQuery({
-		queryKey: groceryLinesKey,
-		queryFn: () => listGroceries(),
-		initialData: read,
-		staleTime: 0,
-	})
-}
-
 export function useGroceryLines(enabled: boolean) {
 	return useQuery({
 		queryKey: groceryLinesKey,

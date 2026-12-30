@@ -391,6 +391,9 @@ describe('recipe publication boundaries', () => {
 			createdAt: new Date(),
 		})
 		expect(await getPublicProfile(handle, db)).toBeNull()
+		expect(
+			await getPublishedRecipe({ handle, slug: 'meatballs' }, db),
+		).toBeNull()
 		expect(await hasPublicRecipe(userId, db)).toBe(false)
 		expect((await getRecipeForUser(userId, imported.id, db))?.publicPath).toBe(
 			null,

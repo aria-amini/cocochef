@@ -221,6 +221,12 @@ function foodAlone(text: string) {
 // What's counted in the kitchen and not sold.
 const kitchenPieces = /^(?:sprigs?|stems?|leaves|stalks?|ribs?)\s+(?:of\s+)?/i
 
+const cupsOf = (line: string) => {
+	const amount = amountOf(line)
+
+	return amount?.unit === 'cup' ? amount.quantity : 0
+}
+
 // How much of a food a recipe's line takes, before it's rounded to what a shop
 // sells: "3 onions" is 3, and 2 tbsp of parsley an eighth of a bunch.
 function needOf(line: string) {
@@ -266,8 +272,8 @@ function needOf(line: string) {
 
 	return {
 		name,
-		// Not known to fit in less, it takes one.
-		quantity: share ?? (leavesSome(line) ? 0.25 : 1),
+		// Not known to fit in less, it takes one: a cup of chopped onion is an onion.
+		quantity: share ?? (leavesSome(line) ? Math.max(0.25, cupsOf(line)) : 1),
 		unit: unit === each ? '' : unit,
 	}
 }
