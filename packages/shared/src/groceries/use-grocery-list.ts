@@ -24,8 +24,8 @@ import { plansKey } from '../cooking/use-plans'
 import { ingredientCategory } from '../recipes/ingredient-groups'
 import { undoToast } from '../utils/undo-toast'
 import { clearedWords, groceryCountKey } from './added'
+import { inTurn } from './in-turn'
 import { sameItem, type GroceryInput } from './model'
-import { inTurn } from './use-next-grocery'
 
 export type GroceryItem = NonNullable<
 	Awaited<ReturnType<typeof listGroceries>>
@@ -38,6 +38,7 @@ type Change =
 	| { kind: 'check'; id: string; checked: boolean }
 	| { kind: 'rename'; id: string; text: string }
 	| { kind: 'brand'; id: string; brand: string | null }
+	| { kind: 'share'; id: string; text: string; recipes: Item['recipes'] }
 	| { kind: 'remove'; id: string }
 	| { kind: 'clear' }
 
@@ -71,6 +72,16 @@ function applyChange(items: Item[], change: Change): Item[] {
 		case 'brand':
 			return items.map((item) =>
 				item.id === change.id ? { ...item, brand: change.brand } : item,
+			)
+		case 'share':
+			return items.map((item) =>
+				item.id === change.id
+					? {
+							...item,
+							text: change.text,
+							recipes: [...item.recipes, ...change.recipes],
+						}
+					: item,
 			)
 		case 'remove':
 			return items.filter((item) => item.id !== change.id)
@@ -158,8 +169,8 @@ export function useSorting(items: readonly Pick<Item, 'recipes'>[]) {
 	return { sortable, sorting, setSorting }
 }
 
-// Each recipe the list holds food for, in the order its food came, then
-// what was added by hand. A food for two recipes sits under the first.
+// Food more than one recipe takes, then each recipe the list holds food for, in
+// the order its food came, then what was added by hand.
 export function byRecipe<Line extends Pick<Item, 'createdAt' | 'recipes'>>(
 	items: readonly Line[],
 ) {
@@ -168,11 +179,17 @@ export function byRecipe<Line extends Pick<Item, 'createdAt' | 'recipes'>>(
 		{ key: string; label: string; items: Line[] }
 	>()
 
+	const shared: Line[] = []
 	const byHand: Line[] = []
 
 	for (const item of [...items].sort(
 		(a, b) => a.createdAt.getTime() - b.createdAt.getTime(),
 	)) {
+		if (item.recipes.length > 1) {
+			shared.push(item)
+			continue
+		}
+
 		const recipe = item.recipes[0]
 
 		if (!recipe) {
@@ -191,6 +208,9 @@ export function byRecipe<Line extends Pick<Item, 'createdAt' | 'recipes'>>(
 	}
 
 	return [
+		...(shared.length
+			? [{ key: 'shared', label: 'shared', items: shared }]
+			: []),
 		...groups.values(),
 		...(byHand.length
 			? [{ key: 'other', label: 'no recipe', items: byHand }]
@@ -236,8 +256,9 @@ export function useGroceryList(saved: Item[], refresh: () => Promise<void>) {
 
 	const inCart = items.filter((item) => item.checkedAt)
 
-	// Settles once it is saved, with whether it was.
-	function change(next: Change, send: () => Promise<void>) {
+	// Settles once it is saved, with whether it was. `after` runs once the list has
+	// been read again.
+	function change(next: Change, send: () => Promise<void>, after?: () => void) {
 		let settle: (saved: boolean) => void = () => undefined
 		const settled = new Promise<boolean>((resolve) => (settle = resolve))
 
@@ -263,6 +284,8 @@ export function useGroceryList(saved: Item[], refresh: () => Promise<void>) {
 				client.invalidateQueries({ queryKey: groceryCountKey }),
 				client.invalidateQueries({ queryKey: plansKey }),
 			])
+
+			if (after) startTransition(after)
 		})
 
 		return settled
@@ -277,20 +300,29 @@ export function useGroceryList(saved: Item[], refresh: () => Promise<void>) {
 		})
 	}
 
+	// Off the list, and not in the pantry yet as far as this page has read.
+	const [leaving, setLeaving] = useState<Item[]>([])
+
 	// What's ticked goes off the list in one tap, and the toast can put it back.
 	// It's home now, so the pantry has it.
 	function clearTicked() {
-		return change({ kind: 'clear' }, async () => {
-			const done = await clearCheckedGroceries()
+		setLeaving(inCart)
 
-			undoToast(
-				clearedWords(done.restocked + done.added),
-				() =>
-					void change({ kind: 'add', items: inCart }, async () => {
-						await restoreCart({ data: done.undo })
-					}),
-			)
-		})
+		return change(
+			{ kind: 'clear' },
+			async () => {
+				const done = await clearCheckedGroceries()
+
+				undoToast(
+					clearedWords(done.restocked + done.added),
+					() =>
+						void change({ kind: 'add', items: inCart }, async () => {
+							await restoreCart({ data: done.undo })
+						}),
+				)
+			},
+			() => setLeaving([]),
+		)
 	}
 
 	function add(text: string) {
@@ -312,6 +344,63 @@ export function useGroceryList(saved: Item[], refresh: () => Promise<void>) {
 		setFresh(draft.id)
 		void change({ kind: 'add', items: [draft] }, async () => {
 			await addGroceries({ data: [{ id: draft.id, text }] })
+		})
+	}
+
+	// Food for the recipes that need it, all at once.
+	function addFor(
+		foods: readonly {
+			text: string
+			recipes: readonly { id: string; title: string }[]
+			onto?: string
+		}[],
+	) {
+		// More on a line that's there for another recipe, never a second line.
+		for (const { onto, text, recipes } of foods) {
+			const line = items.find((item) => item.id === onto)
+
+			if (!line) continue
+
+			void change(
+				{
+					kind: 'share',
+					id: line.id,
+					text,
+					recipes: recipes.map((recipe) => ({ ...recipe, made: false })),
+				},
+				async () => {
+					await addGroceries({
+						data: [
+							{
+								text: line.text,
+								recipeIds: recipes.map((recipe) => recipe.id),
+							},
+						],
+					})
+
+					if (text !== line.text)
+						await renameGrocery({ data: { id: line.id, text } })
+				},
+			)
+		}
+
+		const fresh = foods.filter((food) => !food.onto)
+
+		if (!fresh.length) return
+
+		const drafts = fresh.map(({ text, recipes }) => ({
+			...draftItem(text),
+			recipes: recipes.map((recipe) => ({ ...recipe, made: true })),
+		}))
+
+		void change({ kind: 'add', items: drafts }, async () => {
+			await addGroceries({
+				data: drafts.map(({ id, text, recipes }) => ({
+					id,
+					text,
+					recipeIds: recipes.map((recipe) => recipe.id),
+				})),
+			})
 		})
 	}
 
@@ -379,7 +468,9 @@ export function useGroceryList(saved: Item[], refresh: () => Promise<void>) {
 		setSorting,
 		check,
 		clearTicked,
+		leaving,
 		add,
+		addFor,
 		remove,
 		rename,
 		brand,

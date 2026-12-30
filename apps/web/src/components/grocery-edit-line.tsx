@@ -14,7 +14,6 @@ import { cn } from '@/lib/utils/ui'
 export function EditLine({
 	item,
 	checked,
-	small = false,
 	onChange,
 	onUnits,
 	onCheck,
@@ -23,8 +22,6 @@ export function EditLine({
 }: {
 	item: Pick<GroceryItem, 'id' | 'text' | 'brand'>
 	checked: boolean
-	// On home, not on a page of its own.
-	small?: boolean
 	onChange: (text: string) => void
 	// Without it, the amount only steps.
 	onUnits?: () => void
@@ -85,7 +82,7 @@ export function EditLine({
 			}}
 		>
 			{/* A fieldset doesn't center what's in it by its least height. */}
-			<div className={cn('flex items-center', small ? 'min-h-13' : 'min-h-17')}>
+			<div className={cn('flex items-center', 'min-h-17')}>
 				<label
 					htmlFor={`tick-${item.id}`}
 					className="flex shrink-0 cursor-pointer items-center"
@@ -94,7 +91,6 @@ export function EditLine({
 						id={`tick-${item.id}`}
 						item={item}
 						checked={checked}
-						small={small}
 						onCheck={onCheck}
 					/>
 				</label>
@@ -102,7 +98,7 @@ export function EditLine({
 				<div
 					className={cn(
 						'flex min-w-0 flex-1 flex-col items-start py-2 md:flex-row md:items-center md:gap-2 md:py-0',
-						small ? 'ml-3' : 'ml-4',
+						'ml-4',
 					)}
 				>
 					<input
@@ -124,8 +120,7 @@ export function EditLine({
 						}}
 						className={cn(
 							'w-full min-w-0 bg-transparent py-2 leading-tight font-semibold outline-none md:flex-1',
-							// A phone zooms in on smaller type.
-							small ? 'text-base' : 'text-xl',
+							'text-xl',
 						)}
 					/>
 					<div className="border-input flex shrink-0 items-center rounded-md border">

@@ -1,0 +1,42 @@
+import { expect, test } from 'vite-plus/test'
+
+import { buyingAmount, buyingForAll, enoughFor } from './amounts'
+
+test.each([
+	['1 bunch parsley', '1 tablespoon chopped parsley', '2 stems parsley'],
+	['1 head garlic', '4 large garlic cloves, chopped', '3 garlic cloves'],
+	['1 jar cumin', '1 tsp cumin', '2 tsp ground cumin'],
+	['1 onion', '½ onion', '½ red onion'],
+])('%s for "%s" is enough for "%s" too', (onList, wanted, more) => {
+	expect(enoughFor(onList, [wanted], more)).toBe(onList)
+})
+
+test.each([
+	['1 bunch parsley', '1 cup parsley', '1 cup parsley', '2 bunches parsley'],
+	['1 head garlic', '8 garlic cloves', '6 garlic cloves', '2 heads garlic'],
+	['3 onions', '3 onions', '2 onions', '5 onions'],
+	['1 lb shrimp', '1 lb shrimp', '2 lb shrimp', '3 lb shrimp'],
+])('%s for "%s" takes more for "%s"', (onList, wanted, more, next) => {
+	expect(enoughFor(onList, [wanted], more)).toBe(next)
+})
+
+test('an amount the cook changed is kept, with only the extra put on', () => {
+	expect(enoughFor('4 onions', ['1 onion'], '2 onions')).toBe('6 onions')
+	expect(
+		enoughFor('3 bunches parsley', ['1 tbsp parsley'], '1 tbsp parsley'),
+	).toBe('3 bunches parsley')
+})
+
+test('a line typed by hand says nothing of what it is for', () => {
+	expect(enoughFor('1 bunch parsley', [], '1 tbsp parsley')).toBeUndefined()
+})
+
+test('buys once for every recipe that asks', () => {
+	expect(buyingForAll(['1 tbsp parsley', '¼ cup parsley'])).toBe('1 bunch')
+	expect(buyingForAll(['1 cup parsley', '1 cup parsley'])).toBe('2 bunches')
+})
+
+test('fresh herbs come by the bunch, and dried by the jar', () => {
+	expect(buyingAmount('10 sprigs fresh thyme').amount).toBe('1 bunch')
+	expect(buyingAmount('1 tsp dried thyme').amount).toBe('1 jar')
+})

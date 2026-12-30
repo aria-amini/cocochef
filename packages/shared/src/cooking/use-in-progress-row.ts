@@ -66,7 +66,13 @@ export function useInProgressRow(planned: Planned) {
 		shop,
 		done,
 		readiness: shop.known ? readinessOf(shop.rows, skips) : undefined,
-		stage: shop.known ? stageOf(shop.waiting, planned.cooking) : undefined,
+		stage: shop.known
+			? stageOf(
+					shop.waiting +
+						shop.missing.filter((row) => !skips.has(row.line)).length,
+					planned.cooking,
+				)
+			: undefined,
 		skipping: skippingLine(
 			shop.rows.flatMap((row) =>
 				// Home after all, it goes in.

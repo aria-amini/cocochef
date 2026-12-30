@@ -3,7 +3,7 @@ import { authClient } from '@/lib/auth/client'
 import { buyingAmount, stepShopping } from '../groceries/amounts'
 import { groceryLine } from '../groceries/list'
 import { findInPantry, isBasic, keptOnHand } from '../pantry/foods'
-import { foodsOf } from '../pantry/readiness'
+import { foodKey, foodsOf } from '../pantry/readiness'
 import { lineStatus } from '../pantry/status'
 import { useGroceryLines, usePantry } from '../pantry/use-pantry'
 import { ingredientCategory } from './ingredient-groups'
@@ -34,7 +34,43 @@ export function useRecipeShop(
 
 	const kept = pantry.data ?? []
 
-	const named = (list.data ?? []).map((item) => ({
+	const { rows, waiting, missing } = shopFor(
+		recipeId,
+		lines,
+		kept,
+		list.data ?? [],
+	)
+
+	// Whether the pantry knows anything yet: until it does, a recipe can't
+	// say what's missing, only offer to shop for it.
+	const stocked = kept.length > 0
+
+	return {
+		signedIn,
+		signedOut,
+		known,
+		reading,
+		rows,
+		stocked,
+		waiting,
+		missing,
+	}
+}
+
+export type RecipeShop = ReturnType<typeof useRecipeShop>
+
+type Kept = NonNullable<ReturnType<typeof usePantry>['data']>
+
+type Listed = NonNullable<ReturnType<typeof useGroceryLines>['data']>
+
+// The same, from a pantry and a list already read.
+export function shopFor(
+	recipeId: string,
+	lines: string[],
+	kept: Kept,
+	list: Listed,
+) {
+	const named = list.map((item) => ({
 		...item,
 		name: ingredientSubject(groceryLine(item.text)),
 	}))
@@ -91,19 +127,21 @@ export function useRecipeShop(
 		]
 	})
 
-	// Whether the pantry knows anything yet: until it does, a recipe can't
-	// say what's missing, only offer to shop for it.
-	const stocked = kept.length > 0
-
 	// What the list still has to buy for it, however its lines were put since.
 	const waiting = items.filter((item) =>
 		item.recipes.some((recipe) => recipe.id === recipeId),
 	).length
 
-	return { signedIn, signedOut, known, reading, rows, stocked, waiting }
-}
+	// Needed, and neither home nor on the list for it. Typed in by hand and
+	// already in the cart, it's on its way too.
+	const inCart = named.filter((item) => item.inCart)
 
-export type RecipeShop = ReturnType<typeof useRecipeShop>
+	const missing = rows.filter(
+		(row) => !row.home && !row.onList && !findInPantry(row.line, inCart),
+	)
+
+	return { rows, waiting, missing }
+}
 
 // A list line with its amount said: one typed with none ("flour") is what a
 // shop sells one of ("1 bag flour"), so its stepper has a number to step.
@@ -121,6 +159,29 @@ export function amountShown(text: string) {
 	const amount = amountOf(withAmountSaid(text))
 
 	return amount ? withAmount(amount.quantity, amount.unit, '') : '1'
+}
+
+// What the recipes a list line is for ask of it, as they put it, or nothing when
+// one of them can't be read.
+export function wantedBy(
+	line: string,
+	recipes: readonly { id: string }[],
+	plans: readonly { recipeId: string; ingredients: string[] }[],
+) {
+	const key = foodKey(line)
+	const wanted: string[] = []
+
+	for (const { id } of recipes) {
+		const plan = plans.find((each) => each.recipeId === id)
+
+		if (!plan) return undefined
+
+		wanted.push(
+			...foodsOf(plan.ingredients).filter((each) => foodKey(each) === key),
+		)
+	}
+
+	return wanted
 }
 
 // Two amounts of one food as one line: added up when they're in the same

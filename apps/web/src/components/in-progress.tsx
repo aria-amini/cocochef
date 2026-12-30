@@ -7,14 +7,13 @@ import { tileColorFor, tileColors } from '@cocochef/shared/recipes/tile-color'
 import { TrashIcon } from '@phosphor-icons/react'
 import { Link, useRouter } from '@tanstack/react-router'
 
-import { stepsFromHome } from '@/components/dish-card'
 import type { KitchenFood } from '@/components/kitchen-glance'
 import { RecipeGlyph } from '@/components/recipe-glyph'
 import { RecipeMenu } from '@/components/recipe-menu'
 import { SiteName } from '@/components/site-icon'
 import { StageBadge } from '@/components/stage-badge'
-import { Button, buttonVariants } from '@/components/ui/button'
-import { CookBy } from '@/components/up-next'
+import { Button } from '@/components/ui/button'
+import { CookBy, NextStep } from '@/components/up-next'
 import { cn } from '@/lib/utils/ui'
 
 // The dinners picked, all alike and side by side where there's room, each saying
@@ -78,7 +77,7 @@ function InProgressRow({
 							{planned.title}
 						</span>
 						<SiteName url={planned.sourceUrl} name={planned.siteName} />
-						{stage ? <StageBadge stage={stage} /> : null}
+						{stage && stage.at !== 'buy' ? <StageBadge stage={stage} /> : null}
 						{skipping ? (
 							<span className="text-muted-foreground text-xs font-semibold">
 								{skipping}
@@ -118,14 +117,9 @@ function InProgressRow({
 			{stage?.at === 'ready' ? (
 				<CookBy ingredients={planned.ingredients} foods={foods} />
 			) : null}
-			{stage && stage.at !== 'buy' ? (
+			{stage ? (
 				<div className="mt-auto grid">
-					<Link
-						{...stepsFromHome(planned.recipeId)}
-						className={buttonVariants()}
-					>
-						{stage.at === 'cooking' ? 'keep cooking' : 'cook'}
-					</Link>
+					<NextStep recipeId={planned.recipeId} stage={stage} />
 				</div>
 			) : null}
 		</li>
