@@ -23,6 +23,11 @@ describe('dinners', () => {
 		expect(isDinner('Slow-Cooked Beef Sauce', ['beef'])).toBe(false)
 	})
 
+	test('rolls with a filling are dinner, bread rolls are not', () => {
+		expect(isDinner('Beef Cabbage Rolls', ['beef'])).toBe(true)
+		expect(isDinner('Bacon Dinner Rolls', ['pork'])).toBe(false)
+	})
+
 	test('bacon alone does not make a salad dinner, a cut of pork does', () => {
 		expect(isDinner('Spinach Salad', ['pork', 'bacon'], ['salad'])).toBe(false)
 		expect(isDinner('Pork Salad', ['pork'], ['salad'])).toBe(true)
@@ -32,9 +37,9 @@ describe('dinners', () => {
 
 test('food both low and past its days is offered to the list once', () => {
 	const names = toRestock([
-		{ name: 'chicken breast', brand: null, level: 'low', expired: true },
+		{ name: 'eggs', brand: null, level: 'low', expired: true },
 	]).map((food) => food.name)
 
-	expect(names).toContain('chicken breast')
+	expect(names).toContain('eggs')
 	expect(new Set(names).size).toBe(names.length)
 })

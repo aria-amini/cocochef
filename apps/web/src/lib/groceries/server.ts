@@ -121,6 +121,7 @@ const putAway = z.object({
 				text: groceryFields.text,
 				brand: pantryBrand.nullish(),
 				recipes: z.array(z.string().min(1)).max(20),
+				madeFor: z.array(z.string().min(1)).max(20).optional(),
 				checkedAt: z.iso.datetime(),
 				createdAt: z.iso.datetime(),
 			}),
