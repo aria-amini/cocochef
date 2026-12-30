@@ -13,6 +13,10 @@ export const pageFromHome = (recipeId: string) =>
 		state: { foundBy: '' },
 	}) as const
 
+// The same, open at its steps.
+export const stepsFromHome = (recipeId: string) =>
+	({ ...pageFromHome(recipeId), hash: 'steps' }) as const
+
 export const dishTitleClassName =
 	'line-clamp-2 min-w-0 font-heading text-xl leading-tight font-bold lowercase'
 

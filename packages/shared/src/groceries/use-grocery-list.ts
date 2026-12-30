@@ -22,9 +22,8 @@ import {
 
 import { plansKey } from '../cooking/use-plans'
 import { ingredientCategory } from '../recipes/ingredient-groups'
-import { count } from '../utils/count'
 import { undoToast } from '../utils/undo-toast'
-import { groceryCountKey } from './added'
+import { clearedWords, groceryCountKey } from './added'
 import { sameItem, type GroceryInput } from './model'
 import { inTurn } from './use-next-grocery'
 
@@ -120,7 +119,7 @@ function readSorting(): Sorting {
 }
 
 // The server draws it by aisle; the browser reads what was picked last.
-function useSorting() {
+function usePickedSorting() {
 	const sorting = useSyncExternalStore(
 		(listener) => {
 			sortingListeners.add(listener)
@@ -144,15 +143,32 @@ function useSorting() {
 	return [sorting, sort] as const
 }
 
+// How the list is sorted, on any page that shows it. With food for one recipe
+// or none, it's by aisle and there's nothing to switch.
+export function useSorting(items: readonly Pick<Item, 'recipes'>[]) {
+	const [picked, setSorting] = usePickedSorting()
+
+	const recipes = new Set(
+		items.flatMap((item) => item.recipes.map((recipe) => recipe.id)),
+	)
+
+	const sortable = recipes.size > 1
+	const sorting: Sorting = sortable ? picked : 'aisle'
+
+	return { sortable, sorting, setSorting }
+}
+
 // Each recipe the list holds food for, in the order its food came, then
 // what was added by hand. A food for two recipes sits under the first.
-export function byRecipe(items: Item[]) {
+export function byRecipe<Line extends Pick<Item, 'createdAt' | 'recipes'>>(
+	items: readonly Line[],
+) {
 	const groups = new Map<
 		string,
-		{ key: string; label: string; items: Item[] }
+		{ key: string; label: string; items: Line[] }
 	>()
 
-	const byHand: Item[] = []
+	const byHand: Line[] = []
 
 	for (const item of [...items].sort(
 		(a, b) => a.createdAt.getTime() - b.createdAt.getTime(),
@@ -188,11 +204,7 @@ export function byRecipe(items: Item[]) {
 export function useGroceryList(saved: Item[], refresh: () => Promise<void>) {
 	const client = useQueryClient()
 	const [items, apply] = useOptimistic(saved, applyChange)
-	const [picked, setSorting] = useSorting()
-	// Sorting by recipe needs a recipe to sort by; until one is on the list,
-	// it's by aisle and there's nothing to switch.
-	const sortable = items.some((item) => item.recipes.length)
-	const sorting: Sorting = sortable ? picked : 'aisle'
+	const { sortable, sorting, setSorting } = useSorting(items)
 
 	// While items are ticked one after another, the list holds still: a row
 	// ticked or unticked shows its tick where it is, and slides to its new box
@@ -265,22 +277,18 @@ export function useGroceryList(saved: Item[], refresh: () => Promise<void>) {
 		})
 	}
 
-	// Putting away is one tap: what is in the cart goes into the kitchen, and
-	// the toast can take it back, the list and the pantry as they were.
-	function putAway() {
+	// What's ticked goes off the list in one tap, and the toast can put it back.
+	// It's home now, so the pantry has it.
+	function clearTicked() {
 		return change({ kind: 'clear' }, async () => {
 			const done = await clearCheckedGroceries()
-			const put = done.restocked + done.added
 
 			undoToast(
-				put
-					? `put ${count(put, 'thing', 'things')} in your pantry`
-					: 'cleared your cart',
+				clearedWords(done.restocked + done.added),
 				() =>
 					void change({ kind: 'add', items: inCart }, async () => {
 						await restoreCart({ data: done.undo })
 					}),
-				'put-away',
 			)
 		})
 	}
@@ -311,17 +319,25 @@ export function useGroceryList(saved: Item[], refresh: () => Promise<void>) {
 	function restore(item: Item) {
 		const back: Item = { ...item, id: crypto.randomUUID() }
 
-		const input: GroceryInput = {
-			id: back.id,
-			text: back.text,
-			brand: back.brand,
-		}
+		const idsOf = (made: boolean) =>
+			back.recipes.flatMap((each) => (each.made === made ? [each.id] : []))
 
-		if (back.recipes.length)
-			input.recipeIds = back.recipes.map((recipe) => recipe.id)
+		// The recipes the line was added for, then the ones it was only shared
+		// with, whose going leaves it on the list.
+		const input: GroceryInput[] = [
+			{
+				id: back.id,
+				text: back.text,
+				brand: back.brand,
+				recipeIds: idsOf(true),
+			},
+		]
+
+		if (idsOf(false).length)
+			input.push({ text: back.text, recipeIds: idsOf(false) })
 
 		void change({ kind: 'add', items: [back] }, async () => {
-			await addGroceries({ data: [input] })
+			await addGroceries({ data: input })
 
 			if (back.checkedAt)
 				await setGroceryChecked({ data: { id: back.id, checked: true } })
@@ -370,7 +386,7 @@ export function useGroceryList(saved: Item[], refresh: () => Promise<void>) {
 		sorting,
 		setSorting,
 		check,
-		putAway,
+		clearTicked,
 		add,
 		remove,
 		rename,

@@ -36,6 +36,9 @@ const letGo = z.object({
 				text: groceryFields.text,
 				brand: pantryBrand.nullable(),
 				createdAt: z.iso.datetime(),
+				// In the cart when it went.
+				checkedAt: z.iso.datetime().nullish(),
+				made: z.boolean().optional(),
 			}),
 		)
 		.max(500),
@@ -63,9 +66,11 @@ export const cookPlanInput = createSelectSchema(cookPlans)
 		groceries: letGo.optional(),
 	})
 
-// Cooked: the fresh food used up goes out, by its pantry item.
+// Cooked: the fresh food used up goes out, by its pantry item, or by its
+// grocery line when it's still in the cart.
 export const finishCookInput = cookingId.extend({
 	usedUp: z.array(z.string().min(1)).max(200),
+	fromCart: z.array(z.string().min(1)).max(200).optional(),
 })
 
 // How a pantry item stood before cooking used it up.

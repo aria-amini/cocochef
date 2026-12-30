@@ -11,7 +11,7 @@ import {
 	test,
 	vi,
 } from 'vite-plus/test'
-import { page } from 'vitest/browser'
+import { page } from 'vite-plus/test/browser'
 
 import type { homeNow } from '@/lib/home/server'
 
@@ -24,7 +24,6 @@ const home = vi.hoisted(() => ({
 	deleteGrocery: vi.fn(),
 	dropPlan: vi.fn(),
 	planCook: vi.fn(),
-	startCook: vi.fn(async () => ({ putAway: 0 })),
 }))
 
 const server = vi.hoisted(() => ({
@@ -40,10 +39,9 @@ vi.mock('@/lib/home/server', () => ({
 
 // Nothing in progress unless a test says so.
 vi.mock('@/lib/cooking/server', () => ({
-	listActiveCooking: async () => [],
 	getCooking: async () => null,
 	listCooked: async () => [],
-	startCook: home.startCook,
+	startCook: vi.fn(async () => ({ putAway: 0 })),
 	updateCooking: vi.fn(),
 	listInProgress: () => home.inProgress(),
 	getPlan: async () => null,
@@ -80,6 +78,7 @@ vi.mock('@/lib/discover/server', () => ({
 	dinnerRows: server.dinners,
 	searchRecipes: server.search,
 	popularRecipes: server.popular,
+	dinnersUsing: async () => [],
 }))
 
 vi.mock('@/lib/import/server', () => ({
@@ -220,7 +219,7 @@ describe('home', () => {
 		homeHas({ cooking })
 
 		const { screen } = await renderRoute({ path: '/', session })
-		const tonight = screen.getByRole('region', { name: 'tonight' })
+		const tonight = screen.getByRole('region', { name: 'your dinners' })
 
 		await expect
 			.element(tonight.getByRole('link', { name: 'miso butter pasta' }))
@@ -228,8 +227,28 @@ describe('home', () => {
 		await expect.element(tonight.getByText('step 3 of 6')).toBeVisible()
 		await expect
 			.element(tonight.getByRole('link', { name: 'keep cooking' }))
-			.toHaveAttribute('href', '/cooking?recipe=pasta')
+			.toHaveAttribute('href', '/recipes/pasta#steps')
 		await expectPageScreenshot(screen.container, 'home-cooking')
+	})
+
+	test('takes a recipe never planned off the stove', async () => {
+		homeHas({ cooking })
+
+		const { screen } = await renderRoute({ path: '/', session })
+
+		await screen
+			.getByRole('button', { name: 'miso butter pasta options' })
+			.click()
+		home.dropPlan.mockReset().mockImplementation(async () => {
+			homeHas({})
+
+			return null
+		})
+		await page.getByRole('menuitem', { name: 'remove' }).click()
+		await expect
+			.element(screen.getByRole('link', { name: 'keep cooking' }))
+			.not.toBeInTheDocument()
+		expect(home.dropPlan).toHaveBeenCalledWith({ data: { recipeId: 'pasta' } })
 	})
 
 	test('fills the progress bar once every step is done', async () => {
@@ -279,31 +298,17 @@ describe('home', () => {
 
 		// What is in the cart is no longer to buy.
 		await expect.element(groceries.getByText('5 to buy')).toBeVisible()
-		await expect
-			.element(
-				groceries.getByRole('link', {
-					name: isPhone() ? '5 to buy' : 'keep shopping',
-				}),
-			)
-			.toHaveAttribute('href', '/groceries')
+
+		// All of it is a tap away on a phone; wide, it's worked through here.
+		if (isPhone())
+			await expect
+				.element(groceries.getByRole('link', { name: '5 to buy' }))
+				.toHaveAttribute('href', '/groceries')
+
 		await expectPageScreenshot(screen.container, 'home-shopping')
 	})
 
-	test('points to the groceries as soon as the list has anything on it', async () => {
-		homeHas({ groceries: [line('milk'), line('eggs')] })
-
-		const { screen } = await renderRoute({ path: '/', session })
-
-		await expect
-			.element(
-				screen.getByRole('region', { name: 'groceries' }).getByRole('link', {
-					name: isPhone() ? '2 to buy' : 'start shopping',
-				}),
-			)
-			.toHaveAttribute('href', '/groceries')
-	})
-
-	test('sends a planned recipe to the shop while its food is on the list, then to the stove', async () => {
+	test('leads with the list while a planned recipe needs it, then with the recipe', async () => {
 		const onion = line('1 onion', {
 			recipes: [{ id: 'chili', title: 'green chili', made: true }],
 		})
@@ -311,14 +316,17 @@ describe('home', () => {
 		homeHas({ plans: [chili], groceries: [onion] })
 
 		const before = await renderRoute({ path: '/', session })
-		const tonight = before.screen.getByRole('region', { name: 'tonight' })
 
-		await expect.element(tonight.getByText('1 to buy')).toBeVisible()
 		await expect
-			.element(tonight.getByRole('link', { name: 'go shopping' }))
-			.toHaveAttribute('href', '/groceries')
+			.element(
+				before.screen
+					.getByRole('region', { name: 'groceries' })
+					.getByRole('checkbox', { name: /onion/ }),
+			)
+			.toBeVisible()
+		await expect.element(before.screen.getByText('green chili')).toBeVisible()
 		await expect
-			.element(tonight.getByRole('button', { name: 'start cooking' }))
+			.element(before.screen.getByRole('link', { name: 'cook', exact: true }))
 			.not.toBeInTheDocument()
 		await before.screen.unmount()
 
@@ -329,13 +337,9 @@ describe('home', () => {
 
 		const { screen } = await renderRoute({ path: '/', session })
 
-		await expect.element(screen.getByText('ready to cook')).toBeVisible()
 		await expect
-			.element(screen.getByRole('button', { name: 'start cooking' }))
-			.toBeVisible()
-		await expect
-			.element(screen.getByRole('link', { name: 'go shopping' }))
-			.not.toBeInTheDocument()
+			.element(screen.getByRole('link', { name: 'cook', exact: true }))
+			.toHaveAttribute('href', '/recipes/chili#steps')
 	})
 
 	test('removes a recipe once however often it is asked, so undo has its groceries', async () => {
@@ -364,42 +368,6 @@ describe('home', () => {
 		expect(home.dropPlan).toHaveBeenCalledTimes(1)
 	})
 
-	test('removes a recipe for good while its start waits for the groceries', async () => {
-		homeHas({
-			plans: [chili],
-			groceries: [
-				line('1 onion', {
-					checkedAt: new Date(),
-					recipes: [{ id: 'chili', title: 'green chili', made: true }],
-				}),
-			],
-		})
-		home.startCook.mockClear()
-		home.dropPlan.mockReset().mockResolvedValue(null)
-		let resolve: () => void = () => undefined
-
-		const tick = new Promise<void>((done) => {
-			resolve = done
-		})
-
-		void inTurn(() => tick)
-
-		const { screen } = await renderRoute({ path: '/', session })
-
-		await screen.getByRole('button', { name: 'start cooking' }).click()
-		await screen.getByRole('button', { name: 'green chili options' }).click()
-		await page.getByRole('menuitem', { name: 'remove' }).click()
-		await new Promise((done) => setTimeout(done, 200))
-		resolve()
-
-		await expect.poll(() => home.startCook.mock.calls).toHaveLength(1)
-		await expect.poll(() => home.dropPlan.mock.calls).toHaveLength(1)
-		// The removal lands last, so it's the one that holds.
-		expect(home.dropPlan.mock.invocationCallOrder[0]).toBeGreaterThan(
-			home.startCook.mock.invocationCallOrder[0] ?? Infinity,
-		)
-	})
-
 	test('removes a recipe only once its groceries have landed', async () => {
 		homeHas({ plans: [{ ...chili, plannedAt: new Date(2026, 9, 1) }] })
 		home.dropPlan.mockReset().mockResolvedValue(null)
@@ -418,74 +386,6 @@ describe('home', () => {
 		expect(home.dropPlan).not.toHaveBeenCalled()
 		resolve()
 		await expect.poll(() => home.dropPlan.mock.calls).toHaveLength(1)
-	})
-
-	test('puts food running out on the list at a tap', async () => {
-		homeHas({ restock: [{ name: 'milk', brand: 'Oatly', level: 'low' }] })
-
-		const { screen } = await renderRoute({ path: '/', session })
-
-		await screen
-			.getByRole('button', {
-				name: isPhone() ? 'milk on your list' : 'add milk to your list',
-			})
-			.click()
-		await expect
-			.poll(() => home.addGroceries.mock.calls[0]?.[0])
-			.toEqual({
-				data: [{ id: expect.any(String), text: 'milk', brand: 'Oatly' }],
-			})
-	})
-
-	test('changes the line another page added first, not its own', async () => {
-		homeHas({ restock: [{ name: 'milk', brand: null, level: 'low' }] })
-		home.setGroceryChecked.mockReset().mockResolvedValue(null)
-		home.deleteGrocery.mockReset().mockResolvedValue(null)
-
-		const { screen } = await renderRoute({ path: '/', session })
-
-		const add = screen.getByRole('button', {
-			name: isPhone() ? 'milk on your list' : 'add milk to your list',
-		})
-
-		await expect.element(add).toBeVisible()
-
-		// The shop's page had it on its way: the server keeps that line.
-		let resolve: () => void = () => undefined
-
-		const adding = new Promise<void>((done) => {
-			resolve = done
-		})
-
-		void inTurn(() => adding)
-		home.groceries.mockResolvedValue([line('milk', { id: 'theirs' })])
-
-		await add.click()
-
-		// On a phone the row takes it off again; wide, it is ticked.
-		if (isPhone()) await add.click()
-		else await screen.getByRole('checkbox', { name: 'milk' }).click()
-		home.setGroceryChecked.mockImplementation(async () => {
-			home.groceries.mockResolvedValue([
-				line('milk', { id: 'theirs', checkedAt: new Date() }),
-			])
-
-			return null
-		})
-		resolve()
-
-		const changed = isPhone() ? home.deleteGrocery : home.setGroceryChecked
-
-		await expect.poll(() => changed.mock.calls[0]?.[0].data.id).toBe('theirs')
-
-		if (isPhone()) return
-		// Read again under that line's id, it stays to be unticked.
-		await expect
-			.poll(() => document.getElementById('home-tick-theirs'))
-			.toBeTruthy()
-		await expect
-			.element(screen.getByRole('checkbox', { name: 'milk' }))
-			.toBeChecked()
 	})
 
 	test('offers ways to choose a dinner when nothing is under way', async () => {

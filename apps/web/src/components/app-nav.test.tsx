@@ -5,7 +5,6 @@ import { beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 import { page } from 'vitest/browser'
 
 vi.mock('@/lib/recipes/server', () => ({
-	listShelfReadiness: async () => ({}),
 	deleteRecipes: () => Promise.resolve({ removed: 0 }),
 	removeSavedRecipe: () => Promise.resolve(null),
 	saveRecipe: () => Promise.resolve(null),
@@ -24,6 +23,7 @@ vi.mock('@/lib/home/server', () => ({
 
 vi.mock('@/lib/discover/server', () => ({
 	dinnerRows: async () => ({ uses: null, quick: [], popular: [] }),
+	dinnersUsing: async () => [],
 	popularRecipes: async () => ({ results: [] }),
 	searchRecipes: async () => ({ results: [] }),
 }))
@@ -166,7 +166,7 @@ describe('app nav', () => {
 
 			if (!bar) throw new Error('missing top bar')
 
-			expect(getComputedStyle(bar).position).toBe('sticky')
+			expect(getComputedStyle(bar).position).toBe('fixed')
 			expect(bar.getBoundingClientRect().top).toBe(0)
 		}
 	})

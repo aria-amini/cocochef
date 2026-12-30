@@ -5,7 +5,6 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { Menu } from '@base-ui/react/menu'
 import { proteinGroupOf } from '@cocochef/shared/assistant/meal-parts'
-import { toBuy } from '@cocochef/shared/discover/effort-choices'
 import {
 	foundLimit,
 	hostOf,
@@ -1296,15 +1295,13 @@ function SortLine({
 }
 
 // A found recipe, said quietly: its picture, its name, whose it is, and one line
-// of what to buy and how it was rated. A bookmark marks one already kept; keeping one
+// of why it is here and how it was rated. A bookmark marks one already kept; keeping one
 // is done on its own page.
 function RecipeRow({ recipe, saved }: { recipe: FoundRecipe; saved: boolean }) {
 	const { rating } = recipe
-	const buy = toBuy(recipe)
 
 	const words = [
 		recipe.saved && recipe.draft && 'draft',
-		buy !== undefined && (buy ? `${buy} to buy` : 'all home'),
 		// Why it is here, when its name doesn't say.
 		recipe.ingredientMatches.length > 0 &&
 			`has ${recipe.ingredientMatches.join(', ')}`,

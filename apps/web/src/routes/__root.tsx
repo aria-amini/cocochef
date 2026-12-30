@@ -5,7 +5,6 @@ import {
 	Outlet,
 	Scripts,
 	createRootRouteWithContext,
-	useMatches,
 } from '@tanstack/react-router'
 import { Toaster } from 'sonner'
 
@@ -17,8 +16,6 @@ import appCss from '../styles.css?url'
 // offset stops at 600px, so the desktop offset is put back from md up in
 // styles.css.
 const tabBarOffset = 'calc(5rem + env(safe-area-inset-bottom))'
-
-const cookingFooterOffset = 'calc(5.5rem + env(safe-area-inset-bottom))'
 
 export const Route = createRootRouteWithContext<{
 	queryClient: QueryClient
@@ -60,13 +57,6 @@ export const Route = createRootRouteWithContext<{
 function RootComponent() {
 	const tabBar = useTabBarVisible()
 
-	// Cooking ends in a button a message must not cover.
-	const footed = useMatches({
-		select: (matches) =>
-			matches.some((match) => match.staticData?.header === 'never'),
-	})
-
-	const above = footed ? cookingFooterOffset : tabBarOffset
 	const { queryClient } = Route.useRouteContext()
 
 	return (
@@ -80,10 +70,9 @@ function RootComponent() {
 				</QueryClientProvider>
 				<Toaster
 					position="top-right"
-					className={footed ? 'over-footer' : ''}
-					{...((tabBar || footed) && {
-						offset: { bottom: above },
-						mobileOffset: { bottom: above },
+					{...(tabBar && {
+						offset: { bottom: tabBarOffset },
+						mobileOffset: { bottom: tabBarOffset },
 					})}
 					// Done is said with a small check, not a green slab; only a
 					// failure is loud.

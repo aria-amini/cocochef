@@ -27,7 +27,8 @@ function skippingLine(names: readonly string[]) {
 // A recipe being shopped for or still to cook: how far along its shop is,
 // and what's next for it: cooked, or not happening.
 export function useInProgressRow(planned: Planned) {
-	const shop = useRecipeShop(planned.recipeId, planned.ingredients)
+	const shop = useRecipeShop(planned.recipeId, planned.ingredients, true)
+
 	const plans = usePlanWrites()
 	const done = useCookDone(planned.recipeId, shop)
 	const skips = new Set(planned.skipped)
@@ -55,11 +56,13 @@ export function useInProgressRow(planned: Planned) {
 					void plans
 						.putBack(
 							planned.recipeId,
-							{ skipped: planned.skipped, plannedAt: planned.plannedAt },
+							{
+								skipped: planned.skipped,
+								plannedAt: planned.plannedAt,
+							},
 							groceries,
 						)
 						.catch(() => toast.error("couldn't undo that — try again")),
-				'in-progress',
 			)
 		} catch {
 			toast.error("couldn't save that — try again")
@@ -68,20 +71,11 @@ export function useInProgressRow(planned: Planned) {
 		}
 	}
 
-	// Off the stove, and still in progress.
-	async function stop() {
-		try {
-			await plans.stop(planned.recipeId)
-		} catch {
-			toast.error("couldn't save that — try again")
-		}
-	}
-
 	return {
 		shop,
 		done,
 		readiness: shop.known ? readinessOf(shop.rows, skips) : undefined,
-		stage: shop.known ? stageOf(shop.rows, skips, planned.cooking) : undefined,
+		stage: shop.known ? stageOf(shop.waiting, planned.cooking) : undefined,
 		skipping: skippingLine(
 			shop.rows.flatMap((row) =>
 				// Home after all, it goes in.
@@ -98,6 +92,5 @@ export function useInProgressRow(planned: Planned) {
 				.plan(planned.recipeId, planned.skipped)
 				.catch(() => toast.error("couldn't save that — try again")),
 		drop,
-		stop,
 	}
 }

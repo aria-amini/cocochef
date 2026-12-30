@@ -13,6 +13,7 @@ import { recipeSorts } from '@cocochef/shared/recipes/loved'
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 
+import { getDb } from '@/db/connection'
 import { mealTagsByKey, withMealTags } from '@/lib/assistant/meal-tags.server'
 import { getViewerId } from '@/lib/auth/session'
 import { pantryWithShelf } from '@/lib/pantry/server'
@@ -190,24 +191,46 @@ export const searchRecipes = createServerFn({ method: 'GET' })
 
 const popularLimit = 120
 
+// Home leads with Indian food, and none of the most loved may be Indian, so a
+// few of its own come after them.
+const leadCuisine = 'indian'
+
+const leadLimit = 12
+
 // The most loved shared recipes, for an empty search to browse.
 export const popularRecipes = createServerFn({ method: 'GET' }).handler(
 	async () => {
 		const userId = await getViewerId()
 
-		const shared = await popularSharedRecipes(userId, popularLimit)
+		const [shared, matches] = await Promise.all([
+			popularSharedRecipes(userId, popularLimit),
+			findVisibleRecipeKeys(userId, { query: '' }),
+		])
 
-		// The bubbles offer what all of cocochef holds, not only these few.
-		const counts = countParts(
-			(
-				await mealTagsByKey(await findVisibleRecipeKeys(userId, { query: '' }))
-			).flatMap((meal) => meal ?? []),
-			{},
+		const tags = await mealTagsByKey(matches)
+		const known = new Set(shared.map((recipe) => recipe.id))
+
+		const lead = await popularSharedRecipes(
+			userId,
+			leadLimit,
+			getDb(),
+			matches
+				.filter(
+					({ id }, index) =>
+						!known.has(id) && tags[index]?.cuisines.includes(leadCuisine),
+				)
+				.map(({ id }) => id),
 		)
 
 		return {
-			counts,
-			results: await withStock(await withMealTags(shared.map(fromShared))),
+			// The bubbles offer what all of cocochef holds, not only these few.
+			counts: countParts(
+				tags.flatMap((meal) => meal ?? []),
+				{},
+			),
+			results: await withStock(
+				await withMealTags([...shared, ...lead].map(fromShared)),
+			),
 		}
 	},
 )
@@ -247,6 +270,43 @@ async function usingSoon(userId: string) {
 
 	return undefined
 }
+
+// How many foods can be used up at once.
+const usedUpAtMost = 6
+
+// The dinners that use up the foods picked: those taking the most of them
+// first, so there's something to cook when nothing takes them all.
+export const dinnersUsing = createServerFn({ method: 'GET' })
+	.validator(
+		z.object({
+			foods: z.array(z.string().trim().min(1).max(200)).max(usedUpAtMost),
+		}),
+	)
+	.handler(async ({ data: { foods } }) => {
+		if (!foods.length) return []
+
+		const userId = await getViewerId()
+
+		// Together first: few recipes take two foods, and one that does can be
+		// far down the list of either.
+		const searches = [...(foods.length > 1 ? [foods.join(' ')] : []), ...foods]
+
+		const found = await Promise.all(
+			searches.map((query) => lovedSharedRecipes(userId, { query }, rowPool)),
+		)
+
+		const all = new Map(found.flat().map((recipe) => [recipe.id, recipe]))
+
+		const dishes = (await dinnersOf([...all.values()])).map((dish) => ({
+			...dish,
+			uses: foods.filter((food) => dish.stock?.foods.includes(food)),
+		}))
+
+		return dishes
+			.filter((dish) => dish.uses.length)
+			.sort((a, b) => b.uses.length - a.uses.length)
+			.slice(0, rowLimit)
+	})
 
 // What home offers a cook with no dinner picked, in rows each named for why:
 // dinners that use up food, quick ones, and what others are making lately.

@@ -94,14 +94,30 @@ const byLength = [...foods].sort((a, b) => b.key.length - a.key.length)
 // canned tomatoes. A food named only to say how little of it there is
 // ("low-salt", "reduced-sodium", "sugar-free") is not the food, and stock is
 // broth: "½ low-salt vegetable stock cube" is vegetable broth, never salt.
-// Bread crumbs are breadcrumbs, never bread.
+// Bread crumbs are breadcrumbs, never bread, and green onions are scallions,
+// never onions.
 export function foodOf(line: string): Food | undefined {
+	// What more of it is for isn't the food: "½ tsp salt, plus salt for cooking
+	// pasta" is salt. Unless that's where the food is: "1 cup plus 2 tbsp flour".
+	const first = line.replace(/\bplus\b.*$/i, '')
+
+	return (first === line ? undefined : foodNamed(first)) ?? foodNamed(line)
+}
+
+const stockWords = /\b(?:stock|bouillon)\b/gi
+
+// A line's words, to look for a name in: stock is broth here too, so stock kept
+// with no more said is any broth a recipe asks for.
+const wordsOf = (line: string) => categoryKey(line.replace(stockWords, 'broth'))
+
+function foodNamed(line: string) {
 	const text = ` ${categoryKey(
 		line
 			.replace(/\b(?:low|lower|reduced|less|no)[-\s]+\p{L}+/giu, ' ')
 			.replace(/\b\p{L}+-free\b/giu, ' ')
-			.replace(/\b(?:stock|bouillon)\b/gi, 'broth')
+			.replace(stockWords, 'broth')
 			.replace(/\bbread\s+crumbs\b/gi, 'breadcrumbs')
+			.replace(/\b(?:green|spring|salad)\s+onions?\b/gi, 'scallions')
 			.replace(/\bcans?\b/gi, 'canned'),
 	)} `
 
@@ -137,14 +153,14 @@ export function findInPantry<Item extends { name: string }>(
 	pantry: readonly Item[],
 ) {
 	const food = foodOf(line)
-	const words = ` ${categoryKey(line)} `
+	const words = ` ${wordsOf(line)} `
 
 	return pantry.find((item) => {
 		const kept = foodOfItem(item)
 
 		if (kept) return kept.key === food?.key
 
-		const name = categoryKey(item.name)
+		const name = wordsOf(item.name)
 
 		return name.length > 0 && words.includes(` ${name} `)
 	})
@@ -324,6 +340,29 @@ export function keptOnHand(name: string, category: PantryCategory) {
 	return food ? food.staple : !freshCategories.has(category)
 }
 
+// What nearly every kitchen has: spices, and a few it cooks everything with.
+// A recipe takes these to be home until the cook says otherwise.
+const basics = new Set([
+	'olive oil',
+	'vegetable oil',
+	'butter',
+	'flour',
+	'sugar',
+	'baking soda',
+	'baking powder',
+	'cornstarch',
+	'soy sauce',
+	'white vinegar',
+])
+
+export function isBasic(name: string, category: PantryCategory) {
+	const food = foodOf(name)
+
+	return food
+		? food.category === 'spices' || basics.has(food.name)
+		: category === 'spices' || /\b(?:oil|cooking spray)\b/i.test(name)
+}
+
 // How long a food keeps, in days, from the day it was bought.
 export function shelfLife(name: string, category: PantryCategory) {
 	// Kept frozen, whatever it is called: "frozen salmon" is not fresh salmon.
@@ -340,6 +379,10 @@ export function shelfLife(name: string, category: PantryCategory) {
 // Food that keeps a month or less spoils: it is dated from the day it was
 // bought, and says how long ago that was.
 const spoilsWithin = 30
+
+// Whether a food just bought is the kind that spoils.
+export const spoilsSoon = (name: string, category: PantryCategory) =>
+	shelfLife(name, category) <= spoilsWithin
 
 // How many days a cook's word about a food that keeps longer holds, before
 // it is worth a check that it is still there.

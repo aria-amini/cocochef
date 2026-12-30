@@ -290,7 +290,8 @@ export async function setPantryItemFrozenForUser(
 }
 
 // A removed item put back as it was, under its own id, with its dates and
-// count: undoing a delete loses nothing.
+// count: undoing a delete loses nothing. One changed and still there goes back
+// the same way, given when it was changed, unless it was changed again since.
 export async function restorePantryItemForUser(
 	userId: string,
 	item: PantryItemInput & {
@@ -299,10 +300,32 @@ export async function restorePantryItemForUser(
 		confirmedAt: Date
 		boughtAt: Date
 		frozenAt?: Date | null | undefined
+		over?: Date | undefined
 	},
 	database: Database = getDb(),
 ) {
 	const data = insertPantryItem.parse(item)
+
+	if (item.over) {
+		const [changed] = await database
+			.update(pantryItems)
+			.set({
+				level: data.level ?? 'plenty',
+				quantity: data.quantity ?? null,
+				confirmedAt: item.confirmedAt,
+				boughtAt: item.boughtAt,
+			})
+			.where(
+				and(
+					eq(pantryItems.id, item.id),
+					eq(pantryItems.userId, userId),
+					eq(pantryItems.confirmedAt, item.over),
+				),
+			)
+			.returning()
+
+		return changed ?? null
+	}
 
 	const [restored] = await database
 		.insert(pantryItems)
@@ -322,6 +345,7 @@ export async function restorePantryItemForUser(
 	return restored ?? null
 }
 
+// Hands back the whole item, for undo to put it back as it was.
 export async function deletePantryItemForUser(
 	userId: string,
 	id: string,
@@ -330,7 +354,7 @@ export async function deletePantryItemForUser(
 	const [item] = await database
 		.delete(pantryItems)
 		.where(and(eq(pantryItems.id, id), eq(pantryItems.userId, userId)))
-		.returning({ id: pantryItems.id })
+		.returning()
 
 	return item ?? null
 }

@@ -1,5 +1,4 @@
 import { useCooked } from '@cocochef/shared/cooking/use-plans'
-import type { Readiness } from '@cocochef/shared/pantry/readiness'
 import {
 	progressOf,
 	type ShelfKind,
@@ -15,7 +14,6 @@ import {
 	LockSimpleIcon,
 	PlusIcon,
 } from '@phosphor-icons/react'
-import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import {
 	createContext,
@@ -37,12 +35,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { authClient } from '@/lib/auth/client'
 import { signInFirst } from '@/lib/auth/functions'
 import { useKeptMatch } from '@/lib/kept-match'
-import {
-	listShelf,
-	listShelfReadiness,
-	removeSavedRecipe,
-	saveRecipe,
-} from '@/lib/recipes/server'
+import { listShelf, removeSavedRecipe, saveRecipe } from '@/lib/recipes/server'
 import { entryMemory, useEntryOf, useEntryState } from '@/lib/use-entry-state'
 
 export const Route = createFileRoute('/_app/recipes/')({
@@ -130,14 +123,6 @@ function Shelf() {
 	const account = authClient.useSession().data?.user
 	const me = viewerId ?? account?.id
 
-	// Asked after the shelf draws, and again each time it opens, since the
-	// pantry and the list change elsewhere.
-	const readiness = useQuery({
-		queryKey: ['shelf-readiness', me],
-		queryFn: () => listShelfReadiness(),
-		enabled: !!me,
-	}).data
-
 	const meals = useCooked(!!me)
 	const cooked = meals.data
 	const { drafts, own, saved } = shelfSections(recipes, [], me)
@@ -178,12 +163,7 @@ function Shelf() {
 					saved.length ? (
 						<div className={shelfGridClassName}>
 							{saved.map((recipe) => (
-								<RecipeTile
-									key={recipe.id}
-									recipe={recipe}
-									ready={readiness?.[recipe.id]}
-									saved
-								/>
+								<RecipeTile key={recipe.id} recipe={recipe} saved />
 							))}
 						</div>
 					) : (
@@ -198,7 +178,6 @@ function Shelf() {
 									<RecipeTile
 										key={recipe.id}
 										recipe={recipe}
-										ready={readiness?.[recipe.id]}
 										seenBy={recipe.visibility ?? 'private'}
 									/>
 								))}
@@ -276,10 +255,8 @@ function RecipeTile({
 	recipe,
 	seenBy,
 	saved = false,
-	ready,
 }: {
 	recipe: Recipe
-	ready?: Readiness | undefined
 	seenBy?: keyof typeof seenByLabels | undefined
 	// Saved from someone else, it can be taken off from its corner.
 	saved?: boolean
@@ -306,11 +283,7 @@ function RecipeTile({
 						<seen.icon size={14} weight="bold" aria-hidden />
 					</span>
 				) : null}
-				<RecipeTileFace
-					title={recipe.title}
-					imageUrl={recipe.imageUrl}
-					ready={ready}
-				/>
+				<RecipeTileFace title={recipe.title} imageUrl={recipe.imageUrl} />
 			</Link>
 		</div>
 	)

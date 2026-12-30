@@ -17,7 +17,7 @@ import {
 	createPantryItems,
 	deletePantryItem,
 	keepPantryItem,
-	type listPantry,
+	listPantry,
 	restockPantryItem,
 	restorePantryItem,
 	setPantryItemBrand,
@@ -28,8 +28,10 @@ import {
 
 import { groceryCountKey } from '../groceries/added'
 import { stepShopping } from '../groceries/amounts'
+import { pantryNameOf } from '../groceries/list'
 import { withAmountSaid } from '../recipes/use-recipe-shop'
 import { undoToast } from '../utils/undo-toast'
+import { categorizeIngredient } from './catalog'
 import { findInPantry, foodOf } from './foods'
 import {
 	pantryQuantityMax,
@@ -47,6 +49,87 @@ export type ListLine = { id: string; text: string }
 
 // A food the kitchen doesn't keep yet.
 export type NewFood = { name: string; category: PantryCategory }
+
+// Puts a food in the kitchen and says so. It comes off again where it shows, so
+// there's no undo. `refresh` reads the kitchen again.
+export async function keepFood(food: NewFood, refresh: () => Promise<void>) {
+	try {
+		const [made] = await createPantryItems({ data: [food] })
+		await refresh()
+
+		if (made) toast(`added ${food.name}`)
+	} catch {
+		toast.error(`couldn't add ${food.name} — try again`)
+	}
+}
+
+// Puts in what the cook typed, by the food it is. What's kept already isn't
+// added twice: it's bought again if it was low, out or past its days.
+export async function stockFood(line: string, refresh: () => Promise<void>) {
+	const name = pantryNameOf(line)
+
+	try {
+		const kept = findInPantry(line, (await listPantry()) ?? [])
+
+		if (!kept) {
+			await keepFood({ name, category: categorizeIngredient(name) }, refresh)
+
+			return name
+		}
+
+		if (kept.level === 'plenty' && !kept.stale && !kept.expired)
+			toast(`you already have ${kept.name}`)
+		else {
+			await restockPantryItem({ data: { id: kept.id } })
+			await refresh()
+			toast(`restocked ${kept.name}`)
+		}
+
+		return kept.name
+	} catch {
+		toast.error(`couldn't add ${name} — try again`)
+
+		return undefined
+	}
+}
+
+// Removed at once, on the server too, so it never comes back on its own; undo
+// puts it back as it was, dates and count and all. `show` hides it meanwhile.
+export function takeOffFood(
+	food: { id: string; name: string },
+	refresh: () => Promise<void>,
+	show: (shown: boolean) => void,
+) {
+	show(false)
+
+	// Undo runs even if only the refresh fails.
+	const removed = deletePantryItem({ data: { id: food.id } })
+
+	removed.then(
+		() => refresh().catch(() => undefined),
+		() => {
+			show(true)
+			toast.error(`couldn't remove ${food.name} — try again`)
+		},
+	)
+
+	async function restore() {
+		try {
+			const item = await removed
+
+			if (item)
+				await restorePantryItem({
+					data: { ...item, spriteKey: item.spriteKey ?? undefined },
+				})
+			await refresh()
+			show(true)
+		} catch {
+			toast.error(`couldn't bring back ${food.name} — try again`)
+		}
+	}
+
+	undoToast(`removed ${food.name}`, () => void restore())
+}
 
 const stepped = (line: ListLine, by: 1 | -1) => ({
 	id: line.id,
@@ -132,75 +215,14 @@ export function useKitchen({
 
 	const listFailed = "couldn't change your list"
 
-	// Removed at once, on the server too, so it never comes back on its own;
-	// undo puts it back as it was, dates and count and all.
-	function remove(item: PantryItem) {
-		show(item.id, false)
-
-		// The deletion alone, so undo still runs if only the refresh fails.
-		const removed = deletePantryItem({ data: { id: item.id } })
-
-		removed.then(
-			() => refresh().catch(() => undefined),
-			() => {
-				show(item.id, true)
-				toast.error(`couldn't remove ${item.name} — try again`)
-			},
-		)
-
-		async function restore() {
-			const back = {
-				id: item.id,
-				name: item.name,
-				category: item.category,
-				brand: item.brand,
-				level: item.level,
-				quantity: item.quantity,
-				createdAt: item.createdAt,
-				confirmedAt: item.confirmedAt,
-				boughtAt: item.boughtAt,
-				frozenAt: item.frozenAt,
-			}
-
-			try {
-				await removed
-				await restorePantryItem({
-					data: item.spriteKey ? { ...back, spriteKey: item.spriteKey } : back,
-				})
-				await refresh()
-				show(item.id, true)
-			} catch {
-				toast.error(`couldn't bring back ${item.name} — try again`)
-			}
-		}
-
-		undoToast(`removed ${item.name}`, () => void restore())
-	}
+	const remove = (item: PantryItem) =>
+		takeOffFood(item, refresh, (shown) => show(item.id, shown))
 
 	// Kept at a tap; undo takes it back off.
 	async function keep(food: NewFood) {
 		setAdding((now) => [...now, food])
-
-		const settle = () =>
-			setAdding((now) => now.filter((each) => each.name !== food.name))
-
-		try {
-			const [made] = await createPantryItems({ data: [food] })
-			await refresh()
-			settle()
-
-			if (made)
-				undoToast(`added ${food.name}`, () => {
-					deletePantryItem({ data: { id: made.id } })
-						.then(refresh)
-						.catch(() =>
-							toast.error(`couldn't take ${food.name} off — try again`),
-						)
-				})
-		} catch {
-			settle()
-			toast.error(`couldn't add ${food.name} — try again`)
-		}
+		await keepFood(food, refresh)
+		setAdding((now) => now.filter((each) => each.name !== food.name))
 	}
 
 	// Onto the grocery list, as its name or as so much of it.

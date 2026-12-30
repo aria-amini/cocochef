@@ -11,11 +11,7 @@ import {
 	startCookForUser,
 	unfinishCookForUser,
 } from './plans'
-import {
-	getCookingForUser,
-	updateCookingForUser,
-	listActiveCookingForUser,
-} from './repository'
+import { getCookingForUser, updateCookingForUser } from './repository'
 import {
 	cookingCommand,
 	cookingId,
@@ -36,11 +32,6 @@ export const updateCooking = createServerFn({ method: 'POST' })
 	.handler(async ({ data }) =>
 		updateCookingForUser(await requireAccountId('keep your place'), data),
 	)
-
-export const listActiveCooking = createServerFn({ method: 'GET' }).handler(
-	async () =>
-		listActiveCookingForUser(await requireAccountId('keep your place')),
-)
 
 // The recipes in progress, for home. A visitor has none.
 export const listInProgress = createServerFn({ method: 'GET' }).handler(

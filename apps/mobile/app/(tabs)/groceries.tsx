@@ -181,7 +181,7 @@ function List({ saved }: { saved: GroceryItem[] }) {
 					<Text className="flex-1 text-sm font-semibold tabular-nums">
 						{inCart.length} in your cart
 					</Text>
-					<Button icon={CheckIcon} onPress={list.putAway}>
+					<Button icon={CheckIcon} onPress={list.clearTicked}>
 						put away
 					</Button>
 				</View>

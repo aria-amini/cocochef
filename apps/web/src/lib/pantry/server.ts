@@ -160,6 +160,7 @@ export const restorePantryItem = createServerFn({ method: 'POST' })
 			confirmedAt: z.coerce.date(),
 			boughtAt: z.coerce.date(),
 			frozenAt: z.coerce.date().nullable().optional(),
+			over: z.coerce.date().optional(),
 		}),
 	)
 	.handler(async ({ data }) =>

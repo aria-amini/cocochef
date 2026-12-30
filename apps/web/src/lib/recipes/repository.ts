@@ -636,11 +636,12 @@ const sharedRecipe = {
 }
 
 // Shared recipes worth a look, the most loved first (stars weighed by how many
-// gave them), leaving out what this user already keeps.
+// gave them), leaving out what this user already keeps. `ids` narrows them.
 export async function popularSharedRecipes(
 	userId: string,
 	limit = 12,
 	database: Database = getDb(),
+	ids?: string[],
 ) {
 	return database
 		.select(sharedRecipe)
@@ -652,7 +653,13 @@ export async function popularSharedRecipes(
 				eq(shelfRecipes.userId, userId),
 			),
 		)
-		.where(and(isNull(recipes.userId), isNull(shelfRecipes.id)))
+		.where(
+			and(
+				isNull(recipes.userId),
+				isNull(shelfRecipes.id),
+				ids ? inArray(recipes.id, ids) : undefined,
+			),
+		)
 		.orderBy(desc(lovedScore()), desc(recipes.createdAt))
 		.limit(limit)
 }

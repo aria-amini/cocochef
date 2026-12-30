@@ -51,7 +51,6 @@ vi.mock('@/lib/groceries/server', () => ({
 
 // Nothing in progress.
 vi.mock('@/lib/cooking/server', () => ({
-	listActiveCooking: async () => [],
 	getCooking: async () => null,
 	listCooked: async () => [],
 	startCook: vi.fn(async () => ({ putAway: 0 })),
@@ -83,6 +82,7 @@ vi.mock('@/lib/pantry/server', async (importOriginal) => ({
 
 vi.mock('@/lib/discover/server', () => ({
 	dinnerRows: async () => ({ uses: null, quick: [], popular: [] }),
+	dinnersUsing: async () => [],
 	searchRecipes: server.search,
 	popularRecipes: server.popular,
 }))
@@ -657,22 +657,18 @@ describe('the search on home', () => {
 		})
 	})
 
-	test('says whose a recipe is, how much of it to buy, and whether it is kept', async () => {
-		const stock = { uses: [], foods: [], need: [], lines: [] }
-
+	test('says whose a recipe is, how it was rated, and whether it is kept', async () => {
 		server.search.mockResolvedValue({
 			results: [
 				found({
 					recipeId: 'shared-1',
 					title: 'Galbi Jjim',
 					rating: { value: 4.5, count: 349 },
-					stock: { ...stock, have: 7, total: 10 },
 					saved: true,
 				}),
 				found({
 					recipeId: 'shared-2',
 					title: 'galbi tacos',
-					stock: { ...stock, have: 4, total: 4 },
 				}),
 			],
 		})
@@ -690,9 +686,9 @@ describe('the search on home', () => {
 		await expect
 			.element(row.getByText('Example', { exact: true }))
 			.toBeVisible()
-		await expect.element(row.getByText('4.5 · 3 to buy')).toBeVisible()
+		await expect.element(row.getByText('4.5', { exact: true })).toBeVisible()
 		await expect.element(row.getByLabelText('saved')).toBeVisible()
-		await expect.element(tacos.getByText('all home')).toBeVisible()
+		await expect.element(tacos).toBeVisible()
 		await expect.element(tacos.getByLabelText('saved')).not.toBeInTheDocument()
 		expect(router.state.location.pathname).toBe('/')
 		await expectIsolatedScreenshot(row, 'finder-row')

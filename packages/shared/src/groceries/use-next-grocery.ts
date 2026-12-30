@@ -4,15 +4,19 @@ import { toast } from 'sonner'
 
 import {
 	addGroceries,
+	clearCheckedGroceries,
 	deleteGrocery,
 	listGroceries,
+	renameGrocery,
+	restoreCart,
 	setGroceryChecked,
 } from '@/lib/groceries/server'
 
 import { plansKey } from '../cooking/use-plans'
 import { groceryLinesKey, useGroceryLines } from '../pantry/use-pantry'
 import { ingredientCategory } from '../recipes/ingredient-groups'
-import { groceryCountKey } from './added'
+import { undoToast } from '../utils/undo-toast'
+import { clearedWords, groceryCountKey } from './added'
 import { shelved } from './aisles'
 import { sameItem } from './model'
 
@@ -38,7 +42,14 @@ const keptAs = new Map<string, string>()
 
 export const kept = (id: string) => keptAs.get(id) ?? id
 
-async function sendNew(line: { id: string; text: string; brand?: string }) {
+async function sendNew(line: {
+	id: string
+	text: string
+	brand?: string | null
+	recipeIds?: string[]
+}) {
+	keptAs.delete(line.id)
+
 	const added = await addGroceries({ data: [line] })
 
 	if (added.some((row) => row.id === line.id)) return
@@ -98,6 +109,13 @@ export function useNextGrocery(
 			() => setGroceryChecked({ data: { id: kept(id), checked } }),
 		)
 
+	// Its amount stepped, or its name changed.
+	const rename = (id: string, text: string) =>
+		change(
+			(now) => now.map((line) => (line.id === id ? { ...line, text } : line)),
+			() => renameGrocery({ data: { id: kept(id), text } }),
+		)
+
 	const lineFor = (text: string) =>
 		lines.find((line) => sameItem(line.text) === sameItem(text))
 
@@ -111,16 +129,76 @@ export function useNextGrocery(
 		const id = crypto.randomUUID()
 
 		return change(
-			(now) => [...now, { id, text, brand, recipes: [], inCart: false }],
+			(now) => [
+				...now,
+				{
+					id,
+					text,
+					brand,
+					recipes: [],
+					inCart: false,
+					createdAt: new Date(),
+				},
+			],
 			() => sendNew(brand ? { id, text, brand } : { id, text }),
 		)
 	}
 
-	const remove = (id: string) =>
-		change(
-			(now) => now.filter((line) => line.id !== id),
-			() => deleteGrocery({ data: { id: kept(id) } }),
+	// Undo puts it back as it was, for the same recipes and in the cart or not.
+	function remove(line: Lines[number]) {
+		void change(
+			(now) => now.filter((other) => other.id !== line.id),
+			() => deleteGrocery({ data: { id: kept(line.id) } }),
 		)
+
+		undoToast(`removed ${line.text}`, () => {
+			void change(
+				(now) => [...now, line],
+				async () => {
+					await sendNew({
+						id: line.id,
+						text: line.text,
+						brand: line.brand,
+						recipeIds: line.recipes.map((recipe) => recipe.id),
+					})
+
+					if (line.inCart)
+						await setGroceryChecked({
+							data: { id: kept(line.id), checked: true },
+						})
+				},
+			)
+		})
+	}
+
+	// What's ticked goes off the list, and undo puts it back. `refresh` reads the
+	// page again, for the food the kitchen now has.
+	async function finish(refresh: () => Promise<void>) {
+		const bought = lines.filter((line) => line.inCart)
+		let done: Awaited<ReturnType<typeof clearCheckedGroceries>> | undefined
+
+		await change(
+			(now) => now.filter((line) => !line.inCart),
+			async () => {
+				done = await clearCheckedGroceries()
+			},
+		)
+
+		await refresh()
+
+		if (!done) return
+
+		const { undo } = done
+
+		undoToast(
+			clearedWords(done.restocked + done.added),
+			() =>
+				void change(
+					(now) => [...now, ...bought],
+					() => restoreCart({ data: undo }),
+				).then(refresh),
+		)
+	}
 
 	return {
 		lines: walked,
@@ -128,8 +206,10 @@ export function useNextGrocery(
 		total: lines.length,
 		inCart: lines.filter((line) => line.inCart),
 		tick,
+		rename,
 		add,
 		remove,
+		finish,
 		lineFor,
 	}
 }

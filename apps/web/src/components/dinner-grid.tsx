@@ -27,11 +27,23 @@ export const asDish = (dinner: Dinner): Dish => ({
 const gridClassName = 'grid grid-cols-2 gap-x-3 gap-y-5 md:grid-cols-3'
 
 // Dishes to choose between.
-export function DinnerGrid({ dishes }: { dishes: readonly Dish[] }) {
+export function DinnerGrid({
+	dishes,
+	oneRow = false,
+}: {
+	dishes: readonly Dish[]
+	oneRow?: boolean
+}) {
+	const shown = oneRow ? dishes.slice(0, 3) : dishes
+
 	return (
 		<ul className={gridClassName}>
-			{dishes.map((dish) => (
-				<li key={dish.recipeId} className="min-w-0">
+			{shown.map((dish, at) => (
+				<li
+					key={dish.recipeId}
+					// Two to a row on a phone, three wide.
+					className={cn('min-w-0', oneRow && at > 1 && 'hidden md:block')}
+				>
 					<Link
 						{...pageFromHome(dish.recipeId)}
 						className="flex flex-col gap-1.5 transition motion-safe:active:scale-95"

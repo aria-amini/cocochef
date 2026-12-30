@@ -23,6 +23,7 @@ const toLines = (items: Awaited<ReturnType<typeof listGroceries>>) =>
 		recipes: item.recipes,
 		brand: item.brand,
 		inCart: !!item.checkedAt,
+		createdAt: item.createdAt,
 	}))
 
 const groceryLines = async () => toLines(await listGroceries())

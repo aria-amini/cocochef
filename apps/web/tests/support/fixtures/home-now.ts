@@ -9,9 +9,7 @@ export const idleHome: Awaited<ReturnType<typeof homeNow>> = {
 	inProgress: 0,
 	loose: 0,
 	plans: [],
-	mine: [],
 	groceries: [],
 	foods: [],
-	restock: [],
 	hasAgent: true,
 }

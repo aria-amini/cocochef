@@ -18,7 +18,8 @@ export const forSeveral = (items: readonly Item[]) =>
 
 // A food to buy, the same on the list and in the shop: its plain name, how
 // much, and under it what tells it from the others on the shelf. All of it
-// ticks, so in the shop a thumb finds it without looking.
+// ticks, or, where it can be changed, the box and the picture tick and the
+// words open it to edit.
 export function GroceryLine({
 	id,
 	item,
@@ -26,6 +27,7 @@ export function GroceryLine({
 	sayFor,
 	small = false,
 	onCheck,
+	onEdit,
 }: {
 	id: string
 	item: Pick<Item, 'text' | 'brand' | 'recipes'>
@@ -34,6 +36,7 @@ export function GroceryLine({
 	// Beside something else on home, not on a page of its own.
 	small?: boolean
 	onCheck: (checked: boolean) => void
+	onEdit?: () => void
 }) {
 	const { amount, name: whole } = splitIngredientAmount(item.text)
 	const name = foodOf(item.text)?.name ?? ingredientSubject(item.text)
@@ -48,62 +51,114 @@ export function GroceryLine({
 			: null,
 	].filter(Boolean)
 
+	const tick = (
+		<GroceryTick
+			id={id}
+			item={item}
+			checked={checked}
+			small={small}
+			onCheck={onCheck}
+		/>
+	)
+
+	const words = (
+		<>
+			<span className="flex min-w-0 flex-1 flex-col">
+				<span
+					className={cn(
+						'leading-tight font-semibold',
+						small ? 'text-base' : 'text-xl',
+						checked && 'line-through',
+					)}
+				>
+					{name}
+				</span>
+				{details.length ? (
+					<span className="text-muted-foreground truncate text-sm">
+						{details.join(' · ')}
+					</span>
+				) : null}
+			</span>
+			{amount ? (
+				<span
+					className={cn(
+						'shrink-0 tabular-nums',
+						small ? 'text-muted-foreground text-sm' : 'text-base font-semibold',
+					)}
+				>
+					{amount}
+				</span>
+			) : null}
+		</>
+	)
+
+	const wordsClassName = cn(
+		'flex min-w-0 flex-1 items-center transition-opacity',
+		small ? 'gap-3 py-1.5 pl-3' : 'gap-4 py-2 pl-4',
+		checked && 'opacity-45',
+	)
+
+	if (!onEdit)
+		return (
+			<label
+				htmlFor={id}
+				className={cn(
+					'flex cursor-pointer items-center',
+					small ? 'min-h-13' : 'min-h-17',
+				)}
+			>
+				{tick}
+				<span className={wordsClassName}>{words}</span>
+			</label>
+		)
+
 	return (
-		<label
-			htmlFor={id}
-			className={cn(
-				'flex cursor-pointer items-center',
-				small ? 'min-h-13 gap-3 py-1.5' : 'min-h-17 gap-4 py-2',
-			)}
-		>
+		<div className={cn('flex items-stretch', small ? 'min-h-13' : 'min-h-17')}>
+			<label htmlFor={id} className="flex shrink-0 cursor-pointer items-center">
+				{tick}
+			</label>
+			<button
+				type="button"
+				aria-label={`edit ${item.text}`}
+				onClick={onEdit}
+				className={cn(wordsClassName, 'text-left')}
+			>
+				{words}
+			</button>
+		</div>
+	)
+}
+
+// The box, and the food's picture, which is as good a place to tap.
+export function GroceryTick({
+	id,
+	item,
+	checked,
+	small = false,
+	onCheck,
+}: {
+	id: string
+	item: Pick<Item, 'text' | 'brand'>
+	checked: boolean
+	small?: boolean
+	onCheck: (checked: boolean) => void
+}) {
+	return (
+		<span className={cn('flex items-center', small ? 'gap-3' : 'gap-4')}>
 			<TickBox
 				id={id}
 				aria-label={item.text}
 				checked={checked}
 				onChange={(event) => onCheck(event.target.checked)}
 			/>
-			<span
-				className={cn(
-					'flex min-w-0 flex-1 items-center transition-opacity',
-					small ? 'gap-3' : 'gap-4',
-					checked && 'opacity-45',
-				)}
-			>
+			<span className={cn('transition-opacity', checked && 'opacity-45')}>
 				<FoodPicture
 					food={pantryNameOf(item.text)}
 					brand={item.brand}
 					look={ingredientItemLook(item.text) ?? { key: 'shaker-jar' }}
 					className={small ? 'size-9' : 'size-12'}
 				/>
-				<span className="flex min-w-0 flex-1 flex-col">
-					<span
-						className={cn(
-							'leading-tight font-semibold',
-							small ? 'text-base' : 'text-xl',
-							checked && 'line-through',
-						)}
-					>
-						{name}
-					</span>
-					{details.length ? (
-						<span className="text-muted-foreground truncate text-sm">
-							{details.join(' · ')}
-						</span>
-					) : null}
-				</span>
-				{amount ? (
-					<span
-						className={cn(
-							'shrink-0 tabular-nums',
-							small
-								? 'text-muted-foreground text-sm'
-								: 'text-base font-semibold',
-						)}
-					>
-						{amount}
-					</span>
-				) : null}
 			</span>
-		</label>
+		</span>
 	)
 }

@@ -102,14 +102,14 @@ export function RecipeReader({
 				className={cn(
 					'flex gap-4',
 					recipe.imageUrl
-						? 'flex-col @xl:flex-row @xl:items-start @xl:gap-6'
+						? 'flex-col @xl:flex-row @xl:items-center @xl:gap-6'
 						: 'items-start',
 				)}
 			>
 				<div
 					className={cn(
 						'relative shrink-0',
-						recipe.imageUrl && '@xl:w-72',
+						recipe.imageUrl && '@xl:w-52',
 						covered && 'max-md:-mt-photo max-md:-mx-6',
 					)}
 				>
@@ -172,7 +172,7 @@ export function RecipeReader({
 						</span>
 					) : null}
 				</div>
-				<div className="min-w-0">
+				<div className="min-w-0 flex-1">
 					<PageTitle as={heading} className="text-3xl lowercase md:text-4xl">
 						{recipe.title}
 					</PageTitle>
@@ -193,7 +193,7 @@ export function RecipeReader({
 				</div>
 			</div>
 			{actions}
-			<div className="mt-8">
+			<div className="mt-5 @xl:mt-7">
 				<RecipeBody
 					recipe={recipe}
 					shop={shop}

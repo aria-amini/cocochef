@@ -1,17 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
-import {
-	and,
-	asc,
-	count,
-	desc,
-	eq,
-	inArray,
-	isNotNull,
-	isNull,
-	or,
-	sql,
-} from 'drizzle-orm'
+import { and, asc, desc, eq, inArray } from 'drizzle-orm'
 
 import { type Database, getDb, type Queryable } from '@/db/connection'
 import {
@@ -20,10 +9,8 @@ import {
 	cookPlans,
 	pantryItems,
 	recipes,
-	shelfRecipes,
 } from '@/db/schema'
 import {
-	clearCheckedGroceriesForUser,
 	letGoOfRecipeForUser,
 	takeUpRecipeForUser,
 } from '@/lib/groceries/repository'
@@ -47,6 +34,11 @@ import {
 const planOf = (userId: string, recipeId: string) =>
 	and(eq(cookPlans.userId, userId), eq(cookPlans.recipeId, recipeId))
 
+const planFields = {
+	skipped: cookPlans.skipped,
+	plannedAt: cookPlans.plannedAt,
+}
+
 // What's skipped for a recipe in progress, or null when it isn't.
 export async function getPlanForUser(
 	userId: string,
@@ -54,7 +46,7 @@ export async function getPlanForUser(
 	database: Database = getDb(),
 ) {
 	const [plan] = await database
-		.select({ skipped: cookPlans.skipped, plannedAt: cookPlans.plannedAt })
+		.select(planFields)
 		.from(cookPlans)
 		.where(planOf(userId, recipeId))
 
@@ -78,7 +70,7 @@ export async function plansForUser(
 	database: Database = getDb(),
 ) {
 	return database
-		.select({ recipeId: cookPlans.recipeId, skipped: cookPlans.skipped })
+		.select({ recipeId: cookPlans.recipeId, ...planFields })
 		.from(cookPlans)
 		.innerJoin(recipes, eq(recipes.id, cookPlans.recipeId))
 		.where(and(eq(cookPlans.userId, userId), visibleTo(userId, database)))
@@ -105,8 +97,7 @@ export async function listInProgressForUser(
 	const plans = await database
 		.select({
 			recipeId: cookPlans.recipeId,
-			skipped: cookPlans.skipped,
-			plannedAt: cookPlans.plannedAt,
+			...planFields,
 			title: recipes.title,
 			imageUrl: recipes.imageUrl,
 			sourceUrl: recipes.sourceUrl,
@@ -136,16 +127,23 @@ export async function listInProgressForUser(
 async function putInProgress(
 	query: Queryable,
 	userId: string,
-	plan: { recipeId: string; skipped: string[]; plannedAt: Date },
+	plan: {
+		recipeId: string
+		skipped: string[]
+		plannedAt: Date
+	},
 ) {
 	const [stored] = await query
 		.insert(cookPlans)
 		.values({ userId, ...plan })
 		.onConflictDoUpdate({
 			target: [cookPlans.userId, cookPlans.recipeId],
-			set: { skipped: plan.skipped, plannedAt: plan.plannedAt },
+			set: {
+				skipped: plan.skipped,
+				plannedAt: plan.plannedAt,
+			},
 		})
-		.returning({ skipped: cookPlans.skipped, plannedAt: cookPlans.plannedAt })
+		.returning(planFields)
 
 	return stored ?? null
 }
@@ -172,8 +170,8 @@ export async function planCookForUser(
 	})
 }
 
-// On the stove: in progress if it wasn't, and what's in the cart is home, since
-// it's about to be cooked with. Says how much was put away.
+// On the stove, and in progress if it wasn't. The list is left as it is: only
+// the cook says when a shop is over.
 export async function startCookForUser(
 	userId: string,
 	recipeId: string,
@@ -187,9 +185,8 @@ export async function startCookForUser(
 			.values({ userId, recipeId, skipped: [] })
 			.onConflictDoNothing()
 
-		const { restocked, added } = await clearCheckedGroceriesForUser(userId, tx)
-
-		return { putAway: restocked + added }
+		// An app from before the list was left alone reads this.
+		return { putAway: 0 }
 	})
 }
 
@@ -207,7 +204,7 @@ export async function dropPlanForUser(
 		const [plan] = await tx
 			.delete(cookPlans)
 			.where(planOf(userId, recipeId))
-			.returning({ skipped: cookPlans.skipped, plannedAt: cookPlans.plannedAt })
+			.returning(planFields)
 
 		// Not in progress, its groceries were listed on their own, and stay.
 		if (!plan) return null
@@ -238,15 +235,20 @@ export async function finishCookForUser(
 		await clearTicks(tx, userId, data.recipeId)
 
 		const takeOff = () =>
-			tx.delete(cookPlans).where(planOf(userId, data.recipeId)).returning({
-				skipped: cookPlans.skipped,
-				plannedAt: cookPlans.plannedAt,
-			})
+			tx
+				.delete(cookPlans)
+				.where(planOf(userId, data.recipeId))
+				.returning(planFields)
 
 		const [plan] = await takeOff()
 
 		// The list before the pantry, as putting away locks them.
-		const groceries = await letGoOfRecipeForUser(userId, data.recipeId, tx)
+		const groceries = await letGoOfRecipeForUser(
+			userId,
+			data.recipeId,
+			tx,
+			data.fromCart,
+		)
 
 		// A tick that landed while its lines were waited for may have put it back
 		// in progress. The plan is still taken off before them too, as dropping
@@ -325,50 +327,6 @@ export async function listCookedForUser(
 		.where(and(eq(cookedMeals.userId, userId), visibleTo(userId, database)))
 		.orderBy(desc(cookedMeals.cookedAt))
 		.limit(20)
-}
-
-// The cook's own dishes, saved, written or cooked, each with how many times
-// it was cooked: the most cooked first, then the ones kept last. Drafts wait.
-export async function listMyDishesForUser(
-	userId: string,
-	limit: number,
-	database: Database = getDb(),
-) {
-	const cooked = database
-		.select({ recipeId: cookedMeals.recipeId, times: count().as('times') })
-		.from(cookedMeals)
-		.where(eq(cookedMeals.userId, userId))
-		.groupBy(cookedMeals.recipeId)
-		.as('cooked')
-
-	const times = sql<number>`coalesce(${cooked.times}, 0)`.mapWith(Number)
-
-	return database
-		.select({
-			recipeId: recipes.id,
-			title: recipes.title,
-			imageUrl: recipes.imageUrl,
-			sourceUrl: recipes.sourceUrl,
-			times,
-		})
-		.from(recipes)
-		.leftJoin(
-			shelfRecipes,
-			and(
-				eq(shelfRecipes.recipeId, recipes.id),
-				eq(shelfRecipes.userId, userId),
-			),
-		)
-		.leftJoin(cooked, eq(cooked.recipeId, recipes.id))
-		.where(
-			and(
-				visibleTo(userId, database),
-				or(isNotNull(shelfRecipes.id), isNotNull(cooked.recipeId)),
-				or(isNull(recipes.userId), isNotNull(recipes.finalizedAt)),
-			),
-		)
-		.orderBy(desc(times), sql`${shelfRecipes.addedAt} desc nulls last`)
-		.limit(limit)
 }
 
 // Not cooked after all: back in progress as it was, and the food home again as

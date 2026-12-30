@@ -1,197 +1,350 @@
-import type { Restock } from '@cocochef/shared/groceries/restock'
+import { shelved } from '@cocochef/shared/groceries/aisles'
+import {
+	byRecipe,
+	useSorting,
+} from '@cocochef/shared/groceries/use-grocery-list'
 import {
 	kept,
 	type useNextGrocery,
 } from '@cocochef/shared/groceries/use-next-grocery'
-import { foodOf } from '@cocochef/shared/pantry/foods'
-import { ingredientItemLook } from '@cocochef/shared/pantry/sprites'
-import { ingredientSubject } from '@cocochef/shared/recipes/ingredient-line'
+import { pantryCategoryLabels } from '@cocochef/shared/pantry/model'
+import { fridgeUsuals } from '@cocochef/shared/pantry/shelves'
+import { resolveSpriteLook } from '@cocochef/shared/pantry/sprites'
+import { stockFood } from '@cocochef/shared/pantry/use-kitchen'
 import { lineCompletion } from '@cocochef/shared/recipes/line-completion'
-import { CaretRightIcon, CheckIcon, PlusIcon } from '@phosphor-icons/react'
-import { Link } from '@tanstack/react-router'
-import { useState } from 'react'
+import { CaretRightIcon, PlusIcon, XIcon } from '@phosphor-icons/react'
+import { Link, useRouter } from '@tanstack/react-router'
+import { lazy, Suspense, useState } from 'react'
 
 import { FoodPicture } from '@/components/food-picture'
+import { EditLine } from '@/components/grocery-edit-line'
 import { GroceryLine } from '@/components/grocery-line'
 import { IngredientCombobox } from '@/components/ingredient-combobox'
+import {
+	foodsToCook,
+	type KitchenFood,
+	KitchenFoods,
+} from '@/components/kitchen-glance'
 import { MoreLink, PageSection } from '@/components/page-section'
-import { PantrySprite } from '@/components/pantry-sprite'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { SortSwitch } from '@/components/sort-switch'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils/ui'
 
 type Groceries = ReturnType<typeof useNextGrocery>
 
-const lookOf = (text: string) =>
-	ingredientItemLook(text) ?? { key: 'shaker-jar' as const }
+type Props = {
+	groceries: Groceries
+	foods: readonly KitchenFood[]
+}
 
-const levelWords = { low: 'running low', out: 'out' }
+type Open = (food: KitchenFood, from: Element) => void
 
-// The list on home, whatever put it there. Wide, there's room to use it in
-// place; on a phone it is a row to see, and the list is a tap away.
+// Its details come with the first food opened.
+const FoodSheet = lazy(async () => ({
+	default: (await import('@/components/food-sheet')).FoodSheet,
+}))
+
+// What home keeps beside the dinners: the list, once there's anything on it,
+// and until then the food at home. Wide, there's room to
+// use both in place and to switch between them; on a phone it is a row
+// to see, and all of it is a tap away.
 export function GroceryGlance({
 	beside = false,
+	foods,
 	...props
-}: {
-	groceries: Groceries
-	restock: Restock[]
+}: Omit<Props, 'foods'> & {
+	foods: readonly KitchenFood[]
 	// Next to tonight's dinner, whose own button leads.
 	beside?: boolean
 }) {
+	const toCook = foodsToCook(foods)
+	const [opened, setOpened] = useState<{ id: string; from: Element }>()
+
+	const open: Open = (food, from) => setOpened({ id: food.id, from })
+
 	return (
 		<>
 			<div className="lg:hidden">
-				<GroceryRow {...props} />
+				<GlanceRow beside={beside} foods={toCook} onOpen={open} {...props} />
 			</div>
 			<div className="hidden lg:block">
-				<GroceryPanel beside={beside} {...props} />
+				<GlancePanel beside={beside} foods={toCook} onOpen={open} {...props} />
 			</div>
+			{opened ? (
+				<Suspense>
+					<FoodSheet
+						key={opened.id}
+						{...opened}
+						waiting={props.groceries.waiting}
+						onClose={() => setOpened(undefined)}
+					/>
+				</Suspense>
+			) : null}
 		</>
 	)
+}
+
+type Shown = Omit<Props, 'foods'> & {
+	foods: ReturnType<typeof foodsToCook>
+	onOpen: Open
 }
 
 // One row on a phone.
 const places = 4
 
-function GroceryRow({
+function GlanceRow({
+	beside,
 	groceries,
-	restock,
+	foods,
+	onOpen,
+}: Shown & { beside: boolean }) {
+	const { soon, rest } = foods
+
+	const kitchen =
+		(beside || !groceries.total) && (soon.length || rest.length) ? (
+			<PageSection
+				title={soon.length ? 'use these soon' : 'in your kitchen'}
+				end={<MoreLink to="/pantry">all</MoreLink>}
+			>
+				<ul className="grid grid-cols-4 gap-2">
+					<KitchenFoods
+						foods={(soon.length ? soon : rest).slice(0, places)}
+						timed={soon.length > 0}
+						onOpen={onOpen}
+					/>
+				</ul>
+			</PageSection>
+		) : null
+
+	return (
+		<div className="flex flex-col gap-7">
+			{kitchen}
+			{groceries.total || !kitchen ? (
+				<GroceryCard groceries={groceries} />
+			) : null}
+		</div>
+	)
+}
+
+// Under its heading, so it starts level with the card beside it.
+const cardClassName = 'bg-card border-border rounded-xl border py-4'
+
+// The list on a card of its own. It leads home while tonight's food is still to
+// buy, with more of it in sight.
+export function GroceryCard({
+	groceries,
+	leads = false,
 }: {
 	groceries: Groceries
-	restock: Restock[]
+	leads?: boolean
 }) {
-	const { waiting, inCart } = groceries
-	const shown = waiting.length > places ? waiting.slice(0, places - 1) : waiting
-	const more = waiting.length - shown.length
-
-	// With nothing else to buy, the row offers food. Taken, it stays put with a
-	// tick, so the next one is still under the thumb.
-	const offers = restock.slice(0, places)
-	const offered = offers.map((food) => groceries.lineFor(food.name)?.id)
-
-	const offering =
-		offers.length > 0 &&
-		!inCart.length &&
-		waiting.every((line) => offered.includes(line.id))
+	const { waiting } = groceries
 
 	return (
 		<PageSection
 			title="groceries"
 			end={
-				<MoreLink to="/groceries">
-					{waiting.length
-						? `${waiting.length} to buy`
-						: inCart.length
-							? 'put it away'
-							: 'add'}
-				</MoreLink>
+				waiting.length ? (
+					<MoreLink to="/groceries">{waiting.length} to buy</MoreLink>
+				) : null
 			}
 		>
-			{offering ? (
-				<ul className="grid grid-cols-4 gap-2">
-					{offers.map((food) => {
-						const line = groceries.lineFor(food.name)
-
-						return (
-							<li key={food.name} className="min-w-0">
-								<button
-									type="button"
-									aria-label={`${food.name} on your list`}
-									aria-pressed={!!line}
-									onClick={() =>
-										void (line
-											? groceries.remove(line.id)
-											: groceries.add(food.name, food.brand))
-									}
-									className="flex w-full flex-col items-center gap-1 text-center"
-								>
-									<span className="relative">
-										<FoodPicture
-											food={food.name}
-											brand={food.brand}
-											look={lookOf(food.name)}
-											className="size-14"
-										/>
-										<span
-											className={cn(
-												'absolute -right-2.5 -bottom-1 grid size-6 place-items-center rounded-full transition-colors',
-												line
-													? 'bg-primary text-primary-foreground'
-													: 'bg-secondary text-secondary-foreground',
-											)}
-										>
-											{line ? (
-												<CheckIcon size={12} weight="bold" aria-hidden />
-											) : (
-												<PlusIcon size={12} weight="bold" aria-hidden />
-											)}
-										</span>
-									</span>
-									<span className="flex max-w-full flex-col text-sm leading-tight">
-										<span className="line-clamp-2">{food.name}</span>
-										{food.level ? (
-											<span className="text-muted-foreground text-xs">
-												{levelWords[food.level]}
-											</span>
-										) : null}
-									</span>
-								</button>
-							</li>
-						)
-					})}
-				</ul>
-			) : waiting.length ? (
-				<ul className="grid grid-cols-4 gap-2">
-					{shown.map((line) => (
-						<li
-							key={line.id}
-							className="flex min-w-0 flex-col items-center gap-1 text-center"
-						>
-							<PantrySprite look={lookOf(line.text)} className="size-14" />
-							<span className="line-clamp-2 max-w-full text-sm leading-tight">
-								{foodOf(line.text)?.name ?? ingredientSubject(line.text)}
-							</span>
-						</li>
-					))}
-					{more ? (
-						<li>
-							<Link
-								to="/groceries"
-								aria-label={`${more} more on your list`}
-								className="group flex flex-col items-center gap-1"
-							>
-								<span className="bg-secondary text-secondary-foreground group-hover:bg-secondary/70 grid size-14 place-items-center rounded-full text-base font-bold transition-colors">
-									+{more}
-								</span>
-								<span className="text-sm leading-tight">more</span>
-							</Link>
-						</li>
-					) : null}
-				</ul>
-			) : (
-				<p className="text-muted-foreground -mt-2 text-base">
-					{inCart.length ? 'everything is in the cart' : 'nothing to buy'}
-				</p>
-			)}
+			<div className={cardClassName}>
+				<GroceryPanel
+					groceries={groceries}
+					rows={leads ? leadRows : { phone: 3, wide: 3 }}
+					editable={leads}
+					second={!leads}
+				/>
+			</div>
 		</PageSection>
 	)
 }
 
-// As much of the list as fits beside the dinners.
-const rows = 6
+// How much of the list shows, on a phone and wide.
+type Rows = { phone: number; wide: number }
 
-// A list shorter than this has room for food to add.
-const short = 5
+const leadRows = { phone: 5, wide: 8 }
+
+// As much of the list as fits beside the dinners.
+const besideRows = { phone: 5, wide: 7 }
+
+// Foods to a row.
+const across = 4
+
+type Side = 'kitchen' | 'groceries'
+
+function GlancePanel({
+	beside,
+	foods,
+	onOpen,
+	...list
+}: Shown & { beside: boolean }) {
+	const { waiting, total } = list.groceries
+	const [picked, setPicked] = useState<Side>()
+
+	// Dinner beside it is shopped for, so what is home matters more than the list.
+	const side = picked ?? (total && !beside ? 'groceries' : 'kitchen')
+
+	const tab = (name: Side, words: string) => (
+		<button
+			type="button"
+			aria-pressed={side === name}
+			onClick={() => setPicked(name)}
+			className={cn(
+				'-my-1 min-h-9 border-b-2 text-xl font-bold transition-colors',
+				side === name
+					? 'border-foreground'
+					: 'text-muted-foreground hover:text-foreground border-transparent',
+			)}
+		>
+			{words}
+		</button>
+	)
+
+	return (
+		<section
+			aria-label={side === 'kitchen' ? 'in your kitchen' : 'groceries'}
+			className="flex flex-col gap-3"
+		>
+			<div className="flex min-h-7 items-center gap-5">
+				{tab('kitchen', 'kitchen')}
+				{tab('groceries', 'groceries')}
+				<span className="ml-auto">
+					{side === 'kitchen' ? (
+						<MoreLink to="/pantry">all</MoreLink>
+					) : waiting.length ? (
+						<span className="text-muted-foreground font-semibold">
+							{waiting.length} to buy
+						</span>
+					) : null}
+				</span>
+			</div>
+			<div className={cardClassName}>
+				{side === 'kitchen' ? (
+					<KitchenPanel foods={foods} onOpen={onOpen} />
+				) : (
+					<GroceryPanel second={beside} rows={besideRows} {...list} />
+				)}
+			</div>
+		</section>
+	)
+}
+
+// The food at home, and a box to put in more.
+function KitchenPanel({ foods, onOpen }: Pick<Shown, 'foods' | 'onOpen'>) {
+	const router = useRouter()
+	const refresh = () => router.invalidate({ sync: true })
+	// Put in from here, latest first, and shown ahead of the rest.
+	const [added, setAdded] = useState<string[]>([])
+
+	// On their way in, so not offered again.
+	const [tapped, setTapped] = useState<ReadonlySet<string>>(() => new Set())
+
+	const soon = foods.soon.slice(0, across)
+
+	const rest = [
+		...added.flatMap((name) =>
+			foods.all.filter((food) => food.name === name && !soon.includes(food)),
+		),
+		...foods.rest.filter((food) => !added.includes(food.name)),
+	]
+
+	async function add(text: string) {
+		setTapped((now) => new Set(now).add(text))
+
+		const name = await stockFood(text, refresh)
+
+		if (name)
+			setAdded((now) => [name, ...now.filter((other) => other !== name)])
+
+		setTapped((now) => new Set([...now].filter((other) => other !== text)))
+	}
+
+	// What most kitchens have, offered while this one is close to empty.
+	const offered =
+		foods.all.length < fridgeUsuals.length
+			? fridgeUsuals.filter(
+					(name) =>
+						!tapped.has(name) && !foods.all.some((food) => food.name === name),
+				)
+			: []
+
+	return (
+		<>
+			<AddField
+				label="add to your kitchen"
+				placeholder="add what you have…"
+				onAdd={(text) => void add(text)}
+			/>
+			{soon.length ? (
+				<>
+					<h3 className="mt-4 mb-2 px-4 font-sans text-sm font-semibold">
+						use soon
+					</h3>
+					<ul className="grid grid-cols-4 gap-x-2 px-4">
+						<KitchenFoods foods={soon} timed onOpen={onOpen} />
+					</ul>
+				</>
+			) : null}
+			{soon.length && rest.length ? (
+				<h3 className="mt-5 -mb-2 px-4 font-sans text-sm font-semibold">
+					also at home
+				</h3>
+			) : null}
+			{rest.length ? (
+				<ul className="mt-4 grid grid-cols-4 gap-x-2 gap-y-4 px-4">
+					<KitchenFoods
+						foods={rest.slice(0, across * (soon.length ? 2 : 3))}
+						onOpen={onOpen}
+					/>
+				</ul>
+			) : null}
+			{offered.length ? (
+				<ul className="mt-4 flex flex-wrap gap-2 px-4">
+					{offered.map((food) => (
+						<li key={food}>
+							<Button
+								variant="ghosted"
+								aria-label={`add ${food} to your kitchen`}
+								onClick={() => void add(food)}
+							>
+								<FoodPicture
+									food={food}
+									brand={null}
+									look={resolveSpriteLook(food)}
+									className="size-6"
+								/>
+								{food}
+							</Button>
+						</li>
+					))}
+				</ul>
+			) : null}
+		</>
+	)
+}
 
 function GroceryPanel({
 	groceries,
-	restock,
-	beside,
+	rows,
+	second,
+	editable = false,
 }: {
-	beside: boolean
 	groceries: Groceries
-	restock: Restock[]
+	rows: Rows
+	// Something else on home comes first, and has the solid button.
+	second: boolean
+	// It leads, with room to sort it and to change a line in place, as on the
+	// list's own page.
+	editable?: boolean
 }) {
+	const [editing, setEditing] = useState<string>()
+	const { sortable, sorting, setSorting } = useSorting(groceries.lines)
+	const forRecipes = editable && sorting === 'recipe'
 	const { waiting, inCart } = groceries
+	const router = useRouter()
+	const [ending, setEnding] = useState(false)
 
 	// What was ticked here stays where it was, to take back.
 	const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set())
@@ -203,120 +356,161 @@ function GroceryPanel({
 		setTicked((now) => new Set(now).add(kept(id)))
 	}
 
-	const lines = groceries.lines.filter(
-		(line) => !line.inCart || ticked.has(line.id),
-	)
+	// What was ticked before comes last, so it never keeps food still to buy off
+	// the card.
+	const done = (line: (typeof inCart)[number]) =>
+		line.inCart && !ticked.has(line.id)
 
-	const shown = lines.length > rows ? lines.slice(0, rows - 1) : lines
-	const more = lines.length - shown.length
+	const inOrder = forRecipes
+		? byRecipe(groceries.lines).flatMap((group) => group.items)
+		: groceries.lines
 
-	const offers = restock
-		.filter((food) => !groceries.lineFor(food.name))
-		.slice(0, Math.max(0, short - lines.length))
+	const lines = [
+		...inOrder.filter((line) => !done(line)),
+		...inOrder.filter(done),
+	]
+
+	const shown = lines.slice(0, rows.wide)
+
+	const groups = forRecipes
+		? byRecipe(shown)
+		: shelved(shown).map(({ category, items }) => ({
+				key: category,
+				label: pantryCategoryLabels[category],
+				items,
+			}))
+
+	const onPhone = new Set(lines.slice(0, rows.phone).map((line) => line.id))
+
+	const more = (shown: number, className: string) =>
+		lines.length > shown ? (
+			<Link
+				to="/groceries"
+				className={cn(
+					'text-secondary-foreground hover:text-foreground mx-4 min-h-11 items-center gap-1 font-semibold transition-colors',
+					className,
+				)}
+			>
+				{lines.length - shown} more
+				<CaretRightIcon size={14} weight="bold" aria-hidden />
+			</Link>
+		) : null
 
 	return (
-		<section
-			aria-labelledby="home-groceries"
-			className="bg-card border-border rounded-xl border py-4"
-		>
-			<div className="mb-3 flex items-baseline justify-between gap-3 px-4">
-				<h2 id="home-groceries" className="text-xl">
-					groceries
-				</h2>
-				{waiting.length ? (
-					<span className="text-muted-foreground font-semibold">
-						{waiting.length} to buy
-					</span>
-				) : null}
-			</div>
-			<AddField onAdd={(text) => void groceries.add(text)} />
-			{shown.length ? (
-				<ul className="divide-border mt-2 divide-y px-4">
-					{shown.map((line) => (
-						<li key={line.id}>
-							<GroceryLine
-								small
-								id={`home-tick-${line.id}`}
-								item={line}
-								checked={line.inCart}
-								sayFor={false}
-								onCheck={(checked) => void check(line.id, checked)}
-							/>
-						</li>
-					))}
-					{more ? (
-						<li>
-							<Link
-								to="/groceries"
-								className="text-secondary-foreground hover:text-foreground flex min-h-11 items-center gap-1 font-semibold transition-colors"
-							>
-								{more} more
-								<CaretRightIcon size={14} weight="bold" aria-hidden />
-							</Link>
-						</li>
+		<>
+			<AddField
+				label="add to your list"
+				placeholder="add milk, eggs…"
+				onAdd={(text) => void groceries.add(text)}
+			/>
+			{lines.length ? (
+				<>
+					{editable && sortable ? (
+						<div className="mt-2 -mb-2">
+							<SortSwitch sorting={sorting} onSort={setSorting} />
+						</div>
 					) : null}
-				</ul>
-			) : null}
-			{offers.length ? (
-				<div className="mt-3 px-4">
-					<h3 className="text-muted-foreground text-sm font-semibold">
-						you might need
-					</h3>
-					<ul className="divide-border divide-y">
-						{offers.map((food) => (
-							<li key={food.name} className="flex min-h-14 items-center gap-3">
-								<FoodPicture
-									food={food.name}
-									brand={food.brand}
-									look={lookOf(food.name)}
-									className="size-9"
-								/>
-								<span className="flex min-w-0 flex-1 flex-col leading-tight">
-									<span className="truncate text-base font-semibold">
-										{food.name}
-									</span>
-									{food.level ? (
-										<span className="text-muted-foreground text-sm">
-											{levelWords[food.level]}
-										</span>
-									) : null}
-								</span>
-								<Button
-									variant="secondary"
-									size="icon-sm"
-									aria-label={`add ${food.name} to your list`}
-									onClick={() => void groceries.add(food.name, food.brand)}
+					<div className="px-4">
+						{groups.map(({ key, label, items }) => {
+							const under = items.filter((line) => !onPhone.has(line.id))
+
+							return (
+								<section
+									key={key}
+									aria-label={label}
+									className={cn(
+										'pt-4',
+										under.length === items.length && 'hidden lg:block',
+									)}
 								>
-									<PlusIcon weight="bold" aria-hidden />
-								</Button>
-							</li>
-						))}
-					</ul>
-				</div>
-			) : null}
-			{groceries.total ? (
-				<div className="mt-3 px-4">
-					<Link
-						to="/groceries"
-						className={buttonVariants({
-							variant: beside ? 'outline' : 'default',
-							size: 'lg',
-							className: 'w-full',
+									<h3 className="text-muted-foreground truncate font-sans text-sm font-semibold lowercase">
+										{label}
+									</h3>
+									<ul className="divide-border divide-y">
+										{items.map((line) => (
+											<li
+												key={line.id}
+												className={cn(
+													'flex items-center',
+													under.includes(line) && 'hidden lg:flex',
+												)}
+											>
+												<div className="min-w-0 flex-1">
+													{editing === line.id ? (
+														<EditLine
+															small
+															item={line}
+															checked={line.inCart}
+															onChange={(text) =>
+																void groceries.rename(line.id, text)
+															}
+															onCheck={(checked) => check(line.id, checked)}
+															onDone={() => setEditing(undefined)}
+														/>
+													) : (
+														<GroceryLine
+															small
+															id={`home-tick-${line.id}`}
+															item={line}
+															checked={line.inCart}
+															sayFor={false}
+															onCheck={(checked) => check(line.id, checked)}
+															{...(editable && {
+																onEdit: () => setEditing(line.id),
+															})}
+														/>
+													)}
+												</div>
+												<Button
+													variant="ghost"
+													size="icon-sm"
+													className="-mr-2"
+													aria-label={`remove ${line.text}`}
+													onClick={() => groceries.remove(line)}
+												>
+													<XIcon weight="bold" aria-hidden />
+												</Button>
+											</li>
+										))}
+									</ul>
+								</section>
+							)
 						})}
+					</div>
+					{more(rows.phone, 'flex lg:hidden')}
+					{more(rows.wide, 'hidden lg:flex')}
+				</>
+			) : null}
+			{inCart.length ? (
+				<div className="mt-3 flex justify-end px-4">
+					<Button
+						variant={second || waiting.length ? 'outline' : 'default'}
+						size="sm"
+						disabled={ending}
+						onClick={() => {
+							setEnding(true)
+							void groceries
+								.finish(() => router.invalidate({ sync: true }))
+								.finally(() => setEnding(false))
+						}}
 					>
-						{!waiting.length
-							? 'put it away'
-							: inCart.length
-								? 'keep shopping'
-								: 'start shopping'}
-					</Link>
+						clear {inCart.length} ticked
+					</Button>
 				</div>
 			) : null}
-		</section>
+		</>
 	)
 }
 
-function AddField({ onAdd }: { onAdd: (text: string) => void }) {
+function AddField({
+	label,
+	placeholder,
+	onAdd,
+}: {
+	label: string
+	placeholder: string
+	onAdd: (text: string) => void
+}) {
 	const [text, setText] = useState('')
 
 	const submit = () => {
@@ -339,9 +533,9 @@ function AddField({ onAdd }: { onAdd: (text: string) => void }) {
 				<IngredientCombobox
 					bare
 					required={false}
-					name="grocery"
-					label="add to your list"
-					placeholder="add milk, eggs…"
+					name="food"
+					label={label}
+					placeholder={placeholder}
 					maxLength={200}
 					completion={lineCompletion}
 					value={text}

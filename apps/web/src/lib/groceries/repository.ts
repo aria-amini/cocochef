@@ -486,6 +486,7 @@ export async function clearCheckedGroceriesForUser(
 			: []
 
 		const bought = ticked.filter((line) => !line.stockedId)
+
 		const before = bought.length ? await listPantryForUser(userId, tx) : []
 
 		const stocked = bought.length
@@ -746,17 +747,23 @@ export type LetGo = {
 		text: string
 		brand: string | null
 		createdAt: string
+		// Set on one used up straight from the cart.
+		checkedAt?: string | null | undefined
+		// Whether the recipe put it on the list. An older app doesn't say.
+		made?: boolean | undefined
 	}[]
 	marks: { id: string; made: boolean }[]
 }
 
 // A meal over, or not happening: what was still to buy for it goes, and what
 // stays, in the cart or for another recipe, is no longer for it. So nothing on
-// the list brings the recipe back.
+// the list brings the recipe back. What the cook used up straight from the cart
+// goes too, unless another recipe wants it.
 export async function letGoOfRecipeForUser(
 	userId: string,
 	recipeId: string,
 	database: Queryable = getDb(),
+	usedUp: string[] = [],
 ): Promise<LetGo> {
 	return database.transaction(async (tx) => {
 		const marked = await tx
@@ -765,6 +772,7 @@ export async function letGoOfRecipeForUser(
 				text: groceryItems.text,
 				brand: groceryItems.brand,
 				createdAt: groceryItems.createdAt,
+				checkedAt: groceryItems.checkedAt,
 				made: groceryItemRecipes.made,
 			})
 			.from(groceryItems)
@@ -784,8 +792,38 @@ export async function letGoOfRecipeForUser(
 		if (!marked.length) return { lines: [], marks: [] }
 
 		const { going } = await recipeLinesForUser(userId, recipeId, tx)
-		const gone = marked.filter((line) => going.includes(line.id))
-		const kept = marked.filter((line) => !going.includes(line.id))
+
+		const eaten = usedUp.length
+			? await tx
+					.delete(groceryItems)
+					.where(
+						and(
+							eq(groceryItems.userId, userId),
+							inArray(
+								groceryItems.id,
+								marked.flatMap((line) =>
+									line.checkedAt && usedUp.includes(line.id) ? [line.id] : [],
+								),
+							),
+							notExists(
+								tx
+									.select({ id: groceryItemRecipes.itemId })
+									.from(groceryItemRecipes)
+									.where(
+										and(
+											eq(groceryItemRecipes.itemId, groceryItems.id),
+											ne(groceryItemRecipes.recipeId, recipeId),
+										),
+									),
+							),
+						),
+					)
+					.returning({ id: groceryItems.id })
+			: []
+
+		const off = new Set([...going, ...eaten.map((line) => line.id)])
+		const gone = marked.filter((line) => off.has(line.id))
+		const kept = marked.filter((line) => !off.has(line.id))
 
 		await leaveRecipeForUser(
 			userId,
@@ -795,11 +833,13 @@ export async function letGoOfRecipeForUser(
 		)
 
 		return {
-			lines: gone.map(({ id, text, brand, createdAt }) => ({
+			lines: gone.map(({ id, text, brand, createdAt, checkedAt, made }) => ({
 				id,
 				text,
 				brand,
 				createdAt: createdAt.toISOString(),
+				checkedAt: checkedAt?.toISOString(),
+				made,
 			})),
 			marks: kept.map(({ id, made }) => ({ id, made })),
 		}
@@ -825,6 +865,7 @@ export async function takeUpRecipeForUser(
 							category: ingredientCategory(line.text),
 							brand: line.brand,
 							createdAt: new Date(line.createdAt),
+							checkedAt: line.checkedAt ? new Date(line.checkedAt) : null,
 						})),
 					)
 					.onConflictDoNothing()
@@ -848,7 +889,11 @@ export async function takeUpRecipeForUser(
 			: []
 
 		await markRecipes(tx, userId, [
-			...back.map(({ id }) => ({ itemId: id, recipeId, made: true })),
+			...back.map(({ id }) => ({
+				itemId: id,
+				recipeId,
+				made: was.lines.find((line) => line.id === id)?.made ?? true,
+			})),
 			...was.marks
 				.filter((mark) => there.some(({ id }) => id === mark.id))
 				.map(({ id, made }) => ({ itemId: id, recipeId, made })),
