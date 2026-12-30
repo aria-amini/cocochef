@@ -107,8 +107,12 @@ describe('recipes in progress', () => {
 			return { finished }
 		})
 
-		await finishing.finished
+		const done = await finishing.finished
 		expect(await planIdsForUser(userId, db)).toEqual([])
+
+		// Undone, it's back in progress, as the tick had it.
+		await unfinishCookForUser(userId, { recipeId, ...done }, db)
+		expect(await planIdsForUser(userId, db)).toEqual([recipeId])
 	})
 
 	test('a recipe goes in progress with its skips, and saving again replaces them', async ({

@@ -237,13 +237,13 @@ export async function finishCookForUser(
 	return database.transaction(async (tx) => {
 		await clearTicks(tx, userId, data.recipeId)
 
-		const [plan] = await tx
-			.delete(cookPlans)
-			.where(planOf(userId, data.recipeId))
-			.returning({
+		const takeOff = () =>
+			tx.delete(cookPlans).where(planOf(userId, data.recipeId)).returning({
 				skipped: cookPlans.skipped,
 				plannedAt: cookPlans.plannedAt,
 			})
+
+		const [plan] = await takeOff()
 
 		// The list before the pantry, as putting away locks them.
 		const groceries = await letGoOfRecipeForUser(userId, data.recipeId, tx)
@@ -251,7 +251,7 @@ export async function finishCookForUser(
 		// A tick that landed while its lines were waited for may have put it back
 		// in progress. The plan is still taken off before them too, as dropping
 		// one does, so the two never wait on each other.
-		await tx.delete(cookPlans).where(planOf(userId, data.recipeId))
+		const [putBack] = await takeOff()
 
 		const mine = and(
 			eq(pantryItems.userId, userId),
@@ -295,7 +295,13 @@ export async function finishCookForUser(
 			cookedAt: finishedAt,
 		})
 
-		return { plan: plan ?? null, items, finishedAt, groceries, mealId }
+		return {
+			plan: plan ?? putBack ?? null,
+			items,
+			finishedAt,
+			groceries,
+			mealId,
+		}
 	})
 }
 
