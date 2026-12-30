@@ -189,3 +189,16 @@ test('two of a dinner’s foods on one line are offered together', () => {
 	expect(offered).toHaveLength(1)
 	expect(offered[0]?.text).toBe('6 lemongrass stalks')
 })
+
+test('fresh and canned tomatoes are two foods on the list', () => {
+	const both = [dinner('a', '3 tomatoes, diced', '1 (28-ounce) can tomatoes')]
+
+	const [fresh, canned] = addedAll(both)
+
+	const left = (on: NonNullable<typeof fresh>) =>
+		dinnerFood(both, [on], []).map(({ text, onto }) => [text, onto])
+
+	expect(left(fresh!)).toEqual([['1 can tomatoes', undefined]])
+	expect(left(canned!)).toEqual([['3 tomatoes', undefined]])
+	expect(dinnerFood(both, [canned!, fresh!], [])).toEqual([])
+})

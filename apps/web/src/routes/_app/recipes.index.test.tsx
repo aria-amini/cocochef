@@ -50,13 +50,21 @@ const saves = vi.hoisted(() => ({
 	save: vi.fn(),
 }))
 
-const gallery = vi.hoisted(() => ({
+const gallery = vi.hoisted<{
+	publish: ReturnType<typeof vi.fn>
+	// The gallery's name waits for this.
+	named?: Promise<void> | undefined
+}>(() => ({
 	publish: vi.fn(),
 }))
 
 vi.mock('@/lib/sharing/server', async (importOriginal) => ({
 	...(await importOriginal<object>()),
-	openSharingProfile: async () => ({ handle: 'cook' }),
+	openSharingProfile: async () => {
+		await gallery.named
+
+		return { handle: 'cook', displayName: 'Sam Lee' }
+	},
 	publishRecipes: gallery.publish,
 }))
 
@@ -227,6 +235,32 @@ describe('recipes shelf', () => {
 		await expect
 			.poll(() => gallery.publish.mock.calls)
 			.toEqual([[{ data: { publish: ['recipe-1'], unpublish: ['recipe-2'] } }]])
+	})
+
+	test('makes nothing public before saying whose name it is under', async () => {
+		shelfState.recipes = [misoButterPasta]
+
+		let answer = () => {}
+
+		gallery.named = new Promise<void>((resolve) => (answer = resolve))
+		onTestFinished(() => {
+			gallery.named = undefined
+		})
+
+		const { screen } = await renderRoute({
+			path: '/recipes',
+			session: testSession,
+		})
+
+		await screen.getByRole('button', { name: 'share recipes' }).click()
+		await screen.getByRole('button', { name: 'select all' }).click()
+
+		const confirm = screen.getByRole('button', { name: 'make 1 public' })
+
+		await expect.element(confirm).toBeDisabled()
+		answer()
+		await expect.element(confirm).toBeEnabled()
+		await expect.element(screen.getByText('Sam Lee')).toBeInTheDocument()
 	})
 
 	test('keeps a tick to share a recipe made public meanwhile', async () => {

@@ -79,7 +79,7 @@ export function usePublishing({
 		handle: profile.data?.handle,
 		name: profile.data?.displayName,
 		// Whose name they go under could not be read, or not yet.
-		unnamed: profile.isError ? ('failed' as const) : !profile.data,
+		unnamed: profile.isFetching || (profile.isError && ('failed' as const)),
 		readName: () => void profile.refetch(),
 		isPublic,
 		listed,

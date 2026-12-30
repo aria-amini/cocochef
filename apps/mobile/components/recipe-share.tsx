@@ -49,7 +49,7 @@ export function RecipeShareSheet({
 					) : null}
 					<Button
 						icon={ExportIcon}
-						busy={update.isPending}
+						busy={update.isPending || (!listed && gallery.isFetching)}
 						onPress={() => void send()}
 					>
 						{listed ? 'send its link' : 'add to gallery and send link'}

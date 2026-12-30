@@ -9,7 +9,7 @@ import {
 import { groceryLine, shoppingLine } from '../groceries/list'
 import { sameItem } from '../groceries/model'
 import { freshHerb } from '../groceries/packs'
-import { findInPantry, isBasic, keptOnHand } from '../pantry/foods'
+import { findInPantry, foodOf, isBasic, keptOnHand } from '../pantry/foods'
 import { asksFor, foodsOf } from '../pantry/readiness'
 import { lineStatus } from '../pantry/status'
 import { useGroceryLines, usePantry } from '../pantry/use-pantry'
@@ -70,6 +70,33 @@ type Kept = NonNullable<ReturnType<typeof usePantry>['data']>
 
 type Listed = NonNullable<ReturnType<typeof useGroceryLines>['data']>
 
+// The list's line for a recipe's food. Told by the whole line, since its name
+// alone leaves out that tomatoes come in a can. `adds` is what adding the food
+// puts there, whose shorter words can read as another food than the recipe's.
+function lineFor<Line extends { text: string; name: string }>(
+	line: string,
+	adds: string,
+	among: readonly Line[],
+) {
+	const food = foodOf(line)?.key
+	const name = sameItem(ingredientSubject(groceryLine(adds)))
+	const said = among.map((item) => ({ item, food: foodOf(item.text)?.key }))
+
+	return (
+		said.find((each) => food && each.food === food) ??
+		said.find(
+			(each) =>
+				name &&
+				sameItem(each.item.name) === name &&
+				each.food === foodOf(adds)?.key,
+		) ??
+		said.find(
+			(each) =>
+				(!food || !each.food) && findInPantry(line, [each.item]) !== undefined,
+		)
+	)?.item
+}
+
 // The same, from a pantry and a list already read.
 export function shopFor(
 	recipeId: string,
@@ -96,17 +123,6 @@ export function shopFor(
 		item.recipes.some((recipe) => recipe.id === recipeId),
 	)
 
-	// The recipe's own line for a food: the one that names it, or the one adding
-	// it made, whose shorter words can read as another food.
-	const own = (line: string, adds: string, among: typeof named) => {
-		const name = sameItem(ingredientSubject(groceryLine(adds)))
-
-		return (
-			findInPantry(line, among) ??
-			among.find((item) => sameItem(item.name) === name)
-		)
-	}
-
 	const rows = foodsOf(lines).flatMap((line) => {
 		const status = lineStatus(line, kept, waitingTexts)
 
@@ -124,8 +140,8 @@ export function shopFor(
 		// On the list for this recipe, it's in this recipe's cart. On it for
 		// another (or typed in by hand), it's still to get here: another
 		// recipe's can of tomatoes isn't this one's.
-		const onList = own(line, adds, mine) ?? own(line, adds, carted)
-		const elsewhere = onList ? undefined : findInPantry(line, items)
+		const onList = lineFor(line, adds, mine) ?? lineFor(line, adds, carted)
+		const elsewhere = onList ? undefined : lineFor(line, adds, items)
 		const have = findInPantry(line, kept)
 
 		// Salt and the like are home until the cook says they're out.
@@ -166,7 +182,7 @@ export function shopFor(
 	const inCart = named.filter((item) => item.inCart)
 
 	const missing = rows.filter(
-		(row) => !row.home && !row.onList && !findInPantry(row.line, inCart),
+		(row) => !row.home && !row.onList && !lineFor(row.line, row.adds, inCart),
 	)
 
 	return { rows, waiting, missing }

@@ -76,6 +76,9 @@ export function ShareRecipes({
 
 	const [asking, setAsking] = useState(false)
 
+	// Nothing goes public before the name it's under is shown.
+	const blocked = adding > 0 && !!unnamed
+
 	const change =
 		adding && removing
 			? `make ${adding} public and ${removing} private`
@@ -187,8 +190,7 @@ export function ShareRecipes({
 					cancel
 				</Button>
 				<Button
-					// Nothing goes public before the name it's under is shown.
-					disabled={save.isPending || (adding > 0 && !!unnamed)}
+					disabled={save.isPending || blocked}
 					onClick={() => (adding || removing ? setAsking(true) : onClose())}
 				>
 					{save.isPending ? 'saving…' : adding || removing ? 'save' : 'done'}
@@ -210,6 +212,7 @@ export function ShareRecipes({
 							go back
 						</Button>
 						<Button
+							disabled={blocked}
 							onClick={() => {
 								setAsking(false)
 								save.mutate()
