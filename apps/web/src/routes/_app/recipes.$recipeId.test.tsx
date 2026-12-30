@@ -215,7 +215,7 @@ vi.mock('@/lib/pantry/server', async (importOriginal) => ({
 	}) => {
 		pantryState.levels.push({ id: data.id, level: data.level, list: data.list })
 		pantryState.items = pantryState.items.map((item) =>
-			item.id === data.id ? { ...item, level: data.level } : item,
+			item.id === data.id ? { ...item, level: data.level, stale: false } : item,
 		)
 
 		return Promise.resolve({ item: null, listed: false })
@@ -952,6 +952,21 @@ describe('recipe detail', () => {
 			.toEqual(['flour'])
 		await expect.element(tick(screen, 'lemons')).not.toBeChecked()
 		expect(groceryCalls).toEqual([])
+	})
+
+	test('takes back a tick on food kept too long to trust', async () => {
+		if (!recipeState.recipe) throw new Error('recipe was not seeded')
+		recipeState.recipe.ingredients = ['2 lemons']
+		pantryState.items = [kept('lemons', 'plenty', true)]
+
+		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
+
+		await tick(screen, 'lemons').click()
+		await expect.poll(() => pantryState.items[0]?.stale).toBe(false)
+		await expect.element(tick(screen, 'lemons')).toBeChecked()
+		await tick(screen, 'lemons').click()
+		await expect.poll(() => pantryState.items[0]?.level).toBe('out')
+		await expect.element(tick(screen, 'lemons')).not.toBeChecked()
 	})
 
 	test('ticks a food on the list there too', async () => {

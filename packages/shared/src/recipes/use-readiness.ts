@@ -273,7 +273,8 @@ export function useFoodTicks(recipeId: string) {
 		() => new Map(),
 	)
 
-	// How to take back food ticked here, so a slip leaves nothing in the pantry.
+	// How to take back food a tick put in the pantry, so a slip leaves nothing
+	// there. Food the pantry already kept is marked out instead.
 	const slips = useRef(new Map<string, TakeBack>())
 
 	const here = (row: Row) =>
@@ -294,7 +295,7 @@ export function useFoodTicks(recipeId: string) {
 		if (have) {
 			const undo = await taps.keep(row)
 
-			if (undo) slips.current.set(row.line, undo)
+			if (undo && !row.item) slips.current.set(row.line, undo)
 		} else if (takeBack) await takeBack()
 		else await taps.out(row)
 	}

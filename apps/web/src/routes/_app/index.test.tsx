@@ -239,7 +239,11 @@ describe('home', () => {
 		await screen
 			.getByRole('button', { name: 'miso butter pasta options' })
 			.click()
-		homeHas({})
+		home.dropPlan.mockReset().mockImplementation(async () => {
+			homeHas({})
+
+			return null
+		})
 		await page.getByRole('menuitem', { name: 'remove' }).click()
 		await expect
 			.element(screen.getByRole('link', { name: 'keep cooking' }))

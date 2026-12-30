@@ -285,9 +285,13 @@ function Dinners({
 		foods.some((food) => food.name === name),
 	)
 
+	const fresh = <Each extends { recipeId: string }>(dishes: readonly Each[]) =>
+		dishes.filter(({ recipeId }) => !started.includes(recipeId))
+
 	const using = useDinnersUsing(
 		usingUp,
-		picked === 'uses' || (!rows?.popular.length && !rows?.quick.length),
+		picked === 'uses' ||
+			(!fresh(rows?.popular ?? []).length && !fresh(rows?.quick ?? []).length),
 	)
 
 	// Read with the page, for the food it starts on.
@@ -298,9 +302,6 @@ function Dinners({
 
 	const takers = using.data ?? usingFirst
 	const title = started.length ? 'make something else' : 'what to make'
-
-	const fresh = <Each extends { recipeId: string }>(dishes: readonly Each[]) =>
-		dishes.filter(({ recipeId }) => !started.includes(recipeId))
 
 	const reasons: {
 		name: Reason

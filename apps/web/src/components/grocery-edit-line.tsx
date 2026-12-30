@@ -86,8 +86,11 @@ export function EditLine({
 		>
 			{/* A fieldset doesn't center what's in it by its least height. */}
 			<div className={cn('flex items-center', small ? 'min-h-13' : 'min-h-17')}>
+				{/* Its box is what's pressed; the label only holds on to the focus. */}
+				{/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
 				<label
 					htmlFor={`tick-${item.id}`}
+					onMouseDown={keepTyping}
 					className="flex shrink-0 cursor-pointer items-center"
 				>
 					<GroceryTick
@@ -173,6 +176,7 @@ export function EditLine({
 					<button
 						type="button"
 						aria-label={`remove ${item.text}`}
+						onMouseDown={keepTyping}
 						onClick={onRemove}
 						className="text-muted-foreground hover:text-foreground hover:bg-muted/60 hidden size-10 shrink-0 place-items-center rounded-md transition-colors md:grid"
 					>

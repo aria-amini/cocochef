@@ -110,7 +110,11 @@ export function GroceryList({
 			onChange={(text) => rename(item, text)}
 			onUnits={() => setOpenId(item.id)}
 			onCheck={(checked) => check(item, checked)}
-			onRemove={() => remove(item)}
+			onRemove={() => {
+				// Not every browser says a removed row lost the focus.
+				setEditId((now) => (now === item.id ? undefined : now))
+				remove(item)
+			}}
 		/>
 	)
 
