@@ -73,8 +73,8 @@ export async function saveRecipeSnapshot(pool: Pool, file = snapshotFile) {
 			}
 		}
 	} finally {
-		await client.query('rollback')
-		client.release()
+		// Closing the connection ends the transaction, even one that broke.
+		client.release(true)
 	}
 
 	// Renamed into place, so a worktree loading meanwhile never reads half of it.
@@ -102,6 +102,8 @@ export async function loadRecipeSnapshot(pool: Pool, file = snapshotFile) {
 	const skipped = new Set<string>()
 
 	let added = 0
+
+	let committed = false
 
 	try {
 		await client.query('begin')
@@ -155,13 +157,13 @@ export async function loadRecipeSnapshot(pool: Pool, file = snapshotFile) {
 			}
 		}
 
-		await client.query('commit')
+		// Before the commit, so that a failure here leaves nothing behind.
 		await client.query('analyze')
-	} catch (error) {
-		await client.query('rollback')
-		throw error
+		await client.query('commit')
+		committed = true
 	} finally {
-		client.release()
+		// Closing the connection undoes whatever wasn't committed.
+		client.release(!committed)
 	}
 
 	return { added, skipped: [...skipped] }
