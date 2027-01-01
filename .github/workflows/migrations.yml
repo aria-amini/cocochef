@@ -1,0 +1,66 @@
+name: Migrations
+
+# The beta site migrates production's database as soon as a pull request lands
+# on main, before the daily release is reviewed. So a migration has to be one the
+# real site can work beside, and CodeRabbit approves it before the merge.
+#
+# This sets a commit status rather than relying on the job's own result: the
+# review starts a second run, and only the newest status of a name counts.
+on:
+  pull_request:
+    branches: [main]
+  pull_request_review:
+    types: [submitted, dismissed]
+
+concurrency:
+  group: migrations-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write
+
+jobs:
+  review-migrations:
+    if: github.event.pull_request.base.ref == 'main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+      - name: Check migrations
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: origin/${{ github.event.pull_request.base.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          report() {
+            gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" --silent \
+              -f context=migrations -f state="$1" -f description="$2" \
+              -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          }
+
+          if ! added=$(node apps/web/mise-tasks/check-migrations.ts "$BASE"); then
+            report failure "Could break the real site: see details"
+            exit 1
+          fi
+
+          if [ "$added" = 0 ]; then
+            report success "No database changes"
+            exit 0
+          fi
+
+          verdict=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews?per_page=100" |
+            jq -r '[add[] | select(.user.login == "coderabbitai[bot]" and .state != "COMMENTED")] | last | "\(.state) \(.commit_id)"')
+
+          if [ "$verdict" = "APPROVED $HEAD_SHA" ]; then
+            report success "CodeRabbit approved the database change"
+          else
+            report pending "Changes the database: waits for CodeRabbit"
+          fi
