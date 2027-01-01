@@ -78,6 +78,18 @@ export function splitRow(
 ): Edited | undefined {
 	if (isBlank(row)) return undefined
 
+	// At a line's start, a new line is made above it, ready to write in.
+	if (!row.heading && start === 0 && end === 0) {
+		const above = newRow()
+
+		return {
+			rows: rows.flatMap((each) =>
+				each.id === row.id ? [above, each] : [each],
+			),
+			caret: { id: above.id, at: 0 },
+		}
+	}
+
 	const before = row.text.slice(0, start)
 	const after = row.text.slice(end)
 	const group = !row.heading && namesGroup(before) && !after.trim()

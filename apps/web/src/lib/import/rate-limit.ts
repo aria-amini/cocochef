@@ -2,7 +2,7 @@ type Bucket = { windowStart: number; count: number }
 
 // All limiter state is process-local: buckets, inFlight, and inFlightByUser
 // do not enforce a global limit across horizontally scaled instances. This
-// assumes a single-instance deployment (railway.toml runs numReplicas = 1).
+// assumes a single-instance deployment (.railway/railway.ts runs one replica).
 const MAX_BUCKETS = 5_000
 
 const buckets = new Map<string, Bucket>()

@@ -5,22 +5,29 @@ import {
 } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
-import { useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { toast } from 'sonner'
 
 import { useHideTabBar } from '@/components/app-nav'
 import { useEditShared } from '@/components/edit-shared-button'
 import { BackBar, BackLink, BackToSearch } from '@/components/page'
-import { RecipeEditor } from '@/components/recipe-editor'
+import { EditorPending } from '@/components/page-pending'
 import { RecipeMenu } from '@/components/recipe-menu'
 import { RecipeReader } from '@/components/recipe-reader'
 import { RecipeSharing } from '@/components/recipe-sharing'
-import { exportRecipe } from '@/components/recipe-transfer'
 import { SaveRecipeButton } from '@/components/save-recipe-button'
 import { authClient } from '@/lib/auth/client'
 import { getRecipe } from '@/lib/recipes/server'
 import { getMyRecipeShare } from '@/lib/sharing/server'
 import { shareLink } from '@/lib/utils/share-link'
 import { cn } from '@/lib/utils/ui'
+
+// Most recipes are opened to be read, so the editor comes after the page.
+const loadEditor = () => import('@/components/recipe-editor')
+
+const RecipeEditor = lazy(async () => ({
+	default: (await loadEditor()).RecipeEditor,
+}))
 
 export type Recipe = NonNullable<Awaited<ReturnType<typeof getRecipe>>>
 
@@ -46,6 +53,15 @@ export function RecipeDetail({ recipe }: { recipe: Recipe }) {
 
 	useHideTabBar(editing)
 
+	// Ready by the time one's own recipe is edited.
+	useEffect(() => {
+		if (!recipe.owned) return
+
+		const timer = setTimeout(() => void loadEditor().catch(() => {}), 2000)
+
+		return () => clearTimeout(timer)
+	}, [recipe.owned])
+
 	return (
 		<main
 			className={cn(
@@ -57,7 +73,10 @@ export function RecipeDetail({ recipe }: { recipe: Recipe }) {
 					over={!editing && !!recipe.imageUrl}
 					end={
 						editing ? undefined : (
-							<RecipeTools recipe={recipe} onEdit={() => setEditing(true)} />
+							<>
+								{recipe.owned ? null : <SaveRecipeButton recipe={recipe} />}
+								<RecipeTools recipe={recipe} onEdit={() => setEditing(true)} />
+							</>
 						)
 					}
 				>
@@ -68,7 +87,7 @@ export function RecipeDetail({ recipe }: { recipe: Recipe }) {
 					)}
 				</BackBar>
 				{editing ? (
-					<>
+					<Suspense fallback={<EditorPending />}>
 						<RecipeEditor
 							key={recipe.id}
 							recipe={recipe}
@@ -87,7 +106,7 @@ export function RecipeDetail({ recipe }: { recipe: Recipe }) {
 									})
 							}}
 						/>
-					</>
+					</Suspense>
 				) : (
 					<>
 						<RecipeView key={recipe.id} recipe={recipe} />
@@ -112,9 +131,7 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
 			recipe={recipe}
 			shop
 			cover
-			save={recipe.owned ? undefined : <SaveRecipeButton recipe={recipe} />}
 			status={{
-				saved: recipe.saved && !recipe.owned,
 				visibility: recipe.owned
 					? (share.data?.visibility ?? recipe.visibility) === 'public'
 						? 'public'
@@ -175,7 +192,11 @@ function RecipeTools({
 									key: 'export',
 									label: 'save as a file',
 									icon: DownloadSimpleIcon,
-									onSelect: () => void exportRecipe(recipe),
+									onSelect: () =>
+										void import('@/components/recipe-transfer').then(
+											({ exportRecipe }) => exportRecipe(recipe),
+											() => toast.error("couldn't export that — try again"),
+										),
 								},
 							]
 						: []),

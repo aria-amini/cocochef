@@ -3,8 +3,8 @@ import {
 	pantryBrand,
 	pantryCount,
 	pantryItemInput,
-	pantryLevels,
-} from '@cocochef/shared/pantry/model'
+} from '@cocochef/shared/pantry/input'
+import { pantryLevels } from '@cocochef/shared/pantry/model'
 import { ingredientCategory } from '@cocochef/shared/recipes/ingredient-groups'
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { z } from 'zod'

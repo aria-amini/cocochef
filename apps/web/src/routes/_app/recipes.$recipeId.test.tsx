@@ -143,6 +143,8 @@ type Gate = {
 	pantry?: Promise<void>
 	finish?: Promise<void>
 	inProgress?: Promise<void>
+	// A line coming off the grocery list.
+	remove?: Promise<void>
 }
 
 const gate: { now: Gate } = vi.hoisted(() => ({ now: {} }))
@@ -365,13 +367,57 @@ type Screen = {
 	getByText: typeof page.getByText
 }
 
-// A food's tick: whether it's here.
-const tick = (screen: Screen, food: string) =>
-	screen.getByRole('checkbox', { name: `have ${food}`, exact: true })
+// The box that says an ingredient is here, by its line.
+const have = (screen: Screen, line: string) =>
+	screen.getByRole('checkbox', { name: `have ${line}`, exact: true })
+
+// A tap once what's next has docked at the bottom, as it does when the page
+// scrolls to what's tapped.
+async function tap(target: ReturnType<typeof page.getByRole>) {
+	await expect.element(target).toBeVisible()
+	target.element().scrollIntoView({ block: 'center' })
+	await new Promise((done) => setTimeout(done, 300))
+	await target.click()
+}
+
+// The groups the ingredients are in while they're shopped for.
+function groups() {
+	const found: Record<string, string[]> = {}
+	let lines: string[] = []
+
+	for (const row of document.querySelectorAll(
+		'table[aria-label="ingredients"] tr',
+	)) {
+		const heading = row.querySelector('th')
+
+		// A line's words, without the button at its end.
+		if (heading) found[heading.textContent] = lines = []
+		else lines.push(row.querySelector('td > div > *')?.textContent ?? '')
+	}
+
+	return found
+}
+
+// The recipe is one the cook has picked, so its food can go on the list.
+const picked = () =>
+	planState.plans.set('recipe-1', { skipped: [], plannedAt: new Date() })
+
+const onTheStove = () => {
+	picked()
+	planState.stove.set('recipe-1', { active: true, checked: [] })
+}
+
+// A line on the list for the recipe, still to buy.
+const ribs = () => ({
+	id: 'ribs',
+	text: '2 lb short ribs',
+	checkedAt: null,
+	recipes: [{ id: 'recipe-1', title: 'miso butter pasta' }],
+})
 
 // The button that puts what isn't here on the grocery list, saying how much.
 const addButton = (screen: Screen) =>
-	screen.getByRole('button', { name: /^start shopping|to groceries$/ })
+	screen.getByRole('button', { name: /to groceries$/ })
 
 const lookOver = () => page.getByRole('dialog', { name: 'add to groceries' })
 
@@ -417,13 +463,15 @@ vi.mock('@/lib/groceries/server', () => ({
 
 		return Promise.resolve(null)
 	},
-	deleteGrocery: ({ data }: { data: { id?: string } }) => {
-		if (!data.id) return Promise.reject(new Error('no grocery to delete'))
+	deleteGrocery: async ({ data }: { data: { id?: string } }) => {
+		await gate.now.remove
+
+		if (!data.id) throw new Error('no grocery to delete')
 		groceryWaiting.items = groceryWaiting.items.filter(
 			(item) => item.id !== data.id,
 		)
 
-		return Promise.resolve(true)
+		return true
 	},
 	joinGrocery: ({
 		data,
@@ -455,6 +503,7 @@ vi.mock('@/lib/groceries/server', () => ({
 		return Promise.resolve(null)
 	},
 	clearCheckedGroceries: vi.fn(),
+	clearGroceries: vi.fn(),
 	restoreCart: vi.fn(),
 	setGroceryBrand: vi.fn(),
 	recipeLinesGoing: ({ data }: { data: { recipeId: string } }) =>
@@ -658,13 +707,13 @@ describe('recipe detail', () => {
 			'- Wash the pot',
 			'Simmer',
 		]
+		onTheStove()
 
 		const { screen } = await renderRoute({
 			path: '/recipes/recipe-1',
 			session,
 		})
 
-		await expect.element(screen.getByText('1.1', { exact: true })).toBeVisible()
 		await expect.element(screen.getByText('Chop the onion')).toBeVisible()
 
 		await expect
@@ -769,20 +818,23 @@ describe('recipe detail', () => {
 			.toBeVisible()
 	})
 
-	test('offers a signed-out reader the groceries, after making an account', async () => {
+	test('offers a signed-out reader to make it, after making an account', async () => {
 		if (!recipeState.recipe) throw new Error('recipe was not seeded')
 		recipeState.recipe.ingredients = ['200 g pasta', '1 tbsp miso']
 
 		const { screen } = await renderRoute({ path: '/recipes/recipe-1' })
+		const asked = page.getByRole('dialog', { name: 'create an account' })
 
-		await addButton(screen).click()
-		await expect
-			.element(page.getByRole('dialog', { name: 'create an account' }))
-			.toBeVisible()
-		expect(tick(screen, 'miso').query()).toBeNull()
+		await screen.getByRole('button', { name: 'start cooking' }).click()
+		await expect.element(asked).toBeVisible()
+		await userEvent.keyboard('{Escape}')
+		await expect.element(asked).not.toBeInTheDocument()
+		// What's home is kept by an account too.
+		await have(screen, '1 tbsp miso').click()
+		await expect.element(asked).toBeVisible()
 	})
 
-	test('ticks the food that is here, and counts the rest for the list', async () => {
+	test('says which food is here, and counts the rest for the list', async () => {
 		if (!recipeState.recipe) throw new Error('recipe was not seeded')
 		recipeState.recipe.ingredients = [
 			'2 cloves garlic, minced',
@@ -812,28 +864,34 @@ describe('recipe detail', () => {
 			kept('milk', 'low'),
 			kept('salmon', 'plenty', true),
 		]
+		picked()
 
 		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
 
 		// The avocado, and salmon not seen in a while. The ribs are on the list.
 		await expect
 			.element(addButton(screen))
-			.toHaveTextContent('start shopping· 2 to buy')
-		await expect.element(tick(screen, 'garlic')).toBeChecked()
-		await expect.element(tick(screen, 'milk')).toBeChecked()
-		await expect.element(tick(screen, 'salmon')).not.toBeChecked()
-		await expect.element(tick(screen, 'short ribs')).not.toBeChecked()
-		// In the cart is as good as home.
-		await expect.element(tick(screen, 'shrimp')).toBeChecked()
-		await expect.element(tick(screen, 'ripe avocado')).not.toBeChecked()
-		// Water is never bought, so there's nothing to tick.
-		expect(tick(screen, 'water').query()).toBeNull()
+			.toHaveTextContent('add 2 more to groceries')
+		await expect.element(have(screen, '2 cloves garlic, minced')).toBeChecked()
+		await expect.element(have(screen, '1 lb salmon')).not.toBeChecked()
+		// In the cart is as good as home, and water is never bought.
+		expect(groups()).toEqual({
+			'to buy': ['1 lb salmon', '2 lb short ribs', '1 ripe avocado'],
+			'already have': [
+				'2 cloves garlic, minced',
+				'1 cup milk',
+				'1 lb shrimp',
+				'1 cup water',
+			],
+		})
+		expect(have(screen, '1 cup water').query()).toBeNull()
 	})
 
 	test('puts what is missing on the list in the amount asked, and undo takes it back', async () => {
 		if (!recipeState.recipe) throw new Error('recipe was not seeded')
 		recipeState.recipe.ingredients = ['2 lb short ribs', '1 tbsp miso']
 		pantryState.items = [kept('salt')]
+		picked()
 
 		const { screen } = await renderRoute({
 			path: '/recipes/recipe-1',
@@ -842,7 +900,7 @@ describe('recipe detail', () => {
 
 		await expect
 			.element(addButton(screen))
-			.toHaveTextContent('start shopping· 2 to buy')
+			.toHaveTextContent('add 2 to groceries')
 		await addButton(screen).click()
 		await lookOver().getByRole('button', { name: 'add 2 foods' }).click()
 
@@ -856,19 +914,21 @@ describe('recipe detail', () => {
 				['1 bottle miso', ['recipe-1']],
 			])
 		await expect
-			.element(screen.getByRole('link', { name: /on your grocery list/ }))
-			.toHaveAttribute('href', '/groceries')
+			.element(screen.getByText('shopping · 0 of 2 got').first())
+			.toBeVisible()
 		expect(planState.plans.get('recipe-1')?.skipped).toEqual([])
 
 		await page.getByRole('button', { name: 'undo' }).click()
 		await expect.poll(() => groceryWaiting.items).toEqual([])
-		await expect.poll(() => planState.plans.has('recipe-1')).toBe(false)
+		// Still one they've picked.
+		expect(planState.plans.has('recipe-1')).toBe(true)
 	})
 
 	test('undoes an add from the grocery page too', async () => {
 		if (!recipeState.recipe) throw new Error('recipe was not seeded')
 		recipeState.recipe.ingredients = ['2 lb short ribs']
 		pantryState.items = [kept('salt')]
+		picked()
 
 		const { screen, router } = await renderRoute({
 			path: '/recipes/recipe-1',
@@ -905,6 +965,7 @@ describe('recipe detail', () => {
 		const slow = held()
 
 		gate.now.inProgress = slow.promise
+		picked()
 
 		const { screen, router } = await renderRoute({
 			path: '/recipes/recipe-1',
@@ -934,6 +995,7 @@ describe('recipe detail', () => {
 				recipes: [{ id: 'recipe-2', title: 'stew' }],
 			},
 		]
+		picked()
 
 		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
 
@@ -946,27 +1008,130 @@ describe('recipe detail', () => {
 			.toEqual(['6 onion'])
 	})
 
-	test('stops only once a step just ticked has landed, so it clears too', async () => {
+	test('stops a cook once a step just ticked has landed, and keeps it ticked', async () => {
 		if (!recipeState.recipe) throw new Error('recipe was not seeded')
 		recipeState.recipe.steps = ['Brown the ribs']
 		const slow = held()
 
 		gate.now.tick = slow.promise
+		onTheStove()
 
 		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
 
-		await screen.getByRole('checkbox', { name: /^step 1/ }).click()
-		await screen.getByRole('button', { name: 'cooking', exact: true }).click()
-		await page.getByRole('button', { name: 'stop', exact: true }).click()
+		await tap(screen.getByRole('checkbox', { name: /^step 1/ }))
+		await screen.getByRole('button', { name: 'stop cooking' }).first().click()
 		await new Promise((done) => setTimeout(done, 200))
 		slow.resolve()
 		await expect
-			.element(screen.getByRole('button', { name: 'start cooking' }))
+			.element(screen.getByRole('button', { name: 'start cooking' }).first())
 			.toBeVisible()
 		await expect
-			.element(screen.getByRole('checkbox', { name: /^step 1/ }))
-			.not.toBeChecked()
-		expect(planState.stove.get('recipe-1')).toBeUndefined()
+			.poll(() => planState.stove.get('recipe-1'))
+			.toEqual({ active: false, checked: ['s0'] })
+		// Still one of the dinners.
+		expect(planState.plans.has('recipe-1')).toBe(true)
+	})
+
+	test('stops a shop, off the dinners until undone', async () => {
+		if (!recipeState.recipe) throw new Error('recipe was not seeded')
+		recipeState.recipe.ingredients = ['2 lb short ribs']
+		pantryState.items = [kept('salt')]
+		groceryWaiting.items = [ribs()]
+		picked()
+
+		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
+		const stop = screen.getByRole('button', { name: 'stop shopping' }).first()
+
+		await stop.click()
+		await expect.poll(() => planState.plans.has('recipe-1')).toBe(false)
+		await page.getByRole('button', { name: 'undo' }).click()
+		await expect.poll(() => planState.plans.has('recipe-1')).toBe(true)
+		await expect.element(stop).toBeVisible()
+	})
+
+	test('leaves a food out of the recipe while shopping, and brings it back', async () => {
+		if (!recipeState.recipe) throw new Error('recipe was not seeded')
+		recipeState.recipe.ingredients = ['2 lb short ribs', '1 bunch cilantro']
+		pantryState.items = [kept('salt')]
+		groceryWaiting.items = [
+			ribs(),
+			{ ...ribs(), id: 'cilantro', text: '1 bunch cilantro' },
+		]
+		picked()
+
+		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
+
+		await tap(screen.getByRole('button', { name: 'not buying cilantro' }))
+		await page
+			.getByRole('button', { name: 'not using it in this recipe' })
+			.click()
+		await expect.poll(groups).toEqual({
+			'to buy': ['2 lb short ribs'],
+			'not using': ['1 bunch cilantro'],
+		})
+		await expect
+			.poll(() => groceryWaiting.items.map((item) => item.id))
+			.toEqual(['ribs'])
+
+		await tap(screen.getByRole('button', { name: 'use cilantro after all' }))
+		await expect
+			.poll(groups)
+			.toEqual({ 'to buy': ['2 lb short ribs', '1 bunch cilantro'] })
+		await expect.poll(() => groceryWaiting.items).toHaveLength(2)
+		expect(planState.plans.get('recipe-1')?.skipped).toEqual([])
+	})
+
+	test('leaves out both of two foods when the second is asked before the first lands', async () => {
+		if (!recipeState.recipe) throw new Error('recipe was not seeded')
+		recipeState.recipe.ingredients = ['2 lb short ribs', '1 bunch cilantro']
+		pantryState.items = [kept('salt')]
+		groceryWaiting.items = [
+			ribs(),
+			{ ...ribs(), id: 'cilantro', text: '1 bunch cilantro' },
+		]
+		const slow = held()
+
+		gate.now.remove = slow.promise
+		picked()
+
+		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
+
+		for (const food of ['short ribs', 'cilantro']) {
+			await tap(screen.getByRole('button', { name: `not buying ${food}` }))
+			await page
+				.getByRole('button', { name: 'not using it in this recipe' })
+				.click()
+			await expect
+				.element(screen.getByRole('button', { name: `use ${food} after all` }))
+				.toBeVisible()
+		}
+
+		slow.resolve()
+		await expect
+			.poll(() => planState.plans.get('recipe-1')?.skipped)
+			.toEqual(['2 lb short ribs', '1 bunch cilantro'])
+	})
+
+	test('keeps what is next in reach once the page scrolls past it', async () => {
+		if (!recipeState.recipe) throw new Error('recipe was not seeded')
+		recipeState.recipe.ingredients = ['2 lb short ribs']
+		recipeState.recipe.steps = Array.from(
+			{ length: 40 },
+			(_, at) => `Stir ${at}`,
+		)
+		pantryState.items = [kept('salt')]
+		groceryWaiting.items = [ribs()]
+		picked()
+
+		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
+		const stops = screen.getByRole('button', { name: 'stop shopping' })
+
+		await expect.element(stops).toBeVisible()
+		screen.getByText('Stir 30').element().scrollIntoView({ block: 'center' })
+		await expect.poll(() => stops.elements()).toHaveLength(2)
+		await expect.element(stops.last()).toBeInViewport()
+		stops.first().element().scrollIntoView({ block: 'center' })
+		await expect.poll(() => stops.elements()).toHaveLength(1)
 	})
 
 	test('says only that an add failed when it did', async () => {
@@ -974,6 +1139,7 @@ describe('recipe detail', () => {
 		recipeState.recipe.ingredients = ['2 lb short ribs']
 		pantryState.items = [kept('salt')]
 		groceryWaiting.broken = true
+		picked()
 
 		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
 
@@ -992,6 +1158,7 @@ describe('recipe detail', () => {
 		recipeState.recipe.ingredients = ['2 lb short ribs', '½ cup cilantro']
 		recipeState.recipe.steps = ['Brown the ribs']
 		pantryState.items = [kept('salt')]
+		picked()
 
 		const { screen, router } = await renderRoute({
 			path: '/recipes/recipe-1',
@@ -1008,18 +1175,15 @@ describe('recipe detail', () => {
 			.toEqual(['½ cup cilantro'])
 		// It isn't asked for again.
 		await expect
-			.element(screen.getByRole('link', { name: /on your grocery list/ }))
+			.element(screen.getByText('shopping · 0 of 1 got').first())
 			.toBeVisible()
 		toast.dismiss()
 
-		// Once a step is ticked, the shop is over.
-		await screen
-			.getByRole('checkbox', { name: 'step 1: Brown the ribs' })
-			.click()
-		await expect
-			.element(screen.getByRole('link', { name: /on your grocery list/ }))
-			.not.toBeInTheDocument()
-		await screen.getByRole('button', { name: 'done cooking' }).click()
+		// Once it's cooking, the shop is over.
+		await screen.getByRole('button', { name: 'start cooking' }).first().click()
+		await tap(screen.getByRole('checkbox', { name: 'step 1: Brown the ribs' }))
+		await expect.element(screen.getByText(/^shopping/)).not.toBeInTheDocument()
+		await tap(screen.getByRole('button', { name: 'done cooking' }))
 		await expect.poll(() => planState.cooked).toEqual(['recipe-1'])
 		await expect.poll(() => router.state.location.pathname).toBe('/')
 		expect(planState.plans.has('recipe-1')).toBe(false)
@@ -1030,10 +1194,11 @@ describe('recipe detail', () => {
 		recipeState.recipe.ingredients = ['1 cup milk']
 		recipeState.recipe.steps = ['Warm the milk', 'Pour it']
 		pantryState.items = [kept('milk')]
+		onTheStove()
 
 		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
 
-		await screen.getByRole('button', { name: 'done cooking' }).click()
+		await tap(screen.getByRole('button', { name: 'done cooking' }))
 
 		const asked = page.getByRole('dialog', { name: 'done already?' })
 
@@ -1069,11 +1234,11 @@ describe('recipe detail', () => {
 			checkedAt: new Date(),
 			recipes: [{ id: 'recipe-1', title: 'miso butter pasta' }],
 		}))
+		onTheStove()
 
 		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
 
-		await expect.element(tick(screen, 'fish sauce')).toBeChecked()
-		await screen.getByRole('button', { name: 'done cooking' }).click()
+		await tap(screen.getByRole('button', { name: 'done cooking' }))
 		await expect.poll(() => planState.cooked).toEqual(['recipe-1'])
 		expect(planState.fromCart).toEqual(['ribs'])
 	})
@@ -1091,11 +1256,11 @@ describe('recipe detail', () => {
 			{ ...kept('cucumbers'), spoils: true, quantity: 2 },
 			{ ...kept('cilantro'), spoils: true },
 		]
+		onTheStove()
 
 		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
 
-		await expect.element(tick(screen, 'avocado')).toBeChecked()
-		await screen.getByRole('button', { name: 'done cooking' }).click()
+		await tap(screen.getByRole('button', { name: 'done cooking' }))
 		await expect.poll(() => planState.cooked).toEqual(['recipe-1'])
 		expect(planState.usedUp).toEqual([kept('cucumbers').id])
 	})
@@ -1104,6 +1269,7 @@ describe('recipe detail', () => {
 		if (!recipeState.recipe) throw new Error('recipe was not seeded')
 		recipeState.recipe.ingredients = ['½ cup cilantro']
 		pantryState.items = [kept('salt')]
+		picked()
 
 		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
 
@@ -1125,6 +1291,7 @@ describe('recipe detail', () => {
 		const pantry = held()
 		const finish = held()
 		gate.now = { pantry: pantry.promise, finish: finish.promise }
+		onTheStove()
 
 		const { screen, router } = await renderRoute({
 			path: '/recipes/recipe-1',
@@ -1138,8 +1305,8 @@ describe('recipe detail', () => {
 
 		const step = screen.getByRole('checkbox', { name: /Warm the milk/ })
 
-		await step.click()
-		await done.click()
+		await tap(step)
+		await tap(done)
 		// A tick now would put it back on the stove.
 		await expect.element(step).toBeDisabled()
 
@@ -1151,63 +1318,157 @@ describe('recipe detail', () => {
 		expect(router.state.location.pathname).toBe('/recipes')
 	})
 
-	test('puts a food in the pantry when it is ticked, and takes it out again', async () => {
+	test('takes what the cook says of a food over a guess, and plans nothing', async () => {
+		if (!recipeState.recipe) throw new Error('recipe was not seeded')
+		recipeState.recipe.ingredients = ['2 lemons', '1 avocado', '1 cup flour']
+
+		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
+		const flour = have(screen, '1 cup flour')
+
+		// Most kitchens have flour, but the cook hasn't said so.
+		await expect.element(flour).toBeChecked()
+		await tap(flour)
+		await expect.element(flour).not.toBeChecked()
+		await expect
+			.element(addButton(screen).first())
+			.toHaveTextContent('add 3 to groceries')
+		await tap(flour)
+		await expect.element(flour).toBeChecked()
+		await expect
+			.element(addButton(screen).first())
+			.toHaveTextContent('add 2 to groceries')
+		expect(planState.plans.has('recipe-1')).toBe(false)
+	})
+
+	test('ticks food off while cooking without touching the pantry or the list', async () => {
 		if (!recipeState.recipe) throw new Error('recipe was not seeded')
 		recipeState.recipe.ingredients = ['2 lemons', '1 avocado']
-		pantryState.items = [kept('flour')]
+		pantryState.items = [kept('lemons')]
+		picked()
 
 		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
 
-		await tick(screen, 'lemons').click()
+		await expect.element(have(screen, '2 lemons')).toBeChecked()
+		await screen.getByRole('button', { name: 'start cooking' }).first().click()
+
+		// A fresh set of ticks, for what's gone in.
+		const lemons = screen.getByRole('checkbox', { name: 'use 2 lemons' })
+
+		await expect.element(lemons).not.toBeChecked()
+		await tap(lemons)
+		await expect
+			.poll(() => planState.stove.get('recipe-1')?.checked)
+			.toEqual(['i0'])
+		await expect.element(lemons).toBeChecked()
+		await tap(lemons)
+		await expect
+			.poll(() => planState.stove.get('recipe-1')?.checked)
+			.toEqual([])
+		expect(pantryState.items).toEqual([kept('lemons')])
+		expect(groceryWaiting.items).toEqual([])
+	})
+
+	test('leaves a food out while cooking, so it is not used up', async () => {
+		if (!recipeState.recipe) throw new Error('recipe was not seeded')
+		recipeState.recipe.ingredients = ['2 cucumbers', '1 avocado']
+		pantryState.items = [
+			{ ...kept('cucumbers'), spoils: true, quantity: 2 },
+			{ ...kept('avocado'), spoils: true, quantity: 1 },
+		]
+		onTheStove()
+
+		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
+
+		await tap(screen.getByRole('button', { name: 'not using avocado' }))
+		await expect
+			.poll(() => planState.plans.get('recipe-1')?.skipped)
+			.toEqual(['1 avocado'])
+		await tap(screen.getByRole('button', { name: 'done cooking' }))
+		await expect.poll(() => planState.cooked).toEqual(['recipe-1'])
+		expect(planState.usedUp).toEqual([kept('cucumbers').id])
+	})
+
+	test('puts a food in the pantry once said to be here, and takes it out again', async () => {
+		if (!recipeState.recipe) throw new Error('recipe was not seeded')
+		recipeState.recipe.ingredients = ['2 lemons', '1 avocado']
+		pantryState.items = [kept('flour')]
+		picked()
+
+		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
+
+		await tap(have(screen, '2 lemons'))
 		await expect
 			.element(addButton(screen))
-			.toHaveTextContent('start shopping· 1 to buy')
+			.toHaveTextContent('add 1 to groceries')
 		await expect.poll(() => pantryState.marked).toEqual(['2 lemons'])
-		await expect.element(tick(screen, 'lemons')).toBeChecked()
+		await expect.element(have(screen, '2 lemons')).toBeChecked()
 
 		// A slip leaves nothing behind.
 		await expect
 			.poll(() => pantryState.items.map((item) => item.name))
 			.toEqual(['flour', '2 lemons'])
-		await tick(screen, 'lemons').click()
+		await tap(have(screen, '2 lemons'))
 		await expect
 			.poll(() => pantryState.items.map((item) => item.name))
 			.toEqual(['flour'])
-		await expect.element(tick(screen, 'lemons')).not.toBeChecked()
+		await expect.element(have(screen, '2 lemons')).not.toBeChecked()
 		expect(groceryCalls).toEqual([])
 	})
 
-	test('ticks food back on as it was before a slip', async () => {
+	test('puts food back as it was before a slip', async () => {
 		if (!recipeState.recipe) throw new Error('recipe was not seeded')
 		recipeState.recipe.ingredients = ['2 lemons']
 		const lemons = kept('lemons', 'low')
 
 		pantryState.items = [lemons]
+		picked()
 
 		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
 
-		await expect.element(tick(screen, 'lemons')).toBeChecked()
-		await tick(screen, 'lemons').click()
+		await expect.element(have(screen, '2 lemons')).toBeChecked()
+		await tap(have(screen, '2 lemons'))
 		await expect.poll(() => pantryState.items[0]?.level).toBe('out')
-		await expect.element(tick(screen, 'lemons')).not.toBeChecked()
-		await tick(screen, 'lemons').click()
+		await expect.element(have(screen, '2 lemons')).not.toBeChecked()
+		await tap(have(screen, '2 lemons'))
 		await expect.poll(() => pantryState.items[0]?.level).toBe('low')
-		await expect.element(tick(screen, 'lemons')).toBeChecked()
+		await expect.element(have(screen, '2 lemons')).toBeChecked()
 	})
 
-	test('takes back a tick on food kept too long to trust', async () => {
+	test('takes back what was said of food kept too long to trust', async () => {
 		if (!recipeState.recipe) throw new Error('recipe was not seeded')
 		recipeState.recipe.ingredients = ['2 lemons']
 		pantryState.items = [{ ...kept('lemons', 'plenty', true), spoils: true }]
+		picked()
 
 		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
 
-		await tick(screen, 'lemons').click()
+		await tap(have(screen, '2 lemons'))
 		await expect.poll(() => pantryState.items[0]?.stale).toBe(false)
-		await expect.element(tick(screen, 'lemons')).toBeChecked()
-		await tick(screen, 'lemons').click()
+		await expect.element(have(screen, '2 lemons')).toBeChecked()
+		await tap(have(screen, '2 lemons'))
 		await expect.poll(() => pantryState.items[0]?.level).toBe('out')
-		await expect.element(tick(screen, 'lemons')).not.toBeChecked()
+		await expect.element(have(screen, '2 lemons')).not.toBeChecked()
+	})
+
+	test('marks one food, and not another kind of it', async () => {
+		if (!recipeState.recipe) throw new Error('recipe was not seeded')
+		recipeState.recipe.ingredients = [
+			'1 oz dried porcini mushrooms',
+			'1 lb cremini mushrooms',
+		]
+		pantryState.items = [kept('salt')]
+		picked()
+
+		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
+
+		await tap(have(screen, '1 lb cremini mushrooms'))
+		await expect.element(have(screen, '1 lb cremini mushrooms')).toBeChecked()
+		await expect
+			.poll(() => pantryState.marked)
+			.toEqual(['1 lb cremini mushrooms'])
+		await expect
+			.element(have(screen, '1 oz dried porcini mushrooms'))
+			.not.toBeChecked()
 	})
 
 	test('ticks a food on the list there too', async () => {
@@ -1222,14 +1483,17 @@ describe('recipe detail', () => {
 				recipes: [{ id: 'recipe-1', title: 'miso butter pasta' }],
 			},
 		]
+		picked()
 
 		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
 
-		await tick(screen, 'short ribs').click()
+		await tap(have(screen, '2 lb short ribs'))
 		await expect
 			.poll(() => groceryWaiting.items.map((item) => !!item.checkedAt))
 			.toEqual([true])
-		await expect.element(screen.getByText('you have everything')).toBeVisible()
+		await expect
+			.element(screen.getByRole('button', { name: 'start cooking' }))
+			.toBeVisible()
 		// Bought, not put away: the pantry has it once the shop is done.
 		expect(pantryState.marked).toEqual([])
 	})
@@ -1243,7 +1507,8 @@ describe('recipe detail', () => {
 
 		await expect.element(screen.getByText('2 cloves garlic')).toBeVisible()
 		expect(addButton(screen).query()).toBeNull()
-		expect(tick(screen, 'garlic').query()).toBeNull()
+		// There's nowhere to say what's home.
+		await expect.element(have(screen, '2 cloves garlic')).toBeDisabled()
 		pantryState.broken = false
 	})
 
@@ -1256,12 +1521,13 @@ describe('recipe detail', () => {
 			'2 cups raspberries, mashed',
 		]
 		pantryState.items = [kept('flour')]
+		picked()
 
 		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
 
 		await expect
 			.element(addButton(screen))
-			.toHaveTextContent('start shopping· 1 to buy')
+			.toHaveTextContent('add 1 to groceries')
 	})
 
 	test('pictures the foods it knows and leaves the unknown ones empty', async () => {
@@ -1282,7 +1548,10 @@ describe('recipe detail', () => {
 
 		// A photo, or the bowl that stands in for one that doesn't load.
 		expect(
-			rows.map((row) => [row.textContent, !!row.querySelector('img, svg')]),
+			rows.map((row) => [
+				row.textContent,
+				!!row.querySelector('[aria-hidden] :is(img, svg)'),
+			]),
 		).toEqual([
 			['2 apples', true],
 			['chopped parsley', true],
@@ -1485,10 +1754,8 @@ describe('recipe detail', () => {
 			.element(screen.getByText('1 tbsp miso', { exact: true }))
 			.toBeVisible()
 		// Only the food has a mark; its section has nothing to say.
-		await expect.element(tick(screen, 'miso')).not.toBeChecked()
-		expect(
-			screen.getByRole('button', { name: /^for the sauce/ }).query(),
-		).toBeNull()
+		await expect.element(have(screen, '1 tbsp miso')).not.toBeChecked()
+		expect(screen.getByRole('checkbox').elements()).toHaveLength(1)
 	})
 
 	test('shows publisher and personal notes separately', async () => {
@@ -1522,16 +1789,24 @@ describe('recipe detail', () => {
 		// The suggestions would sit over the button.
 		await userEvent.keyboard('{Escape}')
 		await screen.getByRole('button', { name: 'add step' }).click()
-		await screen
-			.getByRole('textbox', { name: 'Step 2' })
-			.fill('stir in the butter')
+		// Return breaks a line, and twice starts the next step.
+		await userEvent.keyboard('stir in{Enter}the butter{Enter}{Enter}serve')
+		await expect
+			.element(screen.getByRole('textbox', { name: 'Step 3' }))
+			.toHaveValue('serve')
 		await screen.getByRole('button', { name: 'save' }).click()
 
 		await expect.element(screen.getByText('2 tbsp butter')).toBeVisible()
-		await expect.element(screen.getByText('stir in the butter')).toBeVisible()
+		// Each line of a step is one of its own.
+		await expect
+			.element(screen.getByText('stir in', { exact: true }))
+			.toBeVisible()
+		await expect
+			.element(screen.getByText('the butter', { exact: true }))
+			.toBeVisible()
 		expect(updateCalls.calls.at(-1)).toMatchObject({
 			ingredients: ['200 g pasta', '2 tbsp butter'],
-			steps: ['boil the pasta', 'stir in the butter'],
+			steps: ['boil the pasta', 'stir in\nthe butter', 'serve'],
 		})
 		expect(updateCalls.calls.at(-1)?.finalize).toBe(false)
 	})
@@ -1678,11 +1953,9 @@ describe('recipe detail', () => {
 
 		await openEditor(screen)
 		await screen
-			.getByRole('textbox', { name: 'Section name', exact: true })
+			.getByRole('button', { name: 'options for section main ingredients' })
 			.click()
-		await screen
-			.getByRole('button', { name: 'Move section main ingredients down' })
-			.click()
+		await screen.getByRole('menuitem', { name: 'move down' }).click()
 		await screen.getByRole('button', { name: 'save', exact: true }).click()
 		await expect
 			.poll(() => updateCalls.calls.at(-1))
@@ -1753,12 +2026,10 @@ describe('recipe detail', () => {
 		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
 
 		await openEditor(screen)
-		// A section shows its arrows while it is being worked on.
 		await screen
-			.getByRole('textbox', { name: /^Section name/ })
-			.last()
+			.getByRole('button', { name: 'options for section sauce' })
 			.click()
-		await screen.getByRole('button', { name: 'Move section sauce up' }).click()
+		await screen.getByRole('menuitem', { name: 'move up' }).click()
 		await screen.getByRole('button', { name: 'save', exact: true }).click()
 		await expect
 			.poll(() => updateCalls.calls.at(-1))
@@ -1772,7 +2043,7 @@ describe('recipe detail', () => {
 			})
 	})
 
-	test('steps a section up and down with its arrows', async () => {
+	test('steps a section up and down from its menu', async () => {
 		if (!recipeState.recipe) throw new Error('recipe was not seeded')
 		recipeState.recipe.ingredients = [
 			'## sauce',
@@ -1784,17 +2055,17 @@ describe('recipe detail', () => {
 		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
 
 		await openEditor(screen)
-		// The arrows show on the section in use.
-		await screen.getByRole('textbox', { name: 'Section name 1' }).click()
+
+		const options = screen.getByRole('button', {
+			name: 'options for section sauce',
+		})
+
+		await options.click()
+		// First already, it only goes down.
 		await expect
-			.element(screen.getByRole('button', { name: 'Move section sauce up' }))
-			.toBeDisabled()
-		await screen
-			.getByRole('button', { name: 'Move section sauce down' })
-			.click()
-		await expect
-			.element(screen.getByRole('button', { name: 'Move section sauce down' }))
-			.toBeDisabled()
+			.element(screen.getByRole('menuitem', { name: 'move up' }))
+			.not.toBeInTheDocument()
+		await screen.getByRole('menuitem', { name: 'move down' }).click()
 		await screen.getByRole('button', { name: 'save', exact: true }).click()
 		await expect
 			.poll(() => updateCalls.calls.at(-1))
@@ -2319,16 +2590,14 @@ describe('recipe detail', () => {
 		if (!recipeState.recipe) throw new Error('recipe was not seeded')
 		recipeState.recipe.ingredients = ['1 carrot']
 		recipeState.recipe.steps = ['Chop carrot', 'Roast it']
+		onTheStove()
 
 		const { screen, router } = await renderRoute({
 			path: '/recipes/recipe-1',
 			session,
 		})
 
-		await expect.element(addButton(screen)).toBeVisible()
-		await screen.getByRole('checkbox', { name: 'step 1: Chop carrot' }).click()
-		// Cooking now, with no more said of the shop.
-		await expect.element(addButton(screen)).not.toBeInTheDocument()
+		await tap(screen.getByRole('checkbox', { name: 'step 1: Chop carrot' }))
 		await expect
 			.poll(() => planState.stove.get('recipe-1'))
 			.toEqual({ active: true, checked: ['s0'] })
@@ -2484,6 +2753,8 @@ describe('recipe detail', () => {
 		await expect
 			.poll(() => getComputedStyle(bookmark).color)
 			.toBe('rgb(47, 85, 173)')
+		// On a phone, the toast lands over it.
+		toast.dismiss()
 		// A saved recipe's bookmark asks before taking it back off the shelf.
 		await screen.getByRole('button', { name: /^unsave / }).click()
 		await page.getByRole('button', { name: 'keep it' }).click()

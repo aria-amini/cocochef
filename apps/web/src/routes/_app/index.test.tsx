@@ -73,6 +73,7 @@ vi.mock('@/lib/groceries/server', () => ({
 	renameGrocery: vi.fn(),
 	deleteGrocery: home.deleteGrocery,
 	clearCheckedGroceries: vi.fn(),
+	clearGroceries: vi.fn(),
 	restoreCart: vi.fn(),
 	leaveGrocery: vi.fn(),
 }))
@@ -305,7 +306,7 @@ describe('home', () => {
 		expect(bar(finished.screen)).toEqual(Array(6).fill(done))
 	})
 
-	test('leads to the list while a planned recipe needs it, then to its steps', async () => {
+	test('leads to the list while a planned recipe needs it, then to its page', async () => {
 		const onion = line('1 onion', {
 			recipes: [{ id: 'chili', title: 'green chili', made: true }],
 		})
@@ -316,7 +317,7 @@ describe('home', () => {
 
 		await expect.element(before.screen.getByText('green chili')).toBeVisible()
 		await expect
-			.element(before.screen.getByRole('link', { name: 'shop · 1 to buy' }))
+			.element(before.screen.getByRole('link', { name: /^go to groceries/ }))
 			.toHaveAttribute('href', '/groceries')
 		await expectPageScreenshot(before.screen.container, 'home-shopping')
 		await before.screen.unmount()
@@ -329,11 +330,11 @@ describe('home', () => {
 		const { screen } = await renderRoute({ path: '/', session })
 
 		await expect
-			.element(screen.getByRole('link', { name: /^shop/ }))
+			.element(screen.getByRole('link', { name: /^go to groceries/ }))
 			.not.toBeInTheDocument()
 		await expect
-			.element(screen.getByRole('link', { name: 'cook', exact: true }))
-			.toHaveAttribute('href', '/recipes/chili#steps')
+			.element(screen.getByRole('link', { name: 'go to recipe', exact: true }))
+			.toHaveAttribute('href', '/recipes/chili')
 	})
 
 	test('removes a recipe once however often it is asked, so undo has its groceries', async () => {

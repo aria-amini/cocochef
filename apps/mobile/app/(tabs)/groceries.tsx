@@ -1,3 +1,13 @@
+import { useShopDone } from '@cocochef/shared/cooking/shopped-dinners'
+import {
+	useDinnerFood,
+	type Missing,
+} from '@cocochef/shared/cooking/use-dinner-food'
+import type { Planned } from '@cocochef/shared/cooking/use-in-progress-row'
+import {
+	useInProgress,
+	usePlanWrites,
+} from '@cocochef/shared/cooking/use-plans'
 import { shelved } from '@cocochef/shared/groceries/aisles'
 import { stepShopping } from '@cocochef/shared/groceries/amounts'
 import { groceryTextMax } from '@cocochef/shared/groceries/model'
@@ -7,29 +17,41 @@ import {
 	type GroceryItem,
 	type Sorting,
 } from '@cocochef/shared/groceries/use-grocery-list'
+import { findInPantry } from '@cocochef/shared/pantry/foods'
 import { pantryCategoryLabels } from '@cocochef/shared/pantry/model'
-import { ingredientItemLook } from '@cocochef/shared/pantry/sprites'
+import {
+	ingredientItemLook,
+	resolveSpriteLook,
+} from '@cocochef/shared/pantry/sprites'
 import { useKitchen } from '@cocochef/shared/pantry/use-kitchen'
 import { byShortness } from '@cocochef/shared/pantry/words'
 import { amountOf, withAmount } from '@cocochef/shared/recipes/ingredient-line'
-import { Tabs } from 'expo-router'
+import { Tabs, useNavigation, useRouter } from 'expo-router'
 import { useHeaderHeight } from 'expo-router/react-navigation'
 import {
 	CaretDownIcon,
 	CaretRightIcon,
 	CheckIcon,
+	CookingPotIcon,
 	MinusIcon,
 	PlusIcon,
 	XIcon,
 } from 'phosphor-react-native'
 import { useState, type ReactNode } from 'react'
-import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native'
+import {
+	Alert,
+	KeyboardAvoidingView,
+	Pressable,
+	ScrollView,
+	View,
+} from 'react-native'
 import { twMerge } from 'tailwind-merge'
 
 import { GroceryComposer } from '~/components/grocery-composer'
 import { GroceryRow } from '~/components/grocery-row'
 import { GroceryDetails, GrocerySharing } from '~/components/grocery-sheets'
 import { Menu } from '~/components/menu'
+import { RecipePicture } from '~/components/recipe-picture'
 import { ShortList } from '~/components/short-list'
 import { Sprite } from '~/components/sprite'
 import { Broken, Button, IconButton, Loading, Text } from '~/components/ui'
@@ -41,6 +63,7 @@ import {
 	useWaiting,
 } from '~/lib/kitchen'
 import { color } from '~/lib/theme'
+import { toast } from '~/shims/toast'
 
 export default function Groceries() {
 	const list = useGroceries()
@@ -56,12 +79,33 @@ export default function Groceries() {
 function List({ saved }: { saved: GroceryItem[] }) {
 	const refresh = useRefresh('groceries', 'pantry')
 	const headerHeight = useHeaderHeight()
+	const navigation = useNavigation()
 	const list = useGroceryList(saved, refresh)
 	const [editing, setEditing] = useState(false)
 	const [adding, setAdding] = useState(false)
 	const [sharing, setSharing] = useState(false)
 	const [openId, setOpenId] = useState<string>()
 	const { items, inCart, sorting } = list
+	const plans = useInProgress(true).data ?? []
+	const missing = useDinnerFood(plans, list)
+	const { finish, ending, ready } = useShopDone(plans, list)
+	const router = useRouter()
+
+	// With nothing left to buy or to cook, home says what's next.
+	const done = async () => {
+		if ((await finish()) && navigation.isFocused()) router.navigate('/')
+	}
+
+	const askToClear = () =>
+		Alert.alert(
+			'clear the whole list?',
+			`${items.length === 1 ? 'the one item on it comes off' : `all ${items.length} items come off`}${inCart.length ? ', and what you ticked won’t go in your pantry' : ''}.`,
+			[
+				{ text: 'keep it', style: 'cancel' },
+				{ text: 'clear all', style: 'destructive', onPress: list.clearAll },
+			],
+		)
+
 	const open = items.find((item) => item.id === openId)
 
 	const groups =
@@ -110,9 +154,8 @@ function List({ saved }: { saved: GroceryItem[] }) {
 					headerRight: () =>
 						editing ? (
 							<Button
-								quiet
 								small
-								className="mr-3 border-transparent"
+								className="mr-3"
 								icon={CheckIcon}
 								onPress={() => setEditing(false)}
 							>
@@ -121,11 +164,21 @@ function List({ saved }: { saved: GroceryItem[] }) {
 						) : (
 							<Menu
 								label="list options"
+								tint={color.frameInk}
 								items={[
 									...(items.length
 										? [{ label: 'edit list', onPress: () => setEditing(true) }]
 										: []),
 									{ label: 'share list', onPress: () => setSharing(true) },
+									...(items.length
+										? [
+												{
+													label: 'clear all',
+													danger: true,
+													onPress: askToClear,
+												},
+											]
+										: []),
 								]}
 							/>
 						),
@@ -146,6 +199,7 @@ function List({ saved }: { saved: GroceryItem[] }) {
 				keyboardDismissMode="on-drag"
 				refreshControl={usePull(refresh)}
 			>
+				{editing ? null : <ReadyToCook dinners={ready} />}
 				{list.sortable && !editing ? (
 					<SortSwitch sorting={sorting} onSort={list.setSorting} />
 				) : null}
@@ -169,17 +223,26 @@ function List({ saved }: { saved: GroceryItem[] }) {
 						<Text className="text-muted-foreground">add grocery item</Text>
 					</Pressable>
 				)}
-				{editing ? null : <RunningLow refresh={refresh} />}
+				{editing ? null : (
+					<>
+						<MissingFood
+							missing={missing}
+							leads={!items.length}
+							onAdd={list.addFor}
+						/>
+						<RunningLow list={list} missing={missing} refresh={refresh} />
+					</>
+				)}
 			</ScrollView>
 			{adding ? (
 				<GroceryComposer onAdd={list.add} onClose={() => setAdding(false)} />
 			) : inCart.length && !editing ? (
 				<View className="border-foreground/30 bg-card absolute inset-x-4 bottom-4 flex-row items-center gap-3 rounded-xl border p-2 pl-4 shadow-md">
 					<Text className="flex-1 text-sm font-semibold tabular-nums">
-						{inCart.length} in your cart
+						{inCart.length} ticked
 					</Text>
-					<Button icon={CheckIcon} onPress={list.clearTicked}>
-						put away
+					<Button disabled={ending} onPress={() => void done()}>
+						done shopping
 					</Button>
 				</View>
 			) : null}
@@ -201,8 +264,128 @@ function List({ saved }: { saved: GroceryItem[] }) {
 	)
 }
 
+// What a shop just finished was for, now that its food is home: one dinner to
+// start, or several to pick from at home.
+function ReadyToCook({ dinners }: { dinners: readonly Planned[] }) {
+	const plans = usePlanWrites()
+	const router = useRouter()
+	const [only, ...others] = dinners
+
+	if (!only) return null
+
+	const cook = () => {
+		void plans
+			.start(only.recipeId)
+			.catch(() => toast.error("couldn't save that — try again"))
+		router.push({ pathname: '/recipe/[id]', params: { id: only.recipeId } })
+	}
+
+	return (
+		<View
+			accessibilityLiveRegion="polite"
+			className="bg-card border-border mb-4 gap-3 rounded-xl border p-3"
+		>
+			<View className="flex-row items-center gap-3">
+				{others.length ? null : (
+					<RecipePicture
+						id={only.recipeId}
+						title={only.title}
+						imageUrl={only.imageUrl}
+						glyph={26}
+						className="size-14"
+					/>
+				)}
+				<View className="flex-1">
+					<Text numberOfLines={2} className="leading-tight font-bold">
+						{others.length
+							? `${dinners.length} dinners`
+							: only.title.toLowerCase()}
+					</Text>
+					<Text className="text-muted-foreground text-sm">
+						{others.length ? 'have all their food' : 'has all its food'}
+					</Text>
+				</View>
+			</View>
+			{others.length ? (
+				<Button onPress={() => router.navigate('/')}>see your dinners</Button>
+			) : (
+				<Button icon={CookingPotIcon} onPress={cook}>
+					start cooking
+				</Button>
+			)}
+		</View>
+	)
+}
+
+// The rest of what the dinners in progress need, each a tap from the list.
+function MissingFood({
+	missing,
+	leads,
+	onAdd,
+}: {
+	missing: readonly Missing[]
+	leads: boolean
+	onAdd: (foods: readonly Missing[]) => void
+}) {
+	const lacking = missing.filter((food) => !food.covered)
+
+	if (!lacking.length) return null
+
+	const titles = [
+		...new Set(
+			lacking.flatMap((food) => food.recipes.map(({ title }) => title)),
+		),
+	]
+
+	return (
+		<View className="gap-2 pt-6">
+			<Text
+				accessibilityRole="header"
+				numberOfLines={1}
+				className="text-muted-foreground text-sm font-bold"
+			>
+				{titles.length === 1
+					? `for ${titles[0]?.toLowerCase()}`
+					: 'for your dinners'}
+			</Text>
+			<View className="flex-row flex-wrap gap-2">
+				{lacking.length > 1 ? (
+					<Button quiet={!leads} icon={PlusIcon} onPress={() => onAdd(missing)}>
+						{`add all ${lacking.length}`}
+					</Button>
+				) : null}
+				{lacking.map((food) => (
+					<Pressable
+						key={food.key}
+						accessibilityRole="button"
+						accessibilityLabel={`add ${food.name} to your list`}
+						onPress={() => onAdd([food])}
+						className="border-foreground/30 min-h-12 max-w-full flex-row items-center gap-2 rounded-md border border-dashed px-3 active:opacity-60"
+					>
+						<Sprite look={resolveSpriteLook(food.name)} size={24} />
+						<Text
+							numberOfLines={1}
+							className="text-muted-foreground shrink text-sm font-semibold"
+						>
+							{food.onto ? `more ${food.name}` : food.name}
+						</Text>
+					</Pressable>
+				))}
+			</View>
+		</View>
+	)
+}
+
 // What the pantry says is low or out that isn't on the list yet.
-function RunningLow({ refresh }: { refresh: () => Promise<void> }) {
+function RunningLow({
+	list,
+	missing,
+	refresh,
+}: {
+	list: ReturnType<typeof useGroceryList>
+	missing: readonly Missing[]
+	refresh: () => Promise<void>
+}) {
 	const kitchen = useKitchen({
 		saved: usePantryList().data ?? [],
 		waiting: useWaiting(),
@@ -210,7 +393,11 @@ function RunningLow({ refresh }: { refresh: () => Promise<void> }) {
 	})
 
 	const short = byShortness(kitchen.kept).filter(
-		(item) => !kitchen.isListing(item) && !kitchen.lineOf(item),
+		(item) =>
+			!kitchen.lineOf(item) &&
+			// Not offered twice, when a dinner needs it too.
+			!missing.some((food) => findInPantry(food.text, [item])) &&
+			!list.toFind.some((line) => findInPantry(line.text, [item])),
 	)
 
 	if (!short.length) return null
@@ -224,7 +411,12 @@ function RunningLow({ refresh }: { refresh: () => Promise<void> }) {
 				running low at home
 			</Text>
 			<View className="border-border bg-card overflow-hidden rounded-xl border">
-				<ShortList items={short} kitchen={kitchen} />
+				<ShortList
+					items={short}
+					kitchen={kitchen}
+					// Shown on the list at the tap, not once the server has it.
+					onAdd={(item) => list.add(item.name)}
+				/>
 			</View>
 		</View>
 	)

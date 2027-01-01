@@ -34,6 +34,23 @@ const apiRoutesAreNotAssets: Plugin = {
 	},
 }
 
+// Each Phosphor icon brings six weights of itself. The app draws none thin or
+// light, and the two are a third of the icons' size.
+const withoutUnusedIconWeights: Plugin = {
+	name: 'cocochef:without-unused-icon-weights',
+	apply: 'build',
+	transform: {
+		filter: { id: /@phosphor-icons\/react\/dist\/defs\// },
+		handler: (code) => ({
+			code: code.replace(
+				/^  \[\n    "(?:light|thin)",\n[\s\S]*?\n  \],?\n/gm,
+				'',
+			),
+			map: null,
+		}),
+	},
+}
+
 export default defineToolkit({
 	root: import.meta.dirname,
 	tests: {
@@ -68,6 +85,8 @@ export default defineToolkit({
 		},
 	},
 	config: {
+		// Found only once a test loads them, these reload the page under it.
+		optimizeDeps: { include: ['framer-motion/m', 'zod/mini'] },
 		test: {
 			// Outside a terminal (CI, an agent's command view) a reporter that
 			// redraws in place prints each redraw again, so each test gets one
@@ -85,6 +104,7 @@ export default defineToolkit({
 		},
 		plugins: [
 			apiRoutesAreNotAssets,
+			withoutUnusedIconWeights,
 			sentryTanstackStart({
 				org: 'aamini-stack',
 				project: 'dutch-oven',

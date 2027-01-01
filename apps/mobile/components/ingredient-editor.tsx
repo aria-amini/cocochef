@@ -4,6 +4,7 @@ import {
 	blocksOf,
 	gatherBlock,
 	moveBlock,
+	moveIntoBlock,
 } from '@cocochef/shared/recipes/blocks'
 import { splitIngredientAmount } from '@cocochef/shared/recipes/ingredient-line'
 import {
@@ -26,6 +27,7 @@ import {
 } from '@cocochef/shared/recipes/ingredient-rows'
 import { lineCompletion } from '@cocochef/shared/recipes/line-completion'
 import { pastedIngredients } from '@cocochef/shared/recipes/paste'
+import { typedBreak } from '@cocochef/shared/recipes/typed-break'
 import {
 	useAmountGuesses,
 	useRegroupOffer,
@@ -252,6 +254,30 @@ export function IngredientEditor({
 		})
 	}
 
+	// The picked lines, into a section that's there already.
+	const moveMenu = () => {
+		const into = (head: IngredientRow | undefined) => () => {
+			change((current) =>
+				moveIntoBlock(
+					current,
+					isHeading,
+					new Set(current.filter((each) => picked.has(each.id))),
+					head,
+				),
+			)
+			setPicked(new Set())
+		}
+
+		showMenu([
+			...(loose ? [{ label: mainSection, onPress: into(undefined) }] : []),
+			...heads.flatMap((head) =>
+				head.text.trim()
+					? [{ label: head.text.trim(), onPress: into(head) }]
+					: [],
+			),
+		])
+	}
+
 	const row = (item: IngredientRow) => {
 		if (!item.heading)
 			return (
@@ -354,6 +380,11 @@ export function IngredientEditor({
 					>
 						remove
 					</Button>
+					{heads.some((head) => head.text.trim()) ? (
+						<Button quiet small onPress={moveMenu}>
+							move to
+						</Button>
+					) : null}
 					<Button
 						small
 						onPress={() => {
@@ -432,14 +463,16 @@ export function IngredientEditor({
 
 export const AddButton = ({
 	children,
+	label = `add ${children}`,
 	onPress,
 }: {
 	children: string
+	label?: string
 	onPress: () => void
 }) => (
 	<Pressable
 		accessibilityRole="button"
-		accessibilityLabel={`add ${children}`}
+		accessibilityLabel={label}
 		onPress={onPress}
 		className="min-h-12 flex-1 flex-row items-center justify-center gap-2 active:opacity-60"
 	>
@@ -513,6 +546,24 @@ function Line({
 	const look = blank ? undefined : ingredientItemLook(row.text)
 
 	const typed = (text: string) => {
+		// Told of the text before the caret, so where it is now is worked out.
+		const caret = list.at.current.start + text.length - row.text.length
+		const broken = typedBreak(row.text, text, caret)
+
+		// Return that came as a break in the text, not as a submit.
+		if (broken) {
+			const line = { ...row, text: broken.text }
+			const next = list.rows.map((each) => (each.id === row.id ? line : each))
+			list.edit(
+				splitRow(next, line, broken.at, broken.at) ?? {
+					rows: next,
+					caret: { id: row.id, at: broken.at },
+				},
+			)
+
+			return
+		}
+
 		if (text.includes('\n')) {
 			const pasted = pasteRows(list.rows, row, pastedIngredients(text))
 
@@ -522,9 +573,7 @@ function Line({
 			return
 		}
 
-		// Told of the text before the caret, so where it is now is worked out.
-		const at = list.at.current.start + text.length - row.text.length
-		const settled = settleTyped(text, Math.max(0, at))
+		const settled = settleTyped(text, Math.max(0, caret))
 
 		if (settled.at === undefined) list.setText(row.id, settled.text)
 		else

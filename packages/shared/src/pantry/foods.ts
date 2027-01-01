@@ -72,6 +72,57 @@ const counted = new Map<string, readonly number[]>([
 	['canned tuna', []],
 ])
 
+// Kinds of a food the catalog has only one of, too unlike it to stand in for
+// it: having cremini mushrooms says nothing of the dried porcini. Each is told by
+// words that name no other food, so oyster mushrooms need both of theirs.
+const mushroomKinds: readonly (readonly [RegExp, string])[] = [
+	[/\b(?:white|button)\b/i, 'mushrooms'],
+	[/\b(?:cremini|crimini|baby\s+bellas?)\b/i, 'cremini mushrooms'],
+	[/\bportobell[oa]s?\b/i, 'portobello mushrooms'],
+	[/\bshii?takes?\b/i, 'shiitake mushrooms'],
+	[/\bporcinis?\b/i, 'porcini mushrooms'],
+	[/\bchanterelles?\b/i, 'chanterelle mushrooms'],
+	[/\b(?:maitakes?|hen[-\s]of[-\s]the[-\s]woods?)\b/i, 'maitake mushrooms'],
+	[/\benokis?\b/i, 'enoki mushrooms'],
+	[/\b(?:shimejis?|beech)\b/i, 'beech mushrooms'],
+	[/\bmorels?\b/i, 'morel mushrooms'],
+	[/\bking\s+(?:oyster|trumpet)\b/i, 'king oyster mushrooms'],
+	[/(?<!\bking\s+)\boyster\b/i, 'oyster mushrooms'],
+]
+
+const mushroom = (name: string): Food => ({
+	key: categoryKey(name),
+	name,
+	category: name.startsWith('dried') ? 'other' : 'vegetables',
+	kind: 'stock',
+	// Dried, they're kept for the next risotto.
+	staple: name.startsWith('dried'),
+	packs: [],
+})
+
+const pearlOnions: Food = {
+	key: categoryKey('pearl onions'),
+	name: 'pearl onions',
+	category: 'vegetables',
+	kind: 'stock',
+	staple: false,
+	packs: [],
+}
+
+// Which mushrooms a line asks for, when it isn't plain ones. One that takes any
+// of several ("cremini or shiitake") asks for mushrooms.
+function mushroomNamed(line: string) {
+	if (!/\bmushrooms?\b/i.test(line)) return undefined
+
+	const kinds = mushroomKinds.filter(([words]) => words.test(line))
+	const name = kinds.length === 1 && kinds[0] ? kinds[0][1] : 'mushrooms'
+	const dried = /\bdried\b/i.test(line)
+
+	return name === 'mushrooms' && !dried
+		? undefined
+		: mushroom(dried ? `dried ${name}` : name)
+}
+
 const foods: readonly Food[] = catalogSections.flatMap(({ id, items }) =>
 	items.map((name) => ({
 		key: categoryKey(name),
@@ -130,7 +181,14 @@ function foodNamed(line: string) {
 			.replace(/\bcans?\b/gi, 'canned'),
 	)} `
 
-	return byLength.find(({ key }) => text.includes(` ${key} `))
+	const food = byLength.find(({ key }) => text.includes(` ${key} `))
+
+	if (food?.name === 'mushrooms') return mushroomNamed(line) ?? food
+
+	// Whole in a braise, never chopped in for an onion.
+	if (food?.name === 'onions' && /\bpearl\b/i.test(line)) return pearlOnions
+
+	return food
 }
 
 // Each pantry item's food, worked out once for its name: a shelf of recipes
@@ -254,6 +312,7 @@ const shelfByFood = new Map<string, number>([
 	['zucchini', 7],
 	['eggplant', 7],
 	['mushrooms', 5],
+	['dried mushrooms', 365],
 	['broccoli', 5],
 	['cauliflower', 7],
 	['brussels sprouts', 7],
@@ -354,7 +413,6 @@ export function keptOnHand(name: string, category: PantryCategory) {
 const basics = new Set([
 	'olive oil',
 	'vegetable oil',
-	'butter',
 	'flour',
 	'sugar',
 	'baking soda',

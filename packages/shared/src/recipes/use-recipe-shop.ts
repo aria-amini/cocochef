@@ -112,6 +112,7 @@ export function shopFor(
 
 	const items = named.filter((item) => !item.inCart)
 	const waitingTexts = items.map((item) => item.text)
+	const inCart = named.filter((item) => item.inCart)
 
 	// In the cart for this recipe is as good as on the list: bought, just not
 	// put away yet.
@@ -166,6 +167,11 @@ export function shopFor(
 				onList,
 				elsewhere,
 				home,
+				// Typed in by hand or for another recipe, and in the cart already: got,
+				// if not put away yet.
+				carted: home || onList ? undefined : lineFor(line, adds, inCart),
+				// Home only because most kitchens have it: the pantry doesn't say.
+				assumed: home && !have,
 				// The pantry's item for it, home or not, so the cook can say
 				// it isn't after all.
 				item: have,
@@ -178,13 +184,8 @@ export function shopFor(
 	// What the list still has to buy for it, however its lines were put since.
 	const waiting = mine.length
 
-	// Needed, and neither home nor on the list for it. Typed in by hand and
-	// already in the cart, it's on its way too.
-	const inCart = named.filter((item) => item.inCart)
-
-	const missing = rows.filter(
-		(row) => !row.home && !row.onList && !lineFor(row.line, row.adds, inCart),
-	)
+	// Needed, and neither home, in the cart, nor on the list for it.
+	const missing = rows.filter((row) => !row.home && !row.onList && !row.carted)
 
 	return { rows, waiting, missing }
 }

@@ -1,3 +1,4 @@
+import { StatusBar } from 'expo-status-bar'
 import { useState } from 'react'
 import { View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -27,6 +28,8 @@ export default function SignIn() {
 
 	return (
 		<SafeAreaView className="bg-background flex-1 justify-center gap-6 p-6">
+			{/* On paper, not the blue the other screens open with. */}
+			<StatusBar style="dark" />
 			<View className="gap-1.5">
 				<Text
 					accessibilityRole="header"

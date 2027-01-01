@@ -41,7 +41,8 @@ function Privacy() {
 				</p>
 				<p>
 					cocochef has no ads, no trackers and no analytics, and never sells or
-					trades your data.
+					trades your data. whoever runs it can see totals, such as how many
+					recipes were cooked this week, but not whose they are.
 				</p>
 			</Section>
 

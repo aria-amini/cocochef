@@ -1,4 +1,7 @@
+import { useShopDone } from '@cocochef/shared/cooking/shopped-dinners'
 import type { Missing } from '@cocochef/shared/cooking/use-dinner-food'
+import type { Planned } from '@cocochef/shared/cooking/use-in-progress-row'
+import { usePlanWrites } from '@cocochef/shared/cooking/use-plans'
 import { shelved } from '@cocochef/shared/groceries/aisles'
 import { shoppingUnitsFor } from '@cocochef/shared/groceries/amounts'
 import {
@@ -11,7 +14,13 @@ import {
 	ingredientItemLook,
 	resolveSpriteLook,
 } from '@cocochef/shared/pantry/sprites'
-import { PlusIcon, ShareNetworkIcon, TrashIcon } from '@phosphor-icons/react'
+import { sizedPhoto } from '@cocochef/shared/photos/sized'
+import {
+	CookingPotIcon,
+	PlusIcon,
+	ShareNetworkIcon,
+	TrashIcon,
+} from '@phosphor-icons/react'
 import { Link, useRouter } from '@tanstack/react-router'
 import {
 	AnimatePresence,
@@ -20,9 +29,11 @@ import {
 	useReducedMotion,
 } from 'framer-motion'
 import { useRef, useState } from 'react'
+import { toast } from 'sonner'
 
 import { AmountBar } from '@/components/amount-bar'
 import { BrandField } from '@/components/brand-field'
+import { pageFromHome } from '@/components/dish-card'
 import { FoodPicture } from '@/components/food-picture'
 import { EditLine } from '@/components/grocery-edit-line'
 import { useGroceryComposer } from '@/components/grocery-entry'
@@ -32,9 +43,18 @@ import { ItemSheet, ItemSheetDone } from '@/components/item-sheet'
 import { PageFrame } from '@/components/page-frame'
 import { PantrySprite } from '@/components/pantry-sprite'
 import { SortSwitch } from '@/components/sort-switch'
+import { AwayButton, SwipeAway } from '@/components/swipe-away'
 import { Button, buttonVariants } from '@/components/ui/button'
+import {
+	Dialog,
+	DialogClose,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { swipedAway } from '@/lib/swipe'
 import { useStayAwake } from '@/lib/use-stay-awake'
 import { cn } from '@/lib/utils/ui'
 
@@ -44,7 +64,8 @@ type Props = {
 	list: List
 	// What the dinners in progress need that isn't on it.
 	missing: readonly Missing[]
-	// Nothing left to buy, and the list cleared.
+	plans: readonly Planned[]
+	// Nothing left to buy, the list cleared, and no dinner to offer.
 	onCleared?: () => void
 	// What the kitchen adds under the list: food running out, not yet on it.
 	children?: React.ReactNode
@@ -53,9 +74,10 @@ type Props = {
 // The grocery list on its own page, named for how much is left, and shared from
 // there.
 export function GroceryPage(props: Props) {
-	const { items, inCart } = props.list
+	const { items, inCart, clearAll } = props.list
 	const left = items.length - inCart.length
 	const [sharing, setSharing] = useState(false)
+	const [clearing, setClearing] = useState(false)
 
 	const title = left
 		? `${left} to buy`
@@ -66,22 +88,57 @@ export function GroceryPage(props: Props) {
 	return (
 		<PageFrame
 			title={title}
-			// Only once there's a list to share.
+			// Only once there's a list to clear or share.
 			end={
 				items.length ? (
-					<button
-						type="button"
-						aria-label="share list"
-						onClick={() => setSharing(true)}
-						className={buttonVariants({ variant: 'frame', size: 'icon' })}
-					>
-						<ShareNetworkIcon size={20} weight="bold" aria-hidden />
-					</button>
+					<div className="flex shrink-0 items-center">
+						<Button variant="frame" onClick={() => setClearing(true)}>
+							clear all
+						</Button>
+						<Button
+							variant="frame"
+							size="icon"
+							aria-label="share list"
+							onClick={() => setSharing(true)}
+						>
+							<ShareNetworkIcon size={20} weight="bold" aria-hidden />
+						</Button>
+					</div>
 				) : null
 			}
 		>
 			<GroceryList {...props} />
 			<GrocerySharing open={sharing} onOpenChange={setSharing} />
+			<Dialog open={clearing} onOpenChange={setClearing}>
+				<DialogContent showCloseButton={false}>
+					<DialogHeader>
+						<DialogTitle>clear the whole list?</DialogTitle>
+						<DialogDescription>
+							{items.length === 1
+								? 'the one item on it comes off'
+								: `all ${items.length} items come off`}
+							{inCart.length
+								? ', and what you ticked won’t go in your pantry'
+								: ''}
+							.
+						</DialogDescription>
+					</DialogHeader>
+					<DialogFooter>
+						<DialogClose render={<Button variant="outline" />}>
+							keep it
+						</DialogClose>
+						<Button
+							variant="destructive"
+							onClick={() => {
+								setClearing(false)
+								clearAll()
+							}}
+						>
+							clear all
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
 		</PageFrame>
 	)
 }
@@ -92,6 +149,7 @@ export function GroceryPage(props: Props) {
 export function GroceryList({
 	list: groceries,
 	missing,
+	plans,
 	onCleared,
 	children,
 }: Props) {
@@ -108,25 +166,20 @@ export function GroceryList({
 		remove,
 		rename,
 		brand,
-		clearTicked,
 	} = groceries
 
 	const router = useRouter()
 
 	// The item being changed in its row.
 	const [editId, setEditId] = useState<string>()
-	const [ending, setEnding] = useState(false)
-	const left = items.length - inCart.length
+	const { finish, ending, ready } = useShopDone(plans, groceries)
 
-	async function finish() {
+	async function clear() {
 		const entry = () => router.state.location.state.__TSR_key
 		const here = entry()
 
-		setEnding(true)
-
 		// Left meanwhile, the cook stays where they went.
-		if ((await clearTicked()) && !left && entry() === here) onCleared?.()
-		setEnding(false)
+		if ((await finish()) && entry() === here) onCleared?.()
 	}
 
 	const reduceMotion = useReducedMotion()
@@ -222,6 +275,7 @@ export function GroceryList({
 	return (
 		<div className="flex flex-col gap-3">
 			<GroceryBar done={inCart.length} total={items.length} />
+			<ReadyToCook dinners={ready} />
 			{/* The sort switch and the aisles grow in under the title as the
 			    first item, or the first for a recipe, lands, rather than dropping in. They space themselves,
 			    so nothing jumps by a gap as they come. */}
@@ -264,11 +318,61 @@ export function GroceryList({
 						key="shop"
 						ticked={inCart.length}
 						disabled={ending}
-						onClear={() => void finish()}
+						onClear={() => void clear()}
 					/>
 				) : null}
 			</AnimatePresence>
 		</div>
+	)
+}
+
+// What a shop just finished was for, now that its food is home: one dinner to
+// start, or several to pick from at home.
+function ReadyToCook({ dinners }: { dinners: readonly Planned[] }) {
+	const plans = usePlanWrites()
+	const [only, ...others] = dinners
+
+	if (!only) return null
+
+	return (
+		<section
+			aria-live="polite"
+			className="bg-card border-border mb-3 flex flex-wrap items-center gap-3 rounded-xl border p-3"
+		>
+			{only.imageUrl && !others.length ? (
+				<img
+					src={sizedPhoto(only.imageUrl, 400)}
+					alt=""
+					className="size-14 shrink-0 rounded-md object-cover"
+				/>
+			) : null}
+			<div className="min-w-40 flex-1">
+				<p className="line-clamp-2 leading-tight font-bold lowercase">
+					{others.length ? `${dinners.length} dinners` : only.title}
+				</p>
+				<p className="text-muted-foreground text-sm">
+					{others.length ? 'have all their food' : 'has all its food'}
+				</p>
+			</div>
+			{others.length ? (
+				<Link to="/" className={buttonVariants({ size: 'lg' })}>
+					see your dinners
+				</Link>
+			) : (
+				<Link
+					{...pageFromHome(only.recipeId)}
+					className={buttonVariants({ size: 'lg' })}
+					onClick={() =>
+						void plans.start(only.recipeId).catch(() => {
+							toast.error("couldn't save that — try again")
+						})
+					}
+				>
+					<CookingPotIcon weight="bold" aria-hidden />
+					start cooking
+				</Link>
+			)}
+		</section>
 	)
 }
 
@@ -365,7 +469,7 @@ function ShopBar({
 				{ticked} ticked
 			</p>
 			<Button disabled={disabled} onClick={onClear}>
-				clear ticked
+				done shopping
 			</Button>
 		</motion.div>
 	)
@@ -459,9 +563,6 @@ function GroceryRow({
 	onRemove: () => void
 }) {
 	const reduceMotion = useReducedMotion()
-	const [swiping, setSwiping] = useState(false)
-	// A swipe ends on the row it started on, which would tick it too.
-	const swiped = useRef(false)
 
 	return (
 		<motion.li
@@ -474,42 +575,13 @@ function GroceryRow({
 			transition={{ duration: reduceMotion ? 0 : 0.3, ease: 'easeInOut' }}
 			className="relative scroll-my-6 overflow-hidden"
 		>
-			{/* What letting go does, under the row as it slides. */}
-			{swiping ? (
-				<span
-					aria-hidden
-					className="bg-kitchen-tomato text-background absolute inset-0 flex items-center justify-end gap-2 pr-5 text-sm font-bold"
-				>
-					<TrashIcon size={18} weight="bold" />
-					remove
-				</span>
-			) : null}
-			<motion.div
+			<SwipeAway
+				label="remove"
 				// Being typed in, a slide picks out words.
-				drag={editing ? false : 'x'}
-				dragDirectionLock
-				dragConstraints={{ left: 0, right: 0 }}
-				dragElastic={{ left: 0.8, right: 0 }}
-				dragSnapToOrigin
-				onDragStart={() => {
-					swiped.current = true
-					setSwiping(true)
-				}}
-				onDragEnd={(_, info) => {
-					setSwiping(false)
-
-					if (swipedAway(info)) onRemove()
-				}}
-				onClickCapture={(event) => {
-					if (!swiped.current) return
-
-					swiped.current = false
-					event.preventDefault()
-					event.stopPropagation()
-				}}
+				disabled={editing}
+				onAway={onRemove}
 				className={cn(
-					// Up and down still scrolls the page.
-					'bg-background relative touch-pan-y transition-colors duration-700',
+					'bg-background transition-colors duration-700',
 					fresh && 'bg-kitchen-yolk/30',
 				)}
 			>
@@ -524,16 +596,21 @@ function GroceryRow({
 						onDone={onEdited}
 					/>
 				) : (
-					<GroceryLine
-						id={`tick-${item.id}`}
-						item={item}
-						checked={!!item.checkedAt}
-						sayFor={sayFor}
-						onCheck={onCheck}
-						onEdit={onEdit}
-					/>
+					<div className="flex items-center gap-2">
+						<div className="min-w-0 flex-1">
+							<GroceryLine
+								id={`tick-${item.id}`}
+								item={item}
+								checked={!!item.checkedAt}
+								sayFor={sayFor}
+								onCheck={onCheck}
+								onEdit={onEdit}
+							/>
+						</div>
+						<AwayButton label={`remove ${item.text}`} onAway={onRemove} />
+					</div>
 				)}
-			</motion.div>
+			</SwipeAway>
 		</motion.li>
 	)
 }

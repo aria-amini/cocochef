@@ -1,12 +1,12 @@
-import { groceryLine } from '@cocochef/shared/groceries/list'
 import {
 	type GroceryInput,
 	groceryFields,
 	groceryInputs,
-	sameItem,
-} from '@cocochef/shared/groceries/model'
+} from '@cocochef/shared/groceries/input'
+import { groceryLine } from '@cocochef/shared/groceries/list'
+import { sameItem } from '@cocochef/shared/groceries/model'
 import { findInPantry, keptOnHand } from '@cocochef/shared/pantry/foods'
-import { pantryBrand } from '@cocochef/shared/pantry/model'
+import { pantryBrand } from '@cocochef/shared/pantry/input'
 import { foodsOf } from '@cocochef/shared/pantry/readiness'
 import { lineStatus } from '@cocochef/shared/pantry/status'
 import { ingredientCategory } from '@cocochef/shared/recipes/ingredient-groups'
@@ -485,7 +485,8 @@ export type PutAway = {
 		recipes: string[]
 		// Which of those made the line. A put-away from an older app doesn't say.
 		madeFor?: string[] | undefined
-		checkedAt: string
+		// None on a line still to buy, cleared with the whole list.
+		checkedAt: string | null
 		createdAt: string
 	}[]
 	topped: { id: string; was: StockedWas }[]
@@ -550,19 +551,7 @@ export async function clearCheckedGroceriesForUser(
 			)
 
 		const undo: PutAway = {
-			lines: ticked.map((line) => ({
-				id: line.id,
-				text: line.text,
-				brand: line.brand,
-				recipes: marks
-					.filter((mark) => mark.itemId === line.id)
-					.map((mark) => mark.recipeId),
-				madeFor: marks
-					.filter((mark) => mark.itemId === line.id && mark.made)
-					.map((mark) => mark.recipeId),
-				checkedAt: (line.checkedAt ?? new Date()).toISOString(),
-				createdAt: line.createdAt.toISOString(),
-			})),
+			lines: asTheyWere(ticked, marks),
 			topped: stocked.restockedIds.flatMap((id) => {
 				const was = before.find((item) => item.id === id)
 
@@ -590,6 +579,65 @@ export async function clearCheckedGroceriesForUser(
 			added: stocked.added,
 			undo,
 		}
+	})
+}
+
+// Lines about to go, with the recipes they're for, to put back.
+const asTheyWere = (
+	lines: (typeof groceryItems.$inferSelect)[],
+	marks: (typeof groceryItemRecipes.$inferSelect)[],
+): PutAway['lines'] =>
+	lines.map((line) => {
+		const mine = marks.filter((mark) => mark.itemId === line.id)
+
+		return {
+			id: line.id,
+			text: line.text,
+			brand: line.brand,
+			recipes: mine.map((mark) => mark.recipeId),
+			madeFor: mine.flatMap((mark) => (mark.made ? [mark.recipeId] : [])),
+			checkedAt: line.checkedAt?.toISOString() ?? null,
+			createdAt: line.createdAt.toISOString(),
+		}
+	})
+
+// The whole list thrown away, ticked or not. Nothing goes in the pantry: the
+// cook is starting over, not home from the shop.
+export async function clearGroceriesForUser(
+	userId: string,
+	database: Queryable = getDb(),
+) {
+	return database.transaction(async (tx) => {
+		const lines = await tx
+			.select()
+			.from(groceryItems)
+			.where(eq(groceryItems.userId, userId))
+			.for('update')
+
+		const ids = lines.map((line) => line.id)
+
+		const marks = ids.length
+			? await tx
+					.select()
+					.from(groceryItemRecipes)
+					.where(inArray(groceryItemRecipes.itemId, ids))
+			: []
+
+		// Only the lines read above, so undo has every one that went.
+		if (ids.length)
+			await tx
+				.delete(groceryItems)
+				.where(
+					and(eq(groceryItems.userId, userId), inArray(groceryItems.id, ids)),
+				)
+
+		const undo: PutAway = {
+			lines: asTheyWere(lines, marks),
+			topped: [],
+			made: [],
+		}
+
+		return { undo }
 	})
 }
 
@@ -624,7 +672,7 @@ export async function restoreCartForUser(
 					text: line.text,
 					category: ingredientCategory(line.text),
 					brand: line.brand ?? null,
-					checkedAt: new Date(line.checkedAt),
+					checkedAt: line.checkedAt ? new Date(line.checkedAt) : null,
 					createdAt: new Date(line.createdAt),
 				})),
 			)

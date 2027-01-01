@@ -12,25 +12,27 @@ to Sentry.
 - The root holds what belongs to the machine and the repo: Docker, bootstrap,
   daemons, linting and the deploy.
 
-Paths below without a folder are in `apps/web`. Run `vp check` and the scripts
-in the root `package.json` from the root, and other `vp` commands, such as
-`vp test run`, from `apps/web`.
+Paths below that aren't in the root are in `apps/web`. Run `vp check` and the
+scripts in the root `package.json` from the root, and other `vp` commands, such
+as `vp test run`, from `apps/web`.
 
 ## Environment
 
 Varlock resolves the env from `.env.schema`, whose comments say where each
 secret comes from: OpenBao, set up by
 [aria-amini/infra](https://github.com/aria-amini/infra). Deploys freeze the
-resolved env at build time; `railway.toml` says how, and why Railway's Skipped
-Builds stays off. Railway's PR previews run the real build, so CI doesn't build.
-Tests and CI never load the development env.
+resolved env at build time; `.railway/railway.ts` says how, and why Railway's
+Skipped Builds stays off. Railway's PR previews run the real build, so CI
+doesn't build. Tests and CI never load the development env.
+
+`.railway/railway.ts` declares the whole Railway project, but deploys don't read
+it. After changing it, run `railway config plan --environment <name>` and then
+`railway config apply` with the same flag, for each environment it names. Never
+apply a plan that deletes something you meant to keep.
 
 Some recipe sites refuse datacenter addresses, so link imports fall back to a
-relay on a home connection (`src/lib/import/relay.ts`, reached through
-`IMPORT_RELAY_URL` and `IMPORT_RELAY_TOKEN`). `pitchfork start relay` runs it
-from one checkout, and
-`tailscale funnel --bg --https=10000 http://127.0.0.1:8790` exposes it. Never
-route `recipes:seed` through it.
+relay on a home connection (`src/lib/import/relay.ts`; `pitchfork.toml` says how
+to run it). Never route `recipes:seed` through it.
 
 ## Local development
 
@@ -44,15 +46,51 @@ From `apps/web`, `vp run recipes:snapshot save` refreshes the snapshot from this
 worktree's database, after seeding or tagging recipes, and `load` adds what an
 older worktree is missing. Tests, CI and previews never use it.
 
+On the home server a new database also gets Aria's own account and photos, as of
+last night's backup (`src/db/account.ts`), so signing in with Google there opens
+their real kitchen. `vp run account:load` adds it to an older worktree or
+refreshes it, undoing what was done to that account there. It is real private
+data: never put it in a test, screenshot, commit or PR. Tests, CI and previews
+never load it.
+
 Use pnpm through Vite+ (`vp i`, `vp run <script>`). Add packages to `apps/web`,
 and to `packages/shared` too when shared code imports them, as devDependencies:
 Nitro bundles the app into `.output`, and Railway prunes devDependencies after
-the build. `dependencies` holds only what runs outside the bundle: Varlock,
-`drizzle-orm` and `pg` for migrations, and `sharp`.
+the build. `dependencies` holds only what runs outside the bundle.
 
 Pushes run `vp check` through `.vite-hooks/pre-push`; no hook runs tests. `vp i`
 installs the hook only when it installs packages, so in a worktree that already
 had them, run `vp config`, or git skips the hook silently.
+
+## Releases
+
+`main` is the beta site and `production` is the real one. Beta is a Railway
+environment of its own, with a copy of the real site's data that
+`vp run beta:refresh` replaces with the latest backup, adding the photos it
+lacks, so nothing done there lasts or reaches the real site.
+
+- A pull request merges to `main` on green CI, without CodeRabbit.
+- To cut a release, freeze `main` as one commit on top of `production`, then
+  open a pull request from it to `production` that lists what's new, and ask
+  CodeRabbit to review it. Work merged later waits for the next release.
+
+  ```sh
+  git fetch origin
+  git push origin "$(git commit-tree 'origin/main^{tree}' -p origin/production -m 'Release <date>'):refs/heads/release/<date>"
+  ```
+
+- Fix what the review finds on `main` first, then `git cherry-pick -x` it onto
+  the release branch.
+- Once CodeRabbit approves and CI is green, squash-merge it, but only when Aria
+  says to. Never commit to `production` any other way: the next release would
+  undo it. To take a release back, revert its commit there and on `main`.
+
+Each night the home server copies production's database to `~/backups/cocochef`
+and checks that the copy restores (`mise-tasks/backup.sh`; the timer is in
+Aria's dotfiles). The copies hold every cook's private data and the key opens
+production, so use them only for this, `vp run beta:refresh`, and the copy of
+Aria's own account that the backup saves for development. That copy must never
+hold anything of another cook's.
 
 ## Phone app
 
@@ -81,8 +119,7 @@ production unless `apps/mobile/.env.local` sets `EXPO_PUBLIC_API_URL`.
 
 ## Tests
 
-Use the smallest scope that covers the behavior. Test regressions and meaningful
-behavior changes; skip trivial edits.
+Test regressions and meaningful behavior changes; skip trivial edits.
 
 - **Unit** (`*.unit.test.ts`): pure logic.
 - **Server** (`*.server.test.ts`, `*.db.test.ts`): server logic and the

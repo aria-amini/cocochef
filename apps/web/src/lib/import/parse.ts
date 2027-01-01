@@ -2,7 +2,7 @@ import {
 	formatIngredientHeading,
 	ingredientHeading,
 } from '@cocochef/shared/recipes/ingredient-line'
-import { recipeImageUrl } from '@cocochef/shared/recipes/model'
+import { recipeImageUrl } from '@cocochef/shared/recipes/input'
 import { z } from 'zod'
 
 import type { RecipeIngredient } from '@/db/schema'
@@ -320,21 +320,30 @@ function withHtmlIngredientGroups(html: string, lines: string[]) {
 	const normalize = (line: string) =>
 		line
 			.replace(/^[□▢☐]\s*/, '')
-			.replace(/\s+/g, ' ')
-			.trim()
+			// A card can set the amount apart from the food with no space between.
+			.replace(/\s+/g, '')
 			.toLowerCase()
 
 	const tags = /<([a-z]\w*)\b[^>]*>/gi
 
 	for (const container of html.matchAll(tags)) {
-		const classes = (attrMap(container[0])['class'] ?? '').split(/\s+/)
+		const attrs = attrMap(container[0])
+		const classes = (attrs['class'] ?? '').split(/\s+/)
 		const wprm = classes.includes('wprm-recipe-ingredients-container')
 
 		const tasty =
 			classes.includes('tasty-recipes-ingredients') ||
 			classes.includes('tasty-recipes-ingredients-body')
 
-		if (!wprm && !tasty) continue
+		// America's Test Kitchen, Bon Appétit and Epicurious, whose class names carry
+		// a hash that changes.
+		const publisher =
+			attrs['data-testid'] === 'IngredientList' ||
+			classes.some((name) =>
+				/^\w+_ingredientList$|^PrintRecipeIngredients-/.test(name),
+			)
+
+		if (!wprm && !tasty && !publisher) continue
 		const start = container.index + container[0].length
 
 		const scope = html.slice(
@@ -356,7 +365,13 @@ function withHtmlIngredientGroups(html: string, lines: string[]) {
 
 			const isIngredient = wprm
 				? nodeClasses.includes('wprm-recipe-ingredient')
-				: node[1]?.toLowerCase() === 'li'
+				: publisher
+					? nodeClasses.some((name) =>
+							/^\w+_ingredient$|^PrintRecipeIngredient-|^Description-/.test(
+								name,
+							),
+						)
+					: node[1]?.toLowerCase() === 'li'
 
 			if (!isHeading && !isIngredient) continue
 			const contentStart = node.index + node[0].length
@@ -369,7 +384,8 @@ function withHtmlIngredientGroups(html: string, lines: string[]) {
 			)
 
 			if (isHeading) {
-				heading = content
+				// The card's own title names no section.
+				heading = /^ingredients?:?$/i.test(content) ? undefined : content
 				continue
 			}
 

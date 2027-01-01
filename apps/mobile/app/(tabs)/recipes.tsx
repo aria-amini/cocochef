@@ -51,6 +51,7 @@ export default function Recipes() {
 							<IconButton
 								icon={PlusIcon}
 								label="add a recipe"
+								tint={color.frameInk}
 								onPress={() => router.push('/new')}
 							/>
 							<AccountButton />

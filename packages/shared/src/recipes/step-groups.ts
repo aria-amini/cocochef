@@ -1,7 +1,7 @@
 // Steps are a flat list of lines. A line that starts with "- " is a sub-step of
 // the nearest line above it that doesn't, the same way "## " marks a heading in
 // the ingredients: no new column, and an export still reads naturally.
-const SUB_STEP = /^-\s+(\S.*)$/
+const SUB_STEP = /^-\s+(\S[^]*)$/
 
 export function isSubStep(line: string) {
 	return SUB_STEP.test(line.trim())

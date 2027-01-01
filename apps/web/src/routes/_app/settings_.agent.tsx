@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
-import { z } from 'zod'
+import * as z from 'zod/mini'
 
 import { AgentGuide } from '@/components/agent-guide'
 import { PageTitle } from '@/components/page'
@@ -14,8 +14,8 @@ import { readAgentAddress, readAgentRequest } from '@/lib/mcp/server'
 // connect one.
 export const Route = createFileRoute('/_app/settings_/agent')({
 	validateSearch: z.object({
-		start: z.string().max(8000).optional(),
-		request: z.string().max(8000).optional(),
+		start: z.optional(z.string().check(z.maxLength(8000))),
+		request: z.optional(z.string().check(z.maxLength(8000))),
 	}),
 	beforeLoad: async ({ location }) => {
 		if (!(await getCurrentSession()))
