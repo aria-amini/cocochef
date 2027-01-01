@@ -21,7 +21,7 @@
 			[
 				"expo-splash-screen",
 				{
-					"backgroundColor": "#fdf6ec"
+					"backgroundColor": "#fffaf0"
 				}
 			],
 			"expo-web-browser"

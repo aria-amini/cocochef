@@ -3,6 +3,10 @@ import { fromJSON, type SerovalJSON } from 'seroval'
 import { send, ServerError } from '~/lib/server'
 import { expireToken, readToken } from '~/lib/token'
 
+// Another site's page is read while the cook waits, sometimes twice; and a file
+// holds every recipe there is.
+const slow = /^(?:import\/|recipes\/(?:im|ex)portRecipes$)/
+
 // Calls one of the website's server functions, at /api/v1/<module>/<name>.
 async function call(path: string, data: unknown) {
 	const token = readToken()
@@ -11,8 +15,7 @@ async function call(path: string, data: unknown) {
 		method: 'POST',
 		token,
 		body: { data },
-		// Another site's page is read while the cook waits, sometimes twice.
-		...(path.startsWith('import/') ? { timeoutMs: 60_000 } : {}),
+		...(slow.test(path) ? { timeoutMs: 60_000 } : {}),
 	})
 
 	if (response.status === 401) expireToken(token)

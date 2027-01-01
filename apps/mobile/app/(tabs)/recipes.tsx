@@ -1,64 +1,43 @@
-import type { Readiness } from '@cocochef/shared/pantry/readiness'
-import { formatMinutes } from '@cocochef/shared/recipes/model'
+import { mealLog } from '@cocochef/shared/cooking/meal-log'
+import { useCooked } from '@cocochef/shared/cooking/use-plans'
 import {
+	noneYet,
 	progressOf,
+	type ShelfKind,
+	shelfKinds,
 	shelfSections,
 	type ShelfRecipe,
 } from '@cocochef/shared/recipes/shelf'
+import { tileColorFor, tileColors } from '@cocochef/shared/recipes/tile-color'
+import { shareable } from '@cocochef/shared/sharing/use-publishing'
 import { undoToast } from '@cocochef/shared/utils/undo-toast'
 import { Link, Tabs, useRouter } from 'expo-router'
-import {
-	ArrowRightIcon,
-	BookmarkSimpleIcon,
-	CookingPotIcon,
-	GlobeHemisphereWestIcon,
-	LinkSimpleIcon,
-	PencilSimpleLineIcon,
-	PlusIcon,
-	UserIcon,
-	type Icon,
-} from 'phosphor-react-native'
-import { startTransition, useOptimistic, type ReactNode } from 'react'
+import { ArrowRightIcon, ExportIcon, PlusIcon } from 'phosphor-react-native'
+import { startTransition, useOptimistic, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import { twMerge } from 'tailwind-merge'
 
 import { removeSavedRecipe, saveRecipe } from '@/lib/recipes/server'
 import { AccountButton } from '~/components/account-button'
-import { ReadyBar } from '~/components/readiness'
+import { ChoiceChips } from '~/components/choice-chips'
+import { PageSection } from '~/components/page-section'
 import { useRecipeRefresh } from '~/components/recipe-editor'
-import { RecipePicture } from '~/components/recipe-picture'
+import { RecipeGlyph, RecipePicture } from '~/components/recipe-picture'
 import { SaveChip } from '~/components/save-chip'
-import { Broken, IconButton, Loading, Text } from '~/components/ui'
-import {
-	usePull,
-	useShelf,
-	useShelfReadiness,
-	type Shelf as Loaded,
-} from '~/lib/kitchen'
+import { SearchBox } from '~/components/search-box'
+import { ShareRecipes } from '~/components/share-recipes'
+import { Broken, Button, Loading, Text } from '~/components/ui'
+import { usePull, useShelf, type Shelf as Loaded } from '~/lib/kitchen'
 import { color } from '~/lib/theme'
 import { toast } from '~/shims/toast'
 
 export default function Recipes() {
 	const shelf = useShelf()
-	const router = useRouter()
 
 	return (
-		<>
-			<Tabs.Screen
-				options={{
-					headerRight: () => (
-						<View className="flex-row items-center">
-							<IconButton
-								icon={PlusIcon}
-								label="add a recipe"
-								tint={color.frameInk}
-								onPress={() => router.push('/new')}
-							/>
-							<AccountButton />
-						</View>
-					),
-				}}
-			/>
+		<View className="flex-1">
+			<Tabs.Screen options={{ headerRight: () => <AccountButton /> }} />
+			<SearchBox />
 			{shelf.isPending ? (
 				<Loading />
 			) : shelf.data ? (
@@ -66,15 +45,19 @@ export default function Recipes() {
 			) : (
 				<Broken error={shelf.error} retry={() => void shelf.refetch()} />
 			)}
-		</>
+		</View>
 	)
 }
 
-// Your recipes: the ones you're making, the ones still being written, the
-// ones you wrote, and the ones you saved. Finding new ones is home's job.
+// Your recipes, drafts first, then those you saved and wrote together, the latest
+// leading; and the ones you cooked lately.
 function Shelf({ loaded }: { loaded: Loaded }) {
+	const router = useRouter()
 	const refresh = useRecipeRefresh()
-	const readiness = useShelfReadiness().data
+	const [kind, setKind] = useState<ShelfKind>('all')
+	const [sharing, setSharing] = useState(false)
+	const meals = useCooked(true)
+	const cooked = meals.data
 
 	// Taken off, a recipe leaves the shelf at the tap; the server's own shelf
 	// takes over once it arrives, and brings it back if that failed.
@@ -82,11 +65,14 @@ function Shelf({ loaded }: { loaded: Loaded }) {
 		now.filter((recipe) => recipe.id !== id),
 	)
 
-	const { mine, drafts, inProgress, own, saved } = shelfSections(
-		recipes,
-		loaded.inProgress,
-		loaded.viewerId,
-	)
+	const { mine, drafts } = shelfSections(recipes, [], loaded.viewerId)
+	const written = new Set(drafts)
+	const finished = recipes.filter((recipe) => !written.has(recipe))
+	const toShare = shareable(recipes, loaded.viewerId)
+
+	// With none to show, adding one is what the page is for, until there's one. A
+	// cook with recipes isn't asked to add one to cook it.
+	const first = !recipes.length && (kind === 'all' || cooked?.length === 0)
 
 	const unsave = (recipe: ShelfRecipe) =>
 		startTransition(async () => {
@@ -109,167 +95,169 @@ function Shelf({ loaded }: { loaded: Loaded }) {
 			await refresh()
 		})
 
-	const tile = (recipe: ShelfRecipe) => (
-		<Tile
-			key={recipe.id}
-			recipe={recipe}
-			ready={readiness?.[recipe.id]}
-			{...(mine(recipe) ? {} : { onUnsave: () => unsave(recipe) })}
-		/>
-	)
-
 	return (
 		<ScrollView
-			contentContainerClassName="gap-8 p-4 pb-10"
+			contentContainerClassName="px-6 pt-6 pb-10"
 			refreshControl={usePull(refresh)}
 		>
-			{inProgress.length ? (
-				<Section title="in progress" icon={CookingPotIcon}>
-					<Grid>{inProgress.map(tile)}</Grid>
-				</Section>
-			) : null}
-			{drafts.length ? (
-				<Section title="drafts" icon={PencilSimpleLineIcon}>
-					{drafts.map((recipe) => (
-						<Draft key={recipe.id} recipe={recipe} />
-					))}
-				</Section>
-			) : null}
-			<Section title="your recipes" icon={UserIcon}>
-				<Grid>
-					<AddTile />
-					{own.map(tile)}
-				</Grid>
-			</Section>
-			{saved.length ? (
-				<Section
-					title="saved recipes"
-					icon={BookmarkSimpleIcon}
-					tint={color.eggplant}
-				>
-					<Grid>{saved.map(tile)}</Grid>
-				</Section>
+			<PageSection
+				title="your recipes"
+				end={
+					first ? null : (
+						<View className="flex-row gap-2">
+							{/* Only the ones made by the cook: a saved one is public already. */}
+							{toShare.length && kind === 'all' ? (
+								<Button
+									soft
+									small
+									icon={ExportIcon}
+									label="share recipes"
+									onPress={() => setSharing(true)}
+								>
+									share
+								</Button>
+							) : null}
+							<Button
+								soft
+								small
+								icon={PlusIcon}
+								label="add a recipe"
+								onPress={() => router.push('/new')}
+							>
+								add
+							</Button>
+						</View>
+					)
+				}
+			>
+				<ChoiceChips
+					label="show"
+					choices={shelfKinds.map((name) => ({ name }))}
+					picked={kind}
+					onPick={setKind}
+				/>
+				{first ? (
+					<FirstRecipe>{noneYet[kind]}</FirstRecipe>
+				) : kind === 'all' ? (
+					<>
+						{drafts.map((recipe) => (
+							<Draft key={recipe.id} recipe={recipe} />
+						))}
+						<View className="flex-row flex-wrap justify-between gap-y-4">
+							{finished.map((recipe) => (
+								<Tile
+									key={recipe.id}
+									recipe={recipe}
+									{...(mine(recipe) ? {} : { onUnsave: () => unsave(recipe) })}
+								/>
+							))}
+						</View>
+					</>
+				) : cooked?.length ? (
+					<MealLog meals={cooked} />
+				) : cooked ? (
+					<Text className="text-muted-foreground py-2">{noneYet.cooked}</Text>
+				) : meals.isError ? (
+					<View className="items-start gap-3">
+						<Text className="text-muted-foreground py-2">
+							couldn&apos;t load what you cooked
+						</Text>
+						<Button quiet onPress={() => void meals.refetch()}>
+							try again
+						</Button>
+					</View>
+				) : (
+					<Loading />
+				)}
+			</PageSection>
+			{sharing ? (
+				<ShareRecipes recipes={toShare} onClose={() => setSharing(false)} />
 			) : null}
 		</ScrollView>
 	)
 }
 
-const Section = ({
-	title,
-	icon: Mark,
-	tint = color.ink,
-	children,
-}: {
-	title: string
-	icon: Icon
-	tint?: string
-	children: ReactNode
-}) => (
-	<View className="gap-3">
-		<View className="flex-row items-center gap-2">
-			<Mark
-				size={20}
-				weight={tint === color.ink ? 'bold' : 'fill'}
-				color={tint}
-			/>
-			<Text accessibilityRole="header" className="text-lg font-bold">
-				{title}
-			</Text>
-		</View>
-		{children}
-	</View>
-)
-
-const Grid = ({ children }: { children: ReactNode }) => (
-	<View className="flex-row flex-wrap justify-between gap-y-5">{children}</View>
-)
-
-const cell = 'w-[48.5%]'
-
-const AddTile = () => (
+// Where the first recipe will go: dashed until there is one.
+const FirstRecipe = ({ children }: { children: string }) => (
 	<Link href="/new" asChild>
 		<Pressable
 			accessibilityRole="link"
-			className={twMerge(
-				cell,
-				'border-foreground/30 aspect-square items-center justify-center gap-2 rounded-xl border border-dashed active:opacity-60',
-			)}
+			accessibilityLabel="add a recipe"
+			className="border-foreground/30 min-h-48 items-center justify-center gap-3 rounded-xl border-2 border-dashed p-6 active:opacity-60"
 		>
-			<View className="border-foreground/40 size-10 items-center justify-center rounded-full border-2 border-dashed">
-				<PlusIcon size={18} weight="bold" color={color.muted} />
+			<PlusIcon size={32} weight="bold" color={color.ink} />
+			<View className="gap-1">
+				<Text className="text-center text-xl font-bold">add a recipe</Text>
+				<Text className="text-muted-foreground text-center">{children}</Text>
 			</View>
-			<Text className="text-muted-foreground text-sm font-bold">
-				add a recipe
-			</Text>
 		</Pressable>
 	</Link>
 )
 
-// Who else can see a recipe of yours. A private one goes unmarked: most are.
-const seenBy = {
-	private: undefined,
-	unlisted: { label: 'by link', icon: LinkSimpleIcon },
-	public: { label: 'public', icon: GlobeHemisphereWestIcon },
-}
-
+// A recipe as a tile: its photo over a paper title bar, or, without one, its own
+// tint with a glyph in the corner and the name set large.
 function Tile({
 	recipe,
-	ready,
 	onUnsave,
 }: {
 	recipe: ShelfRecipe
-	ready: Readiness | undefined
 	// Saved from someone else, it can be taken off from its corner.
 	onUnsave?: () => void
 }) {
-	const seen = seenBy[recipe.visibility ?? 'private']
+	const { id, title, imageUrl } = recipe
+
+	const byYou = onUnsave ? null : (
+		<Text className="text-foreground/70 text-xs font-semibold">by you</Text>
+	)
 
 	return (
-		<View className={cell}>
-			<Link
-				href={{ pathname: '/recipe/[id]', params: { id: recipe.id } }}
-				asChild
-			>
+		<View className="w-[48.5%]">
+			<Link href={{ pathname: '/recipe/[id]', params: { id } }} asChild>
 				<Pressable
 					accessibilityRole="link"
-					accessibilityLabel={
-						onUnsave || !seen ? recipe.title : `${recipe.title}, ${seen.label}`
-					}
-					className="gap-1 active:opacity-70"
+					accessibilityLabel={onUnsave ? title : `${title}, by you`}
+					className={twMerge(
+						'border-border aspect-square overflow-hidden rounded-xl border active:opacity-70',
+						imageUrl ? 'bg-card' : tileColors[tileColorFor(id)],
+					)}
 				>
-					<View className="mb-1 overflow-hidden rounded-xl">
-						<RecipePicture
-							id={recipe.id}
-							title={recipe.title}
-							imageUrl={recipe.imageUrl}
-							glyph={48}
-							className="aspect-square w-full"
-						/>
-						{ready ? (
-							<ReadyBar
-								ready={ready}
-								className="bg-card absolute inset-x-0 bottom-0 rounded-none"
+					{imageUrl ? (
+						<>
+							<RecipePicture
+								id={id}
+								title={title}
+								imageUrl={imageUrl}
+								className="w-full flex-1 rounded-none border-0"
 							/>
-						) : null}
-						{onUnsave || !seen ? null : (
-							<View className="bg-card/90 border-border absolute top-1.5 left-1.5 size-7 items-center justify-center rounded-md border">
-								<seen.icon size={14} weight="bold" color={color.ink} />
+							<View className="border-border gap-0.5 border-t px-2.5 py-1.5">
+								<Text
+									numberOfLines={2}
+									className="text-sm leading-tight font-bold"
+								>
+									{title.toLowerCase()}
+								</Text>
+								{byYou}
 							</View>
-						)}
-					</View>
-					<Text numberOfLines={2} className="text-sm font-semibold">
-						{recipe.title}
-					</Text>
-					{recipe.totalMinutes ? (
-						<Text className="text-muted-foreground text-sm">
-							{formatMinutes(recipe.totalMinutes)}
-						</Text>
-					) : null}
+						</>
+					) : (
+						<>
+							<View className="items-end p-3 opacity-60">
+								<RecipeGlyph title={title} size={40} />
+							</View>
+							<View className="absolute inset-x-3 bottom-2.5 gap-1">
+								<Text
+									numberOfLines={3}
+									className="text-xl leading-tight font-bold"
+								>
+									{title.toLowerCase()}
+								</Text>
+								{byYou}
+							</View>
+						</>
+					)}
 				</Pressable>
 			</Link>
-			{onUnsave ? (
-				<SaveChip title={recipe.title} saved onPress={onUnsave} />
-			) : null}
+			{onUnsave ? <SaveChip title={title} saved onPress={onUnsave} /> : null}
 		</View>
 	)
 }
@@ -286,10 +274,60 @@ const Draft = ({ recipe }: { recipe: ShelfRecipe }) => (
 					{recipe.title}
 				</Text>
 				<Text className="text-muted-foreground text-sm font-semibold">
-					{progressOf(recipe.written)}
+					draft · {progressOf(recipe.written)}
 				</Text>
 			</View>
-			<ArrowRightIcon size={14} weight="bold" color={color.muted} />
+			<ArrowRightIcon size={16} weight="bold" color={color.muted} />
 		</Pressable>
 	</Link>
+)
+
+// What you cooked and when, a line each, newest first. A day is said once,
+// however much was cooked on it.
+const MealLog = ({
+	meals,
+}: {
+	meals: NonNullable<ReturnType<typeof useCooked>['data']>
+}) => (
+	<View accessibilityLabel="cooked">
+		{mealLog(meals).map(
+			({ id, recipeId, title, imageUrl, day, sameDay }, at) => (
+				<Link
+					key={id}
+					href={{ pathname: '/recipe/[id]', params: { id: recipeId } }}
+					asChild
+				>
+					<Pressable
+						accessibilityRole="link"
+						accessibilityLabel={`${title}, ${day.date}`}
+						className={twMerge(
+							'border-border min-h-12 flex-row items-center gap-3 py-1 active:opacity-60',
+							at > 0 && 'border-t',
+						)}
+					>
+						<Text className="text-muted-foreground w-24 text-sm tabular-nums">
+							{sameDay ? null : (
+								<>
+									<Text className="text-sm font-semibold">
+										{day.date.toLowerCase()}
+									</Text>
+									{day.weekday ? ` ${day.weekday.toLowerCase()}` : null}
+								</>
+							)}
+						</Text>
+						<RecipePicture
+							id={recipeId}
+							title={title}
+							imageUrl={imageUrl}
+							glyph={18}
+							className="size-8 rounded-md"
+						/>
+						<Text numberOfLines={1} className="flex-1 font-semibold">
+							{title.toLowerCase()}
+						</Text>
+					</Pressable>
+				</Link>
+			),
+		)}
+	</View>
 )

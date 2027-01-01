@@ -9,8 +9,11 @@ import {
 	usePlanWrites,
 } from '@cocochef/shared/cooking/use-plans'
 import { shelved } from '@cocochef/shared/groceries/aisles'
-import { stepShopping } from '@cocochef/shared/groceries/amounts'
-import { groceryTextMax } from '@cocochef/shared/groceries/model'
+import {
+	clearAllWords,
+	forSeveral,
+	listTitle,
+} from '@cocochef/shared/groceries/line-words'
 import {
 	byRecipe,
 	useGroceryList,
@@ -19,38 +22,21 @@ import {
 } from '@cocochef/shared/groceries/use-grocery-list'
 import { findInPantry } from '@cocochef/shared/pantry/foods'
 import { pantryCategoryLabels } from '@cocochef/shared/pantry/model'
-import {
-	ingredientItemLook,
-	resolveSpriteLook,
-} from '@cocochef/shared/pantry/sprites'
+import { resolveSpriteLook } from '@cocochef/shared/pantry/sprites'
 import { useKitchen } from '@cocochef/shared/pantry/use-kitchen'
 import { byShortness } from '@cocochef/shared/pantry/words'
-import { amountOf, withAmount } from '@cocochef/shared/recipes/ingredient-line'
 import { Tabs, useNavigation, useRouter } from 'expo-router'
 import { useHeaderHeight } from 'expo-router/react-navigation'
-import {
-	CaretDownIcon,
-	CaretRightIcon,
-	CheckIcon,
-	CookingPotIcon,
-	MinusIcon,
-	PlusIcon,
-	XIcon,
-} from 'phosphor-react-native'
+import { CookingPotIcon, ExportIcon, PlusIcon } from 'phosphor-react-native'
 import { useState, type ReactNode } from 'react'
-import {
-	Alert,
-	KeyboardAvoidingView,
-	Pressable,
-	ScrollView,
-	View,
-} from 'react-native'
+import { Alert, KeyboardAvoidingView, Pressable, View } from 'react-native'
+import Animated, { useAnimatedRef } from 'react-native-reanimated'
 import { twMerge } from 'tailwind-merge'
 
+import { TabName } from '~/components/app-name'
 import { GroceryComposer } from '~/components/grocery-composer'
 import { GroceryRow } from '~/components/grocery-row'
 import { GroceryDetails, GrocerySharing } from '~/components/grocery-sheets'
-import { Menu } from '~/components/menu'
 import { RecipePicture } from '~/components/recipe-picture'
 import { ShortList } from '~/components/short-list'
 import { Sprite } from '~/components/sprite'
@@ -62,6 +48,7 @@ import {
 	useRefresh,
 	useWaiting,
 } from '~/lib/kitchen'
+import { useReveal } from '~/lib/reveal'
 import { color } from '~/lib/theme'
 import { toast } from '~/shims/toast'
 
@@ -81,11 +68,15 @@ function List({ saved }: { saved: GroceryItem[] }) {
 	const headerHeight = useHeaderHeight()
 	const navigation = useNavigation()
 	const list = useGroceryList(saved, refresh)
-	const [editing, setEditing] = useState(false)
 	const [adding, setAdding] = useState(false)
 	const [sharing, setSharing] = useState(false)
 	const [openId, setOpenId] = useState<string>()
+	const [editId, setEditId] = useState<string>()
+	const scroller = useAnimatedRef<Animated.ScrollView>()
 	const { items, inCart, sorting } = list
+	// A row can go while it's being changed.
+	const editing = items.some((item) => item.id === editId)
+	const { onScroll } = useReveal(scroller, editing)
 	const plans = useInProgress(true).data ?? []
 	const missing = useDinnerFood(plans, list)
 	const { finish, ending, ready } = useShopDone(plans, list)
@@ -99,7 +90,7 @@ function List({ saved }: { saved: GroceryItem[] }) {
 	const askToClear = () =>
 		Alert.alert(
 			'clear the whole list?',
-			`${items.length === 1 ? 'the one item on it comes off' : `all ${items.length} items come off`}${inCart.length ? ', and what you ticked won’t go in your pantry' : ''}.`,
+			clearAllWords(items.length, inCart.length),
 			[
 				{ text: 'keep it', style: 'cancel' },
 				{ text: 'clear all', style: 'destructive', onPress: list.clearAll },
@@ -108,40 +99,35 @@ function List({ saved }: { saved: GroceryItem[] }) {
 
 	const open = items.find((item) => item.id === openId)
 
+	const sayFor = forSeveral(items)
+
+	// What is ticked stays where it is.
 	const groups =
-		!editing && sorting === 'recipe'
-			? byRecipe(list.toFind)
-			: shelved(editing ? items : list.toFind).map((aisle) => ({
+		sorting === 'recipe'
+			? byRecipe(items)
+			: shelved(items).map((aisle) => ({
 					key: aisle.category as string,
 					label: pantryCategoryLabels[aisle.category],
 					items: aisle.items,
 				}))
 
-	const row = (item: GroceryItem, index: number) =>
-		editing ? (
-			<EditRow
-				key={item.id}
-				item={item}
-				first={index === 0}
-				onChange={(text) => list.rename(item, text)}
-				onOpen={() => setOpenId(item.id)}
-				onRemove={() => list.remove(item)}
-			/>
-		) : (
-			<GroceryRow
-				key={item.id}
-				item={item}
-				first={index === 0}
-				fresh={item.id === list.fresh}
-				also={
-					sorting === 'recipe' && item.recipes.length > 1
-						? item.recipes.map((recipe) => recipe.title).join(', ')
-						: undefined
-				}
-				onCheck={(checked) => list.check(item, checked)}
-				onRemove={() => list.remove(item)}
-			/>
-		)
+	const row = (item: GroceryItem, index: number) => (
+		<GroceryRow
+			key={item.id}
+			item={item}
+			first={index === 0}
+			fresh={item.id === list.fresh}
+			// Under a recipe's own name, it's said already.
+			sayFor={sayFor && (sorting === 'aisle' || item.recipes.length > 1)}
+			onCheck={(checked) => list.check(item, checked)}
+			editing={item.id === editId}
+			onEdit={() => setEditId(item.id)}
+			onEdited={() => setEditId((now) => (now === item.id ? undefined : now))}
+			onChange={(text) => list.rename(item, text)}
+			onUnits={() => setOpenId(item.id)}
+			onRemove={() => list.remove(item)}
+		/>
+	)
 
 	return (
 		<KeyboardAvoidingView
@@ -151,89 +137,78 @@ function List({ saved }: { saved: GroceryItem[] }) {
 		>
 			<Tabs.Screen
 				options={{
+					headerLeft: () => (
+						<TabName>
+							{listTitle(items.length - inCart.length, inCart.length)}
+						</TabName>
+					),
+					// Only once there's a list to clear or share.
 					headerRight: () =>
-						editing ? (
-							<Button
-								small
-								className="mr-3"
-								icon={CheckIcon}
-								onPress={() => setEditing(false)}
-							>
-								done
-							</Button>
-						) : (
-							<Menu
-								label="list options"
-								tint={color.frameInk}
-								items={[
-									...(items.length
-										? [{ label: 'edit list', onPress: () => setEditing(true) }]
-										: []),
-									{ label: 'share list', onPress: () => setSharing(true) },
-									...(items.length
-										? [
-												{
-													label: 'clear all',
-													danger: true,
-													onPress: askToClear,
-												},
-											]
-										: []),
-								]}
-							/>
-						),
+						items.length ? (
+							<View className="mr-2 flex-row items-center">
+								<Pressable
+									accessibilityRole="button"
+									onPress={askToClear}
+									className="min-h-11 justify-center px-2 active:opacity-60"
+								>
+									<Text className="text-frame-foreground text-sm font-semibold">
+										clear all
+									</Text>
+								</Pressable>
+								<IconButton
+									icon={ExportIcon}
+									label="share list"
+									tint={color.frameInk}
+									onPress={() => setSharing(true)}
+								/>
+							</View>
+						) : null,
 				}}
 			/>
 			{inCart.length ? (
-				<View className="bg-foreground/10 mx-4 h-1.5 overflow-hidden rounded-full">
+				<View className="bg-foreground/10 mx-6 mt-4 h-1.5 overflow-hidden rounded-full">
 					<View
 						className="bg-kitchen-basil h-full rounded-full"
 						style={{ width: `${(inCart.length / items.length) * 100}%` }}
 					/>
 				</View>
 			) : null}
-			<ScrollView
+			<Animated.ScrollView
+				ref={scroller}
+				onScroll={onScroll}
+				scrollEventThrottle={16}
 				className="flex-1"
-				contentContainerClassName="p-4 pb-28"
+				contentContainerClassName="px-6 pt-6 pb-28"
 				keyboardShouldPersistTaps="handled"
 				keyboardDismissMode="on-drag"
 				refreshControl={usePull(refresh)}
 			>
-				{editing ? null : <ReadyToCook dinners={ready} />}
-				{list.sortable && !editing ? (
+				<ReadyToCook dinners={ready} />
+				{list.sortable ? (
 					<SortSwitch sorting={sorting} onSort={list.setSorting} />
 				) : null}
 				{groups.map((group) => (
-					<Box key={group.key} label={group.label} count={group.items.length}>
+					<Aisle key={group.key} label={group.label}>
 						{group.items.map(row)}
-					</Box>
+					</Aisle>
 				))}
-				{!editing && list.completed.length ? (
-					<Box key="cart" label="in your cart" count={list.completed.length}>
-						{list.completed.map(row)}
-					</Box>
-				) : null}
 				{adding ? null : (
 					<Pressable
 						accessibilityRole="button"
 						onPress={() => setAdding(true)}
-						className="border-foreground/30 min-h-13 flex-row items-center gap-3 rounded-xl border border-dashed px-4 active:opacity-60"
+						className="border-foreground/30 min-h-15 flex-row items-center gap-3.5 rounded-xl border border-dashed px-4 active:opacity-60"
 					>
-						<PlusIcon size={16} weight="bold" color={color.muted} />
-						<Text className="text-muted-foreground">add grocery item</Text>
+						<PlusIcon size={20} weight="bold" color={color.muted} />
+						<Text className="text-muted-foreground text-lg">add something</Text>
 					</Pressable>
 				)}
-				{editing ? null : (
-					<>
-						<MissingFood
-							missing={missing}
-							leads={!items.length}
-							onAdd={list.addFor}
-						/>
-						<RunningLow list={list} missing={missing} refresh={refresh} />
-					</>
-				)}
-			</ScrollView>
+				<MissingFood
+					missing={missing}
+					leads={!items.length}
+					onAdd={list.addFor}
+				/>
+				<RunningLow list={list} missing={missing} refresh={refresh} />
+			</Animated.ScrollView>
 			{adding ? (
 				<GroceryComposer onAdd={list.add} onClose={() => setAdding(false)} />
 			) : inCart.length && !editing ? (
@@ -339,18 +314,14 @@ function MissingFood({
 
 	return (
 		<View className="gap-2 pt-6">
-			<Text
-				accessibilityRole="header"
-				numberOfLines={1}
-				className="text-muted-foreground text-sm font-bold"
-			>
+			<Text accessibilityRole="header" numberOfLines={1} className="font-bold">
 				{titles.length === 1
 					? `for ${titles[0]?.toLowerCase()}`
 					: 'for your dinners'}
 			</Text>
 			<View className="flex-row flex-wrap gap-2">
 				{lacking.length > 1 ? (
-					<Button quiet={!leads} icon={PlusIcon} onPress={() => onAdd(missing)}>
+					<Button soft={!leads} icon={PlusIcon} onPress={() => onAdd(missing)}>
 						{`add all ${lacking.length}`}
 					</Button>
 				) : null}
@@ -462,119 +433,16 @@ function SortSwitch({
 	)
 }
 
-// An aisle, a recipe, or the cart. Its name folds it away.
-function Box({
-	label,
-	count,
-	children,
-}: {
-	label: string
-	count: number
-	children: ReactNode
-}) {
-	const [open, setOpen] = useState(true)
-	const Caret = open ? CaretDownIcon : CaretRightIcon
-
-	return (
-		<View className="pb-5">
-			<Pressable
-				accessibilityRole="header"
-				accessibilityState={{ expanded: open }}
-				onPress={() => setOpen((now) => !now)}
-				className="min-h-11 flex-row items-center gap-2"
-			>
-				<Text
-					numberOfLines={1}
-					className="text-muted-foreground shrink text-sm font-bold"
-				>
-					{open ? label : `${label} · ${count}`}
-				</Text>
-				<Caret size={12} weight="bold" color={color.muted} />
-			</Pressable>
-			{open ? (
-				<View className="border-border bg-card overflow-hidden rounded-xl border">
-					{children}
-				</View>
-			) : null}
-		</View>
-	)
-}
-
-// One item to change: its name opens the rest of it, its amount steps in
-// place, and a cross takes it off.
-function EditRow({
-	item,
-	first,
-	onChange,
-	onOpen,
-	onRemove,
-}: {
-	item: GroceryItem
-	first: boolean
-	onChange: (text: string) => void
-	onOpen: () => void
-	onRemove: () => void
-}) {
-	const amount = amountOf(item.text)
-	const name = amount ? amount.rest : item.text
-
-	const step = (by: 1 | -1) => {
-		const next = stepShopping(item.text, by)
-
-		if (next.length <= groceryTextMax) onChange(next)
-	}
-
-	return (
-		<View
-			className={twMerge(
-				'border-border min-h-15 flex-row items-center gap-2 py-1.5 pl-3',
-				!first && 'border-t',
-			)}
+// An aisle, or a recipe.
+const Aisle = ({ label, children }: { label: string; children: ReactNode }) => (
+	<View className="pb-5">
+		<Text
+			accessibilityRole="header"
+			numberOfLines={1}
+			className="text-muted-foreground font-bold"
 		>
-			<Pressable
-				accessibilityRole="button"
-				accessibilityLabel={`change ${item.text}`}
-				onPress={onOpen}
-				className="min-h-11 flex-1 flex-row items-center gap-3 active:opacity-60"
-			>
-				<Sprite look={ingredientItemLook(item.text)} />
-				<View className="flex-1">
-					<Text numberOfLines={2}>{name}</Text>
-					{item.recipes.length ? (
-						<Text
-							numberOfLines={1}
-							className="text-muted-foreground text-xs font-semibold"
-						>
-							for {item.recipes.map((recipe) => recipe.title).join(', ')}
-						</Text>
-					) : null}
-				</View>
-			</Pressable>
-			<View className="border-input flex-row items-center rounded-md border">
-				<IconButton
-					icon={MinusIcon}
-					size={14}
-					label={`less ${name}`}
-					disabled={!amount}
-					onPress={() => step(-1)}
-				/>
-				<Text className="min-w-9 text-center text-sm font-bold tabular-nums">
-					{amount ? withAmount(amount.quantity, amount.unit, '').trim() : '–'}
-				</Text>
-				<IconButton
-					icon={PlusIcon}
-					size={14}
-					label={`more ${name}`}
-					onPress={() => step(1)}
-				/>
-			</View>
-			<IconButton
-				icon={XIcon}
-				size={16}
-				label={`remove ${item.text}`}
-				tint={color.muted}
-				onPress={onRemove}
-			/>
-		</View>
-	)
-}
+			{label}
+		</Text>
+		{children}
+	</View>
+)

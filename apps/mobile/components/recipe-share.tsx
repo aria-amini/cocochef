@@ -1,7 +1,5 @@
-import {
-	goingPrivate,
-	useRecipeShare,
-} from '@cocochef/shared/sharing/use-recipe-share'
+import { goingPrivate } from '@cocochef/shared/sharing/going-private'
+import { useRecipeShare } from '@cocochef/shared/sharing/use-recipe-share'
 import { ExportIcon } from 'phosphor-react-native'
 import { Alert, Share } from 'react-native'
 

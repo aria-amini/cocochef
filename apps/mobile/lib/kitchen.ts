@@ -7,7 +7,7 @@ import { RefreshControl } from 'react-native'
 import { getCurrentSession } from '@/lib/auth/session'
 import { listGroceries } from '@/lib/groceries/server'
 import { listPantry } from '@/lib/pantry/server'
-import { getRecipe, listShelf, listShelfReadiness } from '@/lib/recipes/server'
+import { getRecipe, listShelf } from '@/lib/recipes/server'
 
 export type Recipe = NonNullable<Awaited<ReturnType<typeof getRecipe>>>
 
@@ -22,13 +22,6 @@ export const useAccount = () =>
 
 export const useShelf = () =>
 	useQuery({ queryKey: ['shelf'], queryFn: () => listShelf() })
-
-// Under the pantry's key, so a change to what's home counts again.
-export const useShelfReadiness = () =>
-	useQuery({
-		queryKey: ['pantry', 'readiness'],
-		queryFn: () => listShelfReadiness(),
-	})
 
 export const useRecipe = (id: string) =>
 	useQuery({
@@ -54,6 +47,7 @@ export const useWaiting = () =>
 
 type Part =
 	| 'account'
+	| 'dinner-rows'
 	| 'groceries'
 	| 'pantry'
 	| 'plans'
@@ -69,6 +63,10 @@ export function useRefresh(...parts: Part[]) {
 		await Promise.all(
 			parts.map((part) => queries.invalidateQueries({ queryKey: [part] })),
 		)
+
+		// Home's dinners go by what's in the kitchen. Nothing waits on them.
+		if (parts.includes('pantry') && !parts.includes('dinner-rows'))
+			void queries.invalidateQueries({ queryKey: ['dinner-rows'], exact: true })
 	}
 }
 

@@ -1,8 +1,7 @@
-import { categorySprites } from '@cocochef/shared/pantry/catalog'
 import { keepsAWhile } from '@cocochef/shared/pantry/kinds'
 import type { PantryCategory } from '@cocochef/shared/pantry/model'
 import { staplesByShelf } from '@cocochef/shared/pantry/shelves'
-import { standardLook } from '@cocochef/shared/pantry/tinted-sprites'
+import { resolveSpriteLook } from '@cocochef/shared/pantry/sprites'
 import {
 	useKitchen,
 	type Kitchen,
@@ -75,7 +74,7 @@ function Pantry({ saved }: { saved: PantryItem[] }) {
 			<Tabs.Screen
 				options={{
 					headerRight: () => (
-						<Link href="/food" asChild>
+						<Link href="/food?find=1" asChild>
 							<Pressable
 								accessibilityRole="link"
 								accessibilityLabel="add food"
@@ -91,7 +90,7 @@ function Pantry({ saved }: { saved: PantryItem[] }) {
 				}}
 			/>
 			<ScrollView
-				contentContainerClassName="gap-7 p-4 pb-24"
+				contentContainerClassName="gap-7 px-6 pt-6 pb-24"
 				refreshControl={usePull(refresh)}
 			>
 				{items.length ? (
@@ -197,25 +196,14 @@ const tones = {
 	later: 'bg-muted',
 }
 
-const emptyPreview: PantryCategory[] = [
-	'spices',
-	'meat',
-	'dairy',
-	'vegetables',
-	'fruit',
-	'grains',
-]
+const emptyPreview = ['milk', 'carrots', 'bread', 'eggs', 'lemons']
 
 function Empty() {
 	return (
 		<View className="border-foreground/30 items-center gap-4 rounded-xl border border-dashed p-10">
 			<View className="flex-row gap-3">
-				{emptyPreview.map((category) => (
-					<Sprite
-						key={category}
-						look={standardLook({ key: categorySprites[category] })}
-						size={32}
-					/>
+				{emptyPreview.map((food) => (
+					<Sprite key={food} look={resolveSpriteLook(food)} size={48} />
 				))}
 			</View>
 			<View className="gap-1">

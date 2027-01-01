@@ -21,11 +21,14 @@ const slide = LinearTransition.duration(250).reduceMotion(ReduceMotion.System)
 // toast brings it back.
 export function SwipeRow({
 	says,
+	off = false,
 	onSwipe,
 	children,
 }: {
 	// What letting go does.
 	says: string
+	// Being typed in, a slide picks out words.
+	off?: boolean
 	onSwipe: () => void
 	children: ReactNode
 }) {
@@ -39,6 +42,7 @@ export function SwipeRow({
 		>
 			<Swipeable
 				ref={row}
+				enabled={!off}
 				friction={1.5}
 				rightThreshold={80}
 				overshootRight

@@ -12,6 +12,8 @@ export const color = {
 	input: 'rgba(29, 42, 77, 0.42)',
 	tomato: '#c2361f',
 	yolk: '#ffc94a',
+	// Half of it over the paper.
+	yolkTint: '#ffe29d',
 	basil: '#2d7a45',
 	eggplant: '#2f55ad',
 }

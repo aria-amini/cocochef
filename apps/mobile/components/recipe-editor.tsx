@@ -29,16 +29,8 @@ import { Stack, useRouter } from 'expo-router'
 import { useHeaderHeight, usePreventRemove } from 'expo-router/react-navigation'
 import { StatusBar } from 'expo-status-bar'
 import { TrashIcon } from 'phosphor-react-native'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-	Alert,
-	Keyboard,
-	KeyboardAvoidingView,
-	TextInput,
-	View,
-	type NativeScrollEvent,
-	type NativeSyntheticEvent,
-} from 'react-native'
+import { useMemo, useState } from 'react'
+import { Alert, Keyboard, KeyboardAvoidingView, View } from 'react-native'
 import Animated, { useAnimatedRef } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
@@ -54,9 +46,10 @@ import { LinkChips } from '~/components/link-chips'
 import { PhotoField, type NewPhoto } from '~/components/photo-field'
 import { SectionTitle } from '~/components/section-title'
 import { StepEditor } from '~/components/step-editor'
-import { Button, Field, Text } from '~/components/ui'
+import { Button, Field, Text, TextInput } from '~/components/ui'
 import { useRefresh } from '~/lib/kitchen'
 import { useLetGo } from '~/lib/let-go'
+import { useReveal } from '~/lib/reveal'
 import { color } from '~/lib/theme'
 import { toast, Toaster } from '~/shims/toast'
 
@@ -69,10 +62,13 @@ export const useRecipeRefresh = () =>
 export function RecipeEditor({
 	recipe,
 	title = '',
+	pasted,
 }: {
 	recipe?: EditableRecipe
 	// A new recipe's name, carried over from a search.
 	title?: string
+	// A whole recipe pasted into the search, to sort into this new one.
+	pasted?: string | undefined
 }) {
 	const router = useRouter()
 	const refresh = useRecipeRefresh()
@@ -82,18 +78,27 @@ export function RecipeEditor({
 	const scroller = useAnimatedRef<Animated.ScrollView>()
 	const { reveal, onScroll } = useReveal(scroller)
 
-	const [name, setName] = useState(recipe?.title ?? title)
+	const [arrived] = useState(() =>
+		pasted ? parsePastedRecipe(pasted) : undefined,
+	)
+
+	const [name, setName] = useState(recipe?.title ?? arrived?.title ?? title)
 	const [photo, setPhoto] = useState<NewPhoto>()
 	const [photoBusy, setPhotoBusy] = useState(false)
 	const [source, setSource] = useState(recipe?.sourceUrl ?? '')
 	const [links, setLinks] = useState(recipe?.links ?? [])
-	const [notes, setNotes] = useState(recipe?.notes ?? '')
-	const [steps, setSteps] = useState(() => rowsFromSteps(recipe?.steps ?? []))
+	const [notes, setNotes] = useState(recipe?.notes ?? arrived?.notes ?? '')
+	const [steps, setSteps] = useState(() =>
+		rowsFromSteps(recipe?.steps ?? arrived?.steps ?? []),
+	)
 	const [flagged, setFlagged] = useState(false)
 	const [importing, setImporting] = useState<string>()
 
 	const list = useIngredientRows(() =>
-		toRows(recipe?.ingredients ?? [], recipe?.ingredientCategories),
+		toRows(
+			recipe?.ingredients ?? arrived?.ingredients ?? [],
+			recipe?.ingredientCategories,
+		),
 	)
 
 	const written = useMemo(() => storedSteps(steps), [steps])
@@ -318,7 +323,7 @@ export function RecipeEditor({
 							accessibilityLabel="name"
 							placeholder="name it"
 							placeholderTextColor={color.muted}
-							autoFocus={!recipe}
+							autoFocus={!recipe && !arrived}
 							value={name}
 							multiline
 							scrollEnabled={false}
@@ -422,50 +427,3 @@ export function RecipeEditor({
 		</KeyboardAvoidingView>
 	)
 }
-
-// Scrolls the field in use clear of the keyboard and the bar over it. iOS does
-// this by itself only for a list that reaches the screen's bottom.
-function useReveal(
-	scroller: ReturnType<typeof useAnimatedRef<Animated.ScrollView>>,
-) {
-	const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-	const offset = useRef(0)
-
-	const reveal = useCallback(() => {
-		clearTimeout(timer.current)
-		// Once the keyboard and the bar have made the list shorter.
-		timer.current = setTimeout(() => {
-			const field = TextInput.State.currentlyFocusedInput()
-			const list = scroller.current?.getNativeScrollRef()
-
-			if (!field || !list) return
-
-			list.measureInWindow((_listX, top, _listWidth, height) =>
-				field.measureInWindow((_x, fieldTop, _width, fieldHeight) => {
-					const over = fieldTop + fieldHeight + margin - (top + height)
-					const by = over > 0 ? over : Math.min(0, fieldTop - margin - top)
-
-					if (by) scroller.current?.scrollTo({ y: offset.current + by })
-				}),
-			)
-		}, 80)
-	}, [scroller])
-
-	useEffect(() => {
-		const shown = Keyboard.addListener('keyboardDidShow', reveal)
-
-		return () => {
-			clearTimeout(timer.current)
-			shown.remove()
-		}
-	}, [reveal])
-
-	return {
-		reveal,
-		onScroll: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
-			offset.current = nativeEvent.contentOffset.y
-		},
-	}
-}
-
-const margin = 16

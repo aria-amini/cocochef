@@ -15,13 +15,9 @@ export function AccountButton() {
 				accessibilityRole="link"
 				accessibilityLabel="settings"
 				hitSlop={8}
-				className="mr-4 active:opacity-60"
+				className="mr-6 active:opacity-60"
 			>
-				<Avatar
-					name={user?.name ?? ''}
-					src={useAvatarUrl(user?.image)}
-					className="size-9"
-				/>
+				<Avatar src={useAvatarUrl(user?.image)} size={36} />
 			</Pressable>
 		</Link>
 	)

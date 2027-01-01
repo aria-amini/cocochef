@@ -51,7 +51,13 @@ export async function send(
 
 		return { response, text }
 	} catch {
-		throw new ServerError("can't reach cocochef", 0)
+		// It may still go through: asked again at once, it could be done twice.
+		throw new ServerError(
+			giveUp.signal.aborted
+				? 'that took too long — look for it in a minute before trying again'
+				: "can't reach cocochef",
+			0,
+		)
 	} finally {
 		clearTimeout(timer)
 	}

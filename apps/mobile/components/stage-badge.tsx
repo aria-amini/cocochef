@@ -17,7 +17,7 @@ const looks = {
 }
 
 // How far along a recipe is, the same wherever it shows.
-export function StageBadge({ stage }: { stage: Stage }) {
+export function StageBadge({ stage }: { stage: Pick<Stage, 'at' | 'label'> }) {
 	const { icon: Mark, tone } = looks[stage.at]
 
 	return (
