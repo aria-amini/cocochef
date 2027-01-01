@@ -130,6 +130,12 @@
 	}
 }
 
+/* Toasts sit above a recipe's bar, not over it. */
+body:has([data-slot='recipe-bar'])
+	[data-sonner-toaster][data-y-position='bottom'] {
+	translate: 0 -6.5rem;
+}
+
 /* Toasts clear the tab bar below md; with no tab bar they sit at the corner. */
 @media (min-width: 768px) {
 	[data-sonner-toaster] {

@@ -1,31 +1,32 @@
-import { useMake } from '@cocochef/shared/cooking/use-make'
+import { useDinner } from '@cocochef/shared/cooking/use-dinner'
 import { useTicks } from '@cocochef/shared/cooking/use-ticks'
 import { foodOf } from '@cocochef/shared/pantry/foods'
 import { ingredientItemLook } from '@cocochef/shared/pantry/sprites'
+import { checkableStepIndexes } from '@cocochef/shared/recipes/step-groups'
 import { useReadiness } from '@cocochef/shared/recipes/use-readiness'
 import type { RecipeShop } from '@cocochef/shared/recipes/use-recipe-shop'
 import {
-	CaretRightIcon,
 	CookingPotIcon,
 	ShoppingCartIcon,
+	StopIcon,
 } from '@phosphor-icons/react'
-import { Link, useRouter, useRouterState } from '@tanstack/react-router'
+import { motion, useReducedMotion } from 'framer-motion'
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 
-import { AuthDialog } from '@/components/auth-dialog'
 import { CartStepper } from '@/components/cart-stepper'
 import { PantrySprite } from '@/components/pantry-sprite'
 import { PlusMark } from '@/components/plus-mark'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { SignInDialog } from '@/components/sign-in-dialog'
+import { Button } from '@/components/ui/button'
 import {
 	Dialog,
 	DialogContent,
-	DialogDescription,
-	DialogFooter,
 	DialogHeader,
 	DialogTitle,
 } from '@/components/ui/dialog'
 import { useHoldSteps } from '@/lib/use-hold-steps'
+import { useStayAwake } from '@/lib/use-stay-awake'
 import { cn } from '@/lib/utils/ui'
 
 // A cart with the plus that marks each food still to go in it.
@@ -38,145 +39,288 @@ function CartPlus() {
 	)
 }
 
-// A row of its own, until there's width for both in one.
-const nextClassName = 'w-full @4xl:w-auto @4xl:flex-1'
-
 type Props = {
 	recipeId: string
 	shop: RecipeShop
+	steps: string[]
+	// Being said to be cooked.
+	finishing: boolean
+	// Whether any food was ticked just now.
+	touched: boolean
+	// Where it goes too, once it's scrolled away.
+	bar: HTMLElement | null
 }
 
-// What's next for a recipe, one thing at a time: to pick it, to buy what's
-// missing, then to cook it. Once it's cooking, it says so until it's done.
+// What's next for a recipe: to list its food, then to cook it, which is there
+// from the start for a cook who needn't shop. While either is underway, it says
+// how far along, and can be stopped.
 export function NextForRecipe(props: Props) {
 	return props.shop.signedOut ? <SignInFirst /> : <Next {...props} />
 }
 
-function Next({ recipeId, shop }: Props) {
+function Next({ recipeId, shop, steps, finishing, touched, bar }: Props) {
 	const sheet = useReadiness(recipeId, shop)
-	const { making, make } = useMake(recipeId, shop)
-	const { cooking, reading } = useTicks(recipeId, shop.signedIn)
+	const { cooking, reading, checked } = useTicks(recipeId, shop.signedIn)
+	const dinner = useDinner(recipeId, shop.signedIn)
 
 	useHoldSteps(cooking)
+	// Lit for as long as it's cooking, since hands are full.
+	useStayAwake(cooking)
 
 	if (!sheet.known || reading) return null
 
-	if (cooking) return <Cooking onStop={sheet.stop} />
+	const toDo = checkableStepIndexes(steps)
+
+	if (cooking) {
+		const underway = {
+			mark: <RattlingPot />,
+			doing: 'cooking',
+			done: toDo.filter((index) => checked.has(`s${index}`)).length,
+			all: toDo.length,
+			said: 'done',
+			disabled: finishing,
+			onStop: () => void dinner.stop(),
+		} as const
+
+		return (
+			<>
+				<Underway {...underway} />
+				<Bar spot={bar}>
+					<Underway {...underway} />
+				</Bar>
+			</>
+		)
+	}
 
 	const missing = sheet.missing.length
+
+	// With what was just sent there, until the list is read again.
+	const waiting =
+		shop.waiting + sheet.listed.filter((row) => !row.onList).length
+
 	const start = () => void sheet.start()
 
-	if (!making)
-		return (
-			<MakeThis onClick={() => void make()}>
-				{missing ? (
-					<span className="font-normal">· {missing} to buy</span>
-				) : null}
-			</MakeThis>
-		)
+	if (waiting && dinner.planned) {
+		const underway = {
+			mark: <ShoppingCartIcon weight="fill" className="size-5" />,
+			doing: 'shopping',
+			done: sheet.listed.filter((row) => row.onList?.inCart).length,
+			all: sheet.listed.length,
+			said: 'got',
+			onStop: () => void dinner.remove(),
+		} as const
 
-	if (!missing && !shop.waiting)
 		return (
-			<Button size="xl" className={nextClassName} onClick={start}>
-				<CookingPotIcon weight="bold" aria-hidden className="size-6" />
-				start cooking
-			</Button>
+			<>
+				<Underway {...underway} />
+				<Bar spot={bar}>
+					<Underway {...underway} note="in your dinners" />
+				</Bar>
+				{/* Food said to be out since, which the list hasn't got. */}
+				{missing ? (
+					<p className="text-muted-foreground flex min-h-11 w-full items-center justify-center gap-1.5">
+						<button
+							type="button"
+							className="text-foreground min-h-11 font-semibold underline underline-offset-4"
+							onClick={sheet.openSheet}
+						>
+							add {missing} more to groceries
+						</button>
+					</p>
+				) : (
+					<OrCook onClick={start} />
+				)}
+				<LookOver sheet={sheet} />
+			</>
+		)
+	}
+
+	// Offered as the page scrolls only to a cook who's making it.
+	const spot = touched || dinner.planned ? bar : null
+
+	if (!missing)
+		return (
+			<>
+				<Button size="xl" className="w-full" onClick={start}>
+					<CookingPotIcon weight="bold" aria-hidden className="size-6" />
+					start cooking
+				</Button>
+				<Bar spot={spot}>
+					<UpNext title="ready to cook" detail="you have it all">
+						<Button size="lg" onClick={start}>
+							start cooking
+						</Button>
+					</UpNext>
+				</Bar>
+			</>
 		)
 
 	return (
 		<>
-			{missing ? (
-				<Button size="xl" className={nextClassName} onClick={sheet.openSheet}>
-					<CartPlus />
-					add {missing} {shop.waiting ? 'more ' : ''}to groceries
-				</Button>
-			) : (
-				<Link
-					to="/groceries"
-					className={buttonVariants({ size: 'xl', className: nextClassName })}
+			<Button size="xl" className="w-full" onClick={sheet.openSheet}>
+				<ShoppingCartIcon weight="bold" aria-hidden className="size-5" />
+				add {missing} to groceries
+			</Button>
+			<OrCook onClick={start} />
+			<Bar spot={spot}>
+				<UpNext
+					title={`${missing} to buy`}
+					detail={
+						sheet.ready
+							? `you have ${sheet.ready.home} of ${sheet.ready.total}`
+							: undefined
+					}
 				>
-					<ShoppingCartIcon weight="bold" aria-hidden className="size-6" />
-					{shop.waiting} left to buy
-					<CaretRightIcon weight="bold" aria-hidden />
-				</Link>
-			)}
-			<CookNow onClick={start} />
+					<Button size="lg" onClick={sheet.openSheet}>
+						add to groceries
+					</Button>
+				</UpNext>
+			</Bar>
 			<LookOver sheet={sheet} />
 		</>
 	)
 }
 
-// Picks the recipe, which is all there is to do with one only being read.
-function MakeThis({
-	onClick,
+// What's next, in reach wherever the cook has scrolled to.
+const Bar = ({
+	spot,
 	children,
 }: {
-	onClick: () => void
-	children?: React.ReactNode
-}) {
-	return (
-		<Button size="xl" className={nextClassName} onClick={onClick}>
-			<CookingPotIcon weight="bold" aria-hidden className="size-6" />
-			make this
+	spot: HTMLElement | null
+	children: React.ReactNode
+}) =>
+	spot &&
+	createPortal(
+		<div
+			data-slot="recipe-bar"
+			className="floating bg-card animate-in slide-in-from-bottom-4 fade-in mt-6 p-3 duration-200 motion-reduce:animate-none"
+		>
 			{children}
-		</Button>
+		</div>,
+		spot,
 	)
-}
 
-// The way past the shop, for a cook who'll make do.
-function CookNow({ onClick }: { onClick: () => void }) {
-	return (
-		<Button
-			size="lg"
-			variant="ghost"
-			className="w-full @4xl:w-auto"
+const UpNext = ({
+	title,
+	detail,
+	children,
+}: {
+	title: string
+	detail: string | undefined
+	children: React.ReactNode
+}) => (
+	<div className="flex items-center gap-2.5 pl-1">
+		<p className="min-w-0 flex-1 font-semibold">
+			{title}
+			{detail ? (
+				<span className="text-muted-foreground block text-sm font-normal">
+					{detail}
+				</span>
+			) : null}
+		</p>
+		{children}
+	</div>
+)
+
+// The way past the shop, for a cook who has it all or will make do.
+const OrCook = ({ onClick }: { onClick: () => void }) => (
+	<p className="text-muted-foreground flex min-h-11 w-full items-center justify-center gap-1.5">
+		or
+		<button
+			type="button"
+			className="text-foreground min-h-11 font-semibold underline underline-offset-4"
 			onClick={onClick}
 		>
-			cook it now
-		</Button>
-	)
-}
+			start cooking
+		</button>
+	</p>
+)
 
-// On the stove, with the way to stop, which is asked about.
-function Cooking({ onStop }: { onStop: () => Promise<void> }) {
-	const [asking, setAsking] = useState(false)
+// A shop or a cook underway: how far along it is, and the way to stop, small, as
+// it's seldom wanted. Stopping a shop takes its groceries off the list and it off
+// the dinners; stopping a cook keeps both, and what's ticked.
+const Underway = ({
+	mark,
+	doing,
+	done,
+	all,
+	said,
+	note,
+	disabled = false,
+	onStop,
+}: {
+	mark: React.ReactNode
+	doing: 'shopping' | 'cooking'
+	done: number
+	all: number
+	// What each one done is.
+	said: 'got' | 'done'
+	note?: string
+	disabled?: boolean
+	onStop: () => void
+}) => (
+	<div className="flex w-full flex-col gap-3">
+		<div className="flex items-center gap-2.5">
+			<span
+				aria-hidden
+				className="bg-kitchen-yolk grid size-9 shrink-0 place-items-center rounded-full"
+			>
+				{mark}
+			</span>
+			<p className="min-w-0 flex-1 font-semibold">
+				{doing}
+				{all
+					? ` · ${done === all ? `all ${said}` : `${done} of ${all} ${said}`}`
+					: null}
+				{note ? (
+					<span className="text-muted-foreground block text-sm font-normal">
+						{note}
+					</span>
+				) : null}
+			</p>
+			<Button
+				size="lg"
+				variant="destructive"
+				aria-label={`stop ${doing}`}
+				disabled={disabled}
+				onClick={onStop}
+			>
+				<StopIcon weight="fill" aria-hidden className="size-4" />
+				stop
+			</Button>
+		</div>
+		{all ? (
+			<div aria-hidden className="flex gap-1">
+				{Array.from({ length: all }, (_, at) => (
+					<span
+						key={at}
+						className={cn(
+							'h-1.5 flex-1 rounded-full transition-colors',
+							at < done ? 'bg-frame' : 'bg-secondary',
+						)}
+					/>
+				))}
+			</div>
+		) : null}
+	</div>
+)
+
+// A pot that stirs now and then.
+function RattlingPot() {
+	const still = useReducedMotion()
 
 	return (
-		<>
-			<div className="bg-kitchen-yolk/40 border-kitchen-yolk flex min-h-14 w-full items-center gap-2 rounded-md border pr-2 pl-5">
-				<CookingPotIcon weight="fill" aria-hidden className="size-6" />
-				<p className="flex-1 text-lg font-semibold">cooking</p>
-				<Button variant="ghost" onClick={() => setAsking(true)}>
-					stop
-				</Button>
-			</div>
-			<Dialog open={asking} onOpenChange={setAsking}>
-				<DialogContent showCloseButton={false}>
-					<DialogHeader>
-						<DialogTitle>stop cooking this?</DialogTitle>
-						<DialogDescription>
-							it comes off home, its groceries off your list, and what you
-							ticked is cleared.
-						</DialogDescription>
-					</DialogHeader>
-					<DialogFooter>
-						<Button
-							variant="outline"
-							onClick={() => {
-								// Tapped twice as it closes, it stops once.
-								if (!asking) return
-
-								setAsking(false)
-								void onStop()
-							}}
-						>
-							stop
-						</Button>
-						<Button onClick={() => setAsking(false)}>keep going</Button>
-					</DialogFooter>
-				</DialogContent>
-			</Dialog>
-		</>
+		<motion.span
+			className="grid"
+			animate={
+				still
+					? { rotate: 0, y: 0 }
+					: { rotate: [0, -9, 8, -6, 4, 0], y: [0, -1, 0, -1, 0, 0] }
+			}
+			transition={{ duration: 0.7, repeat: Infinity, repeatDelay: 2.5 }}
+		>
+			<CookingPotIcon weight="fill" className="size-5" />
+		</motion.span>
 	)
 }
 
@@ -296,23 +440,16 @@ function LookOver({ sheet }: { sheet: ReturnType<typeof useReadiness> }) {
 
 // A visitor's way in: the list is kept by an account.
 function SignInFirst() {
-	const router = useRouter()
 	const [open, setOpen] = useState(false)
-
-	const pathname = useRouterState({
-		select: (now) => now.location.pathname,
-	})
 
 	return (
 		<>
-			<MakeThis onClick={() => setOpen(true)} />
-			<AuthDialog
-				open={open}
-				onOpenChange={setOpen}
-				redirect={pathname}
-				// Signed in, the page loads again as the account sees it.
-				onSuccess={() => void router.invalidate()}
-			/>
+			<Button size="xl" className="w-full" onClick={() => setOpen(true)}>
+				<ShoppingCartIcon weight="bold" aria-hidden className="size-5" />
+				add to groceries
+			</Button>
+			<OrCook onClick={() => setOpen(true)} />
+			<SignInDialog open={open} onOpenChange={setOpen} />
 		</>
 	)
 }

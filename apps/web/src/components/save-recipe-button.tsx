@@ -11,7 +11,10 @@ import { Button } from '@/components/ui/button'
 import { rememberAfterSignIn, takeAfterSignIn } from '@/lib/auth/after-sign-in'
 import { authClient } from '@/lib/auth/client'
 import { getRecipe, saveRecipe } from '@/lib/recipes/server'
+import { cn } from '@/lib/utils/ui'
 
+// Keeping someone else's recipe, by its page's other changes: a bare mark, filled
+// in once it's kept.
 export function SaveRecipeButton({
 	recipe,
 	onAuthenticated,
@@ -111,7 +114,7 @@ export function SaveRecipeButton({
 		<>
 			<Button
 				size="icon-lg"
-				variant={saved ? 'saved' : 'outline'}
+				variant="ghost"
 				aria-label={`${saved ? 'unsave' : 'save'} ${recipe.title}`}
 				title={saved ? 'saved' : 'save'}
 				aria-pressed={saved}
@@ -121,7 +124,7 @@ export function SaveRecipeButton({
 				<BookmarkSimpleIcon
 					weight={saved ? 'fill' : 'bold'}
 					aria-hidden
-					className="size-5"
+					className={cn('size-5', saved && 'text-kitchen-eggplant')}
 				/>
 			</Button>
 			<AuthDialog

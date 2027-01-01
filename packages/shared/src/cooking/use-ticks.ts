@@ -58,8 +58,8 @@ function show(queue: Queue, shown: Queue['shown']) {
 // Once every tick so far on a recipe has landed.
 export const ticksSettled = (recipeId: string) => queues.get(recipeId)?.last
 
-// Puts a recipe on the stove, ahead of any tick made meanwhile, which the server
-// takes only once it's there.
+// Puts a recipe on the stove or takes it off, after the ticks made before and
+// ahead of any made meanwhile, which the server takes only once it's there.
 export function startAhead(recipeId: string, send: () => Promise<void>) {
 	const queue = queueFor(recipeId)
 	const sent = queue.last.then(send)

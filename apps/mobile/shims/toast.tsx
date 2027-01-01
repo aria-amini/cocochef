@@ -43,7 +43,12 @@ function say(message: string, options: Options = {}) {
 // What was said to one cook, and its undo, is not the next one's.
 export const clearToast = () => show(undefined)
 
-export const toast = Object.assign(say, { error: say, success: say })
+// One by its id, or whatever shows.
+function dismiss(id?: string | number) {
+	if (id === undefined || shown?.id === id) show(undefined)
+}
+
+export const toast = Object.assign(say, { error: say, success: say, dismiss })
 
 const subscribe = (listener: () => void) => {
 	listeners.add(listener)

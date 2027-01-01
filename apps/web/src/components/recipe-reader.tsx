@@ -7,12 +7,12 @@ import { hostOf, isYouTube } from '@cocochef/shared/recipes/source'
 import { tileColorFor, tileColors } from '@cocochef/shared/recipes/tile-color'
 import { useRecipeShop } from '@cocochef/shared/recipes/use-recipe-shop'
 import {
-	BookmarkSimpleIcon,
 	GlobeHemisphereWestIcon,
 	LinkSimpleIcon,
 	XIcon,
 	YoutubeLogoIcon,
 } from '@phosphor-icons/react'
+import { useState } from 'react'
 
 import { RecipeFacts } from '@/components/effort-card'
 import { NextForRecipe } from '@/components/next-for-recipe'
@@ -21,6 +21,7 @@ import { RecipeBody } from '@/components/recipe-body'
 import { RecipeGlyph } from '@/components/recipe-glyph'
 import { RecipeRating } from '@/components/recipe-rating'
 import { importSiteForUrl, importSiteLogo } from '@/lib/import/sites'
+import { useScrolledPast } from '@/lib/use-scrolled-past'
 import { cn } from '@/lib/utils/ui'
 
 // What a recipe needs to be read: every page that shows one, in the shelf, in
@@ -54,7 +55,6 @@ export function RecipeReader({
 	status,
 	heading = 'h1',
 	corner,
-	save,
 	shop = false,
 	cover = false,
 	ingredientsView,
@@ -64,17 +64,10 @@ export function RecipeReader({
 	// What the reader can do with it, under the title: save, edit, share.
 	actions?: React.ReactNode
 	authorship?: string | undefined
-	status?:
-		| {
-				saved: boolean
-				visibility?: 'public' | 'private' | undefined
-		  }
-		| undefined
+	status?: { visibility?: 'public' | 'private' | undefined } | undefined
 	heading?: 'h1' | 'h2'
 	// An action that floats on the photo's corner, as saving it does.
 	corner?: React.ReactNode
-	// Keeping it, across from its name.
-	save?: React.ReactNode
 	// Whether the ingredients can be shopped for, as well as cooked.
 	shop?: boolean
 	// Whether, on a phone, its photo opens the page, from edge to edge.
@@ -86,6 +79,14 @@ export function RecipeReader({
 }) {
 	const covered = cover && !!recipe.imageUrl
 	const shopFor = useRecipeShop(recipe.id, recipe.ingredients, shop)
+	// Said after the last step, while the top of the page can still stop it.
+	const [finishing, setFinishing] = useState(false)
+	// Once the cook has ticked a food, they're likely making it.
+	const [touched, setTouched] = useState(false)
+	// What's next for it, and where that goes once it's scrolled away.
+	const [next, setNext] = useState<HTMLElement | null>(null)
+	const [bar, setBar] = useState<HTMLElement | null>(null)
+	const scrolledPast = useScrolledPast(next)
 
 	// The foods it takes, without its section names.
 	const foods = recipe.ingredients.filter(
@@ -138,46 +139,26 @@ export function RecipeReader({
 						</span>
 					)}
 					{corner}
-					{/* With a way to save it, the saved mark would say it twice. */}
-					{corner || save ? null : status?.saved || status?.visibility ? (
+					{!corner && status?.visibility === 'public' ? (
 						<span className="absolute -top-1 -right-1 flex gap-1">
-							{status.saved && !status.visibility ? (
-								<span
-									className="bg-card border-border grid size-6 place-items-center rounded-md border"
-									title="saved recipe"
-								>
-									<span className="sr-only">saved recipe</span>
-									<BookmarkSimpleIcon
-										size={14}
-										weight="fill"
-										aria-hidden
-										className="text-kitchen-eggplant"
-									/>
-								</span>
-							) : null}
 							{/* Most are private, so only a public one is marked. */}
-							{status.visibility === 'public' ? (
-								<span
-									className="bg-card border-border grid size-6 place-items-center rounded-md border"
-									title="public recipe"
-								>
-									<span className="sr-only">public recipe</span>
-									<GlobeHemisphereWestIcon size={14} aria-hidden />
-								</span>
-							) : null}
+							<span
+								className="bg-card border-border grid size-6 place-items-center rounded-md border"
+								title="public recipe"
+							>
+								<span className="sr-only">public recipe</span>
+								<GlobeHemisphereWestIcon size={14} aria-hidden />
+							</span>
 						</span>
 					) : null}
 				</div>
 				<div className="min-w-0 flex-1">
-					<div className="flex items-start justify-between gap-3">
-						<PageTitle
-							as={heading}
-							className="min-w-0 text-3xl lowercase md:text-4xl"
-						>
-							{recipe.title}
-						</PageTitle>
-						{save}
-					</div>
+					<PageTitle
+						as={heading}
+						className="min-w-0 text-3xl lowercase md:text-4xl"
+					>
+						{recipe.title}
+					</PageTitle>
 					{authorship ? (
 						<p className="text-muted-foreground mt-2 text-sm">{authorship}</p>
 					) : null}
@@ -194,10 +175,20 @@ export function RecipeReader({
 					/>
 					{/* What's next for it comes before what's in it, so ingredients
 					    and steps start level. Its room is kept while the kitchen is
-					    read. */}
+					    read and from step to step. */}
 					{shop && !ingredientsView ? (
-						<div className="mt-5 flex flex-wrap gap-2 empty:min-h-27 @4xl:empty:min-h-14">
-							<NextForRecipe recipeId={recipe.id} shop={shopFor} />
+						<div
+							ref={setNext}
+							className="mt-5 flex min-h-27 flex-wrap content-start gap-2"
+						>
+							<NextForRecipe
+								recipeId={recipe.id}
+								shop={shopFor}
+								steps={recipe.steps}
+								finishing={finishing}
+								touched={touched}
+								bar={scrolledPast ? bar : null}
+							/>
 						</div>
 					) : null}
 				</div>
@@ -208,6 +199,9 @@ export function RecipeReader({
 					recipe={recipe}
 					shop={shop}
 					shopFor={shopFor}
+					finishing={finishing}
+					onFinishing={setFinishing}
+					onTouched={() => setTouched(true)}
 					ingredientsView={ingredientsView}
 					ingredientsAction={ingredientsAction}
 				/>
@@ -227,6 +221,13 @@ export function RecipeReader({
 						{recipe.notes}
 					</p>
 				</section>
+			) : null}
+			{/* Over the page as it scrolls, and under it at the end. */}
+			{shop && cover && !ingredientsView ? (
+				<div
+					ref={setBar}
+					className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] z-10 -mx-3 md:bottom-6 md:mx-auto md:max-w-md"
+				/>
 			) : null}
 		</div>
 	)
