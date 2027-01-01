@@ -70,6 +70,12 @@ environment of its own, with a copy of the real site's data that
 lacks, so nothing done there lasts or reaches the real site.
 
 - A pull request merges to `main` on green CI, without CodeRabbit.
+- CodeRabbit refuses a release of more than 100 files, and review fixes add
+  some. So before merging to `main`, count what a release would hold with your
+  branch, up to date with `main`, in it:
+  `git fetch origin && git diff --name-only origin/production HEAD | wc -l`.
+  Past about 80, ask Aria to release what's on `main` first. Split a pull
+  request too big for one release.
 - To cut a release, freeze `main` as one commit on top of `production`, then
   open a pull request from it to `production` that lists what's new, and ask
   CodeRabbit to review it. Work merged later waits for the next release.
