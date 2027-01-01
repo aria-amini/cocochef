@@ -1846,6 +1846,29 @@ describe('recipe detail', () => {
 		})
 	})
 
+	test('takes the only line of the main card out and back in one move', async () => {
+		if (!recipeState.recipe) throw new Error('recipe was not seeded')
+		recipeState.recipe.ingredients = ['200 g pasta', '## sauce', '1 tbsp miso']
+
+		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
+
+		await openEditor(screen)
+
+		const handle = screen.getByRole('button', {
+			name: 'Move ingredient 1, 200 g pasta',
+		})
+
+		await expect.element(handle).toBeVisible()
+		handle.element().focus()
+		await userEvent.keyboard('[Space]')
+		await userEvent.keyboard('[ArrowDown]')
+		await expect.element(screen.getByText(/first in sauce/)).toBeInTheDocument()
+		await userEvent.keyboard('[ArrowUp]')
+		await expect
+			.element(screen.getByText(/first in main ingredients/))
+			.toBeInTheDocument()
+	})
+
 	test('keeps a section with lines from saving until it has a name', async () => {
 		if (!recipeState.recipe) throw new Error('recipe was not seeded')
 		recipeState.recipe.ingredients = ['200 g pasta', '## sauce', '1 tbsp miso']
