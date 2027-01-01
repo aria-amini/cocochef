@@ -1,4 +1,5 @@
-import { siteNameFor } from '@/lib/discover/sites'
+import { siteNameFor } from '@cocochef/shared/discover/sites'
+
 import { resolveStoredImage } from '@/lib/s3'
 
 import { listCookedForUser, listInProgressForUser } from './plans'

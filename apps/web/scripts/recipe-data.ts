@@ -4,10 +4,10 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
 
+import { recipeSites } from '@cocochef/shared/discover/sites'
 import { z } from 'zod'
 
 import { crawlRecipeSite, spreadEvenly } from '../src/lib/discover/sitemap'
-import { recipeSites } from '../src/lib/discover/sites'
 
 // `vp run` passes its own `--` along.
 const [command, limitArg, sitesArg] = process.argv

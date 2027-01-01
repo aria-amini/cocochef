@@ -1,10 +1,10 @@
+import { siteNameFor } from '@cocochef/shared/discover/sites'
 import { checkableStepIndexes } from '@cocochef/shared/recipes/step-groups'
 import { createServerFn } from '@tanstack/react-start'
 
 import { getAccountId } from '@/lib/auth/session'
 import { inProgressWithPhotos } from '@/lib/cooking/in-progress'
 import { listActiveCookingForUser } from '@/lib/cooking/repository'
-import { siteNameFor } from '@/lib/discover/sites'
 import { listGroceriesForUser } from '@/lib/groceries/repository'
 import { pantryWithShelf } from '@/lib/pantry/server'
 import { getRecipeForUser } from '@/lib/recipes/repository'

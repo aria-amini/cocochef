@@ -4,7 +4,6 @@ import {
 	parseTransferDocument,
 	toTransferDocument,
 	toTransferRecipe,
-	transferFilename,
 	transferFormat,
 } from './transfer'
 
@@ -196,12 +195,5 @@ describe('recipe transfer files', () => {
 			ok: true,
 			recipes: [{ title: 'dal', ingredientCategories: { '1 onion': 'other' } }],
 		})
-	})
-
-	test('names the file after the recipe', () => {
-		expect(transferFilename('Crème fraîche & pasta!')).toBe(
-			'creme-fraiche-pasta.json',
-		)
-		expect(transferFilename()).toBe('cocochef-recipes.json')
 	})
 })

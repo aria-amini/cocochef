@@ -1,7 +1,5 @@
-import {
-	goingPrivate,
-	useRecipeShare,
-} from '@cocochef/shared/sharing/use-recipe-share'
+import { goingPrivate } from '@cocochef/shared/sharing/going-private'
+import { useRecipeShare } from '@cocochef/shared/sharing/use-recipe-share'
 import { ShareNetworkIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'

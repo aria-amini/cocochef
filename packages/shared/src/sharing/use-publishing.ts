@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { openSharingProfile, publishRecipes } from '@/lib/sharing/server'
 
 import type { ShelfRecipe } from '../recipes/shelf'
+import { goingPrivate } from './going-private'
 
 // The cook's gallery as it will show, made from their name if they have none.
 export const galleryKey = ['sharing-profile', 'open'] as const
@@ -75,22 +76,48 @@ export function usePublishing({
 		},
 	})
 
+	// Whose name they go under could not be read, or not yet.
+	const unnamed =
+		profile.isFetching ||
+		(profile.isError ? ('failed' as const) : !profile.data)
+
 	return {
 		handle: profile.data?.handle,
 		name: profile.data?.displayName,
-		// Whose name they go under could not be read, or not yet.
-		unnamed:
-			profile.isFetching ||
-			(profile.isError ? ('failed' as const) : !profile.data),
+		unnamed,
+		// Nothing goes public before the name it's under is shown.
+		blocked: adding.length > 0 && !!unnamed,
 		readName: () => void profile.refetch(),
 		isPublic,
 		listed,
 		all,
 		// Whether the gallery has anything in it, as it stands.
 		live: recipes.some(wasPublic),
-		// What saving changes.
-		adding: adding.length,
-		removing: removing.length,
+		// Whether saving changes anything.
+		changed: adding.length + removing.length > 0,
+		// What it changes, asked before it's done: either way has a catch for
+		// others.
+		ask: {
+			title:
+				adding.length && removing.length
+					? `make ${adding.length} public and ${removing.length} private`
+					: adding.length
+						? `make ${adding.length} public`
+						: `make ${removing.length} private`,
+			button:
+				adding.length && removing.length
+					? 'save changes'
+					: adding.length
+						? `make ${adding.length} public`
+						: `make ${removing.length} private`,
+			says: [
+				adding.length &&
+					'anyone will be able to read what you make public. your notes and cooking history stay private.',
+				removing.length && goingPrivate,
+			]
+				.filter(Boolean)
+				.join(' '),
+		},
 		toggle: (recipe: ShelfRecipe) =>
 			onPick({ ...picks, [recipe.id]: !isPublic(recipe) }),
 		// Every one in the gallery, or once they all are, none. Whether that changes
