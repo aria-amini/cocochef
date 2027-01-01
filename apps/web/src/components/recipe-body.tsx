@@ -146,16 +146,23 @@ export function RecipeBody({
 											const food =
 												foods.get(row.text) ?? foods.get(foodKey(row.text))
 
+											const Row = food ? 'label' : 'div'
+
 											return (
 												<tr
 													key={row.key}
 													className="border-border border-b align-top"
 												>
 													<td>
-														<div className="flex min-h-11 items-start gap-3 py-2.5">
+														{/* All of the row ticks it, for a thumb on a cart. */}
+														<Row
+															className={cn(
+																'flex min-h-11 items-start gap-3 py-2.5',
+																food && 'cursor-pointer',
+															)}
+														>
 															{marked ? (
-																// Wider than the tick, for a finger.
-																<label className="-my-1.5 -ml-2.5 grid size-11 shrink-0 place-items-center">
+																<span className="mt-0.5 size-6 shrink-0">
 																	{food ? (
 																		<TickBox
 																			aria-label={`have ${food.name}`}
@@ -163,7 +170,7 @@ export function RecipeBody({
 																			onChange={() => void ticks.toggle(food)}
 																		/>
 																	) : null}
-																</label>
+																</span>
 															) : null}
 															<span
 																className="-my-0.5 flex size-9 shrink-0 items-center justify-center"
@@ -177,7 +184,7 @@ export function RecipeBody({
 																) : null}
 															</span>
 															<IngredientText text={row.text} />
-														</div>
+														</Row>
 													</td>
 												</tr>
 											)
@@ -221,9 +228,12 @@ export function RecipeBody({
 										className="border-border border-b"
 									>
 										<p className="flex items-start gap-3 pt-3 pb-1">
-											<span className="text-muted-foreground mt-1 w-5 shrink-0 text-sm font-semibold tabular-nums">
-												{row.label}
-											</span>
+											{/* Its steps have ticks, not numbers, so it has none either. */}
+											{marked ? null : (
+												<span className="text-muted-foreground mt-1 w-5 shrink-0 text-sm font-semibold tabular-nums">
+													{row.label}
+												</span>
+											)}
 											<span className="text-base leading-relaxed font-bold">
 												{row.text}
 											</span>
@@ -286,7 +296,6 @@ function CookStep({
 		<label className="flex min-h-11 cursor-pointer items-start gap-3 py-3">
 			<TickBox
 				className="mt-0.5"
-				mark={label}
 				aria-label={`step ${label}: ${text}`}
 				checked={done}
 				disabled={disabled}

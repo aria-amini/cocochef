@@ -6,6 +6,8 @@ import {
 	gatherBlock,
 	moveBlock,
 	moveBlockTo,
+	moveAfter,
+	moveIntoBlock,
 } from './blocks'
 
 // Upper case marks a head: "A" heads "a1" and "a2".
@@ -143,5 +145,44 @@ describe('gatherBlock', () => {
 
 	test('leaves heads alone and changes nothing without a row', () => {
 		expect(gatherBlock(rows, isHead, new Set(['A']), 'N')).toEqual(rows)
+	})
+})
+
+describe('moving rows between blocks', () => {
+	const isHead = (row: string) => row.startsWith('#')
+	const rows = ['a', 'b', '#one', 'c', 'd', '#two']
+
+	test('sets a row down after another, in any block', () => {
+		expect(moveAfter(rows, 'a', 'c')).toEqual([
+			'b',
+			'#one',
+			'c',
+			'a',
+			'd',
+			'#two',
+		])
+		expect(moveAfter(rows, 'd', undefined)[0]).toBe('d')
+	})
+
+	test('moves the picked rows to the end of a block, even an empty one', () => {
+		expect(moveIntoBlock(rows, isHead, new Set(['d', 'a']), '#two')).toEqual([
+			'b',
+			'#one',
+			'c',
+			'#two',
+			'a',
+			'd',
+		])
+	})
+
+	test('moves rows back among those with no head', () => {
+		expect(moveIntoBlock(rows, isHead, new Set(['c']), undefined)).toEqual([
+			'a',
+			'b',
+			'c',
+			'#one',
+			'd',
+			'#two',
+		])
 	})
 })

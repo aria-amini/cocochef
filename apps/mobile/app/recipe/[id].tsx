@@ -224,12 +224,7 @@ function Reader({ recipe }: { recipe: Recipe }) {
 					stepRows(recipe.steps).map((row) =>
 						row.kind === 'group' ? (
 							<View key={row.index} className="border-border border-b pb-2">
-								<View className="flex-row gap-3 pt-3 pb-1 pl-9">
-									<Text className="text-muted-foreground w-5 pt-0.5 text-sm font-semibold">
-										{row.label}
-									</Text>
-									<Text className="flex-1 font-bold">{row.text}</Text>
-								</View>
+								<Text className="pt-3 pb-1 font-bold">{row.text}</Text>
 								<View className="border-border ml-3 border-l pl-3">
 									{row.children.map((child) => (
 										<Step
@@ -488,9 +483,6 @@ function Step({
 			)}
 		>
 			<Tick on={done} />
-			<Text className="text-muted-foreground w-5 pt-0.5 text-sm font-semibold">
-				{label}
-			</Text>
 			<Text
 				className={twMerge(
 					'flex-1 leading-relaxed',

@@ -7,6 +7,7 @@ import {
 	type GroceryItem,
 	type Sorting,
 } from '@cocochef/shared/groceries/use-grocery-list'
+import { findInPantry } from '@cocochef/shared/pantry/foods'
 import { pantryCategoryLabels } from '@cocochef/shared/pantry/model'
 import { ingredientItemLook } from '@cocochef/shared/pantry/sprites'
 import { useKitchen } from '@cocochef/shared/pantry/use-kitchen'
@@ -169,7 +170,7 @@ function List({ saved }: { saved: GroceryItem[] }) {
 						<Text className="text-muted-foreground">add grocery item</Text>
 					</Pressable>
 				)}
-				{editing ? null : <RunningLow refresh={refresh} />}
+				{editing ? null : <RunningLow list={list} refresh={refresh} />}
 			</ScrollView>
 			{adding ? (
 				<GroceryComposer onAdd={list.add} onClose={() => setAdding(false)} />
@@ -202,7 +203,13 @@ function List({ saved }: { saved: GroceryItem[] }) {
 }
 
 // What the pantry says is low or out that isn't on the list yet.
-function RunningLow({ refresh }: { refresh: () => Promise<void> }) {
+function RunningLow({
+	list,
+	refresh,
+}: {
+	list: ReturnType<typeof useGroceryList>
+	refresh: () => Promise<void>
+}) {
 	const kitchen = useKitchen({
 		saved: usePantryList().data ?? [],
 		waiting: useWaiting(),
@@ -210,7 +217,9 @@ function RunningLow({ refresh }: { refresh: () => Promise<void> }) {
 	})
 
 	const short = byShortness(kitchen.kept).filter(
-		(item) => !kitchen.isListing(item) && !kitchen.lineOf(item),
+		(item) =>
+			!kitchen.lineOf(item) &&
+			!list.toFind.some((line) => findInPantry(line.text, [item])),
 	)
 
 	if (!short.length) return null
@@ -224,7 +233,12 @@ function RunningLow({ refresh }: { refresh: () => Promise<void> }) {
 				running low at home
 			</Text>
 			<View className="border-border bg-card overflow-hidden rounded-xl border">
-				<ShortList items={short} kitchen={kitchen} />
+				<ShortList
+					items={short}
+					kitchen={kitchen}
+					// Shown on the list at the tap, not once the server has it.
+					onAdd={(item) => list.add(item.name)}
+				/>
 			</View>
 		</View>
 	)
