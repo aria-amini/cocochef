@@ -102,7 +102,8 @@ export default defineRailway((ctx) => {
 		...site,
 		source: github('aria-amini/cocochef', {
 			branch: 'main',
-			checkSuites: false,
+			// Its deploy migrates the real site's database, so CI goes first.
+			checkSuites: true,
 		}),
 		// The site's own login can't change tables, so this step alone uses the
 		// one that can, and the running app starts without it.

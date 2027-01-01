@@ -4,12 +4,14 @@ import { breakingStatements } from './additive'
 
 describe('migrations two versions of the app can share', () => {
 	test.each([
-		'CREATE TABLE "a" ("id" text PRIMARY KEY);--> statement-breakpoint\nALTER TABLE "a" ADD CONSTRAINT "a_fk" FOREIGN KEY ("id") REFERENCES "b"("id");\nCREATE UNIQUE INDEX "a_i" ON "a" ("id");',
+		'CREATE TABLE "a" ("id" text PRIMARY KEY);--> statement-breakpoint\nALTER TABLE "a" ADD CONSTRAINT "a_fk" FOREIGN KEY ("id") REFERENCES "b"("id") ON DELETE CASCADE;\nCREATE UNIQUE INDEX "a_i" ON "a" ("id");',
 		'CREATE INDEX "b_i" ON "b" ("id");',
 		'ALTER TABLE "b" ADD COLUMN "note" text;',
 		'ALTER TABLE "b" ADD COLUMN "price" numeric(10, 2);',
 		`ALTER TABLE "b" ADD COLUMN "links" text[] DEFAULT '{}' NOT NULL;`,
-		'ALTER TABLE "b" ADD COLUMN "a_id" text;\nALTER TABLE "b" ADD CONSTRAINT "b_fk" FOREIGN KEY ("a_id") REFERENCES "a"("id");',
+		'ALTER TABLE "b" ADD COLUMN "a_id" text;\nALTER TABLE "b" ADD CONSTRAINT "b_fk" FOREIGN KEY ("a_id") REFERENCES "a"("id") ON DELETE SET NULL;',
+		'CREATE TABLE "a" ("id" text PRIMARY KEY);\nCREATE TABLE "c" ("a_id" text REFERENCES "a"("id"));',
+		`ALTER TABLE "b" ADD COLUMN "note" text DEFAULT 'a; b -- it''s, c' NOT NULL;`,
 		'-- allow-breaking: nothing has read it since #200\nALTER TABLE "b" DROP COLUMN "old";',
 	])('lets through %s', (sql) => {
 		expect(breakingStatements(sql)).toEqual([])
@@ -27,6 +29,15 @@ describe('migrations two versions of the app can share', () => {
 		'DROP TABLE "b";',
 		'UPDATE "b" SET "note" = null;',
 		'-- allow-breaking:\nDROP TABLE "b";',
+		`CREATE INDEX "b_i" ON "b" ((coalesce("note", '--'))); DROP TABLE "b";`,
+		`CREATE INDEX "b_i" ON "b" ((coalesce("note", E'\\''))); DROP TABLE "b"; --'`,
+		'CREATE INDEX "b_i" ON "b" ((coalesce("note", $$--$$))); DROP TABLE "b";',
+		'CREATE TABLE IF NOT EXISTS "b" ("id" text);\nALTER TABLE "b" DROP COLUMN "note";',
+		'ALTER TABLE "b" ADD COLUMN IF NOT EXISTS "a_id" text;\nALTER TABLE "b" ADD CONSTRAINT "b_fk" FOREIGN KEY ("a_id") REFERENCES "a"("id") ON DELETE CASCADE;',
+		'ALTER TABLE "b" ADD COLUMN "a_id" text;\nALTER TABLE "b" ADD CONSTRAINT "b_fk" FOREIGN KEY ("a_id") REFERENCES "a"("id") ON DELETE CASCADE, DROP COLUMN "old";',
+		'CREATE TABLE "c" ("b_id" text REFERENCES "b"("id"));',
+		'CREATE TABLE "c" ("b_id" text REFERENCES "b"("id") ON DELETE RESTRICT, "d_id" text REFERENCES "d"("id") ON DELETE CASCADE);',
+		'ALTER TABLE "b" ADD COLUMN "a_id" text;\nALTER TABLE "b" ADD CONSTRAINT "b_fk" FOREIGN KEY ("a_id") REFERENCES "a"("id");',
 	])('refuses %s', (sql) => {
 		expect(breakingStatements(sql)).toHaveLength(1)
 	})

@@ -10,7 +10,7 @@ const allowBreaking = /^\s*-- allow-breaking: \S/
 const name = String.raw`(?:"[^"]+"|\w+)`
 
 const createTable = new RegExp(
-	String.raw`^create table (?:if not exists )?(${name}) ?\(`,
+	String.raw`^create table (if not exists )?(${name}) ?\(`,
 	'i',
 )
 
@@ -22,7 +22,7 @@ const uniqueIndex = new RegExp(
 )
 
 const addColumn = new RegExp(
-	String.raw`^add column (?:if not exists )?(${name}) `,
+	String.raw`^add column (?!if not exists )(${name}) `,
 	'i',
 )
 
@@ -31,15 +31,58 @@ const foreignKey = new RegExp(
 	'i',
 )
 
+const reference = new RegExp(
+	String.raw`^ ?(${name}) ?(?:\([^()]*\))?(?: on update (?:no action|restrict|cascade))?( on delete (?:cascade|set null)\b)?`,
+	'i',
+)
+
 const alwaysSafe =
 	/^(create index|create extension|create type|create sequence|alter type \S+ add value) /i
+
+// The migration without its comments, and with its strings emptied, so nothing
+// inside either reads as SQL. Undefined if it uses quoting this can't follow.
+function bare(sql: string) {
+	let followed = true
+
+	const text = sql.replace(
+		/'(?:[^']|'')*'|"[^"]*"|--.*|\/\*|['"$]/g,
+		(token) => {
+			if (token.startsWith('--')) return ''
+
+			if (/^'[^\\]*'$/.test(token)) return "''"
+
+			if (/^"\w+"$/.test(token)) return token
+
+			followed = false
+
+			return token
+		},
+	)
+
+	return followed ? text : undefined
+}
+
+// A comma outside brackets starts a second change, which goes unread.
+const hasSecondChange = (change: string) =>
+	change.replace(/\([^()]*\)/g, '').includes(',')
+
+// Older code deletes rows without knowing what now points at them, so the
+// database has to clear the new rows or references itself.
+function blocksDeletes(statement: string, added: Set<string>) {
+	return statement
+		.split(/\breferences\b/i)
+		.slice(1)
+		.some((target) => {
+			const [, table = '', clears] = reference.exec(target) ?? []
+
+			return !clears && !added.has(table)
+		})
+}
 
 // A new column older code doesn't fill has to do without a value.
 function addsOptionalColumn(change: string) {
 	return (
 		/^add column /i.test(change) &&
-		// A comma outside brackets starts a second change, which goes unread.
-		!change.replace(/\([^()]*\)/g, '').includes(',') &&
 		!/ (unique|primary key|references|check)\b/i.test(change) &&
 		(!/ not null\b/i.test(change) || / default /i.test(change))
 	)
@@ -49,22 +92,26 @@ function addsOptionalColumn(change: string) {
 export function breakingStatements(sql: string) {
 	if (allowBreaking.test(sql)) return []
 
-	const statements = sql
-		.replace(/--.*$/gm, '')
+	const text = bare(sql)
+
+	if (text === undefined) return [sql.trim()]
+
+	const statements = text
 		.split(';')
 		.map((statement) => statement.replace(/\s+/g, ' ').trim())
 		.filter(Boolean)
 
-	// The tables this migration makes, and the columns it gives others.
+	// The tables this migration makes, and the columns it gives others. One made
+	// only `if not exists` may be older, so it doesn't count.
 	const added = new Set<string>()
 
 	return statements.filter((statement) => {
-		const created = createTable.exec(statement)?.[1]
+		const [, maybeOlder, created] = createTable.exec(statement) ?? []
 
 		if (created) {
-			added.add(created)
+			if (!maybeOlder) added.add(created)
 
-			return false
+			return blocksDeletes(statement, added)
 		}
 
 		if (alwaysSafe.test(statement)) return false
@@ -78,7 +125,11 @@ export function breakingStatements(sql: string) {
 
 		if (!table || !change) return true
 
+		if (blocksDeletes(change, added)) return true
+
 		if (added.has(table)) return false
+
+		if (hasSecondChange(change)) return true
 
 		// Older code leaves a new column empty, which any reference allows.
 		const linked = foreignKey.exec(change)?.[1]
@@ -87,7 +138,9 @@ export function breakingStatements(sql: string) {
 
 		if (!addsOptionalColumn(change)) return true
 
-		added.add(`${table}.${addColumn.exec(change)?.[1]}`)
+		const column = addColumn.exec(change)?.[1]
+
+		if (column) added.add(`${table}.${column}`)
 
 		return false
 	})

@@ -32,17 +32,14 @@ function api<T>(path: string) {
 
 type Commit = { sha: string; matched: boolean; message: string }
 
-// The commits nothing on the other branch stands in for. A revert is left out:
-// it's how a release goes without one feature, which comes back with the next.
+// The commits nothing on the other branch stands in for.
 function unmatched(commits: Commit[], other: Set<string>) {
 	return commits.filter(({ matched, message }) => {
 		const copied = /\(cherry picked from commit ([0-9a-f]{40})\)/.exec(
 			message,
 		)?.[1]
 
-		return (
-			!matched && !message.startsWith('Revert "') && !other.has(copied ?? '')
-		)
+		return !matched && !other.has(copied ?? '')
 	})
 }
 
@@ -61,6 +58,13 @@ function missing(from: string, into: string) {
 
 	return unmatched(commits, new Set(lines(git('rev-list', into))))
 }
+
+// On a release, a revert is how it goes without one feature, which comes back
+// with the next, so only main's reverts count as work.
+const isRevert = ({ message }: Commit) => message.startsWith('Revert "')
+
+const missingWork = (from: string, into: string) =>
+	missing(from, into).filter((commit) => !isRevert(commit))
 
 const describe = (commits: Commit[]) =>
 	commits
@@ -97,7 +101,18 @@ function cut(commit = 'origin/main') {
 
 	const commits = missing(sha, 'origin/production')
 
-	if (!commits.length) return console.log('Everything there is already live.')
+	const undone = missing('origin/production', sha).filter(isRevert)
+
+	if (!commits.length && !undone.length)
+		return console.log('Everything there is already live.')
+
+	const changes = [
+		describe(commits),
+		undone.length &&
+			`Brings back what the last release left out, by undoing:\n${describe(undone)}`,
+	]
+		.filter(Boolean)
+		.join('\n\n')
 
 	const day = new Intl.DateTimeFormat('en-CA', {
 		timeZone: 'America/New_York',
@@ -126,11 +141,11 @@ function cut(commit = 'origin/main') {
 		'--title',
 		`Release ${branch.slice('release/'.length)}`,
 		'--body',
-		`Goes live with \`vp run release:live\`, never the merge button.\n\n${describe(commits)}`,
+		`Goes live with \`vp run release:live\`, never the merge button.\n\n${changes}`,
 	)
 
 	run('gh', 'pr', 'comment', url, '--body', '@coderabbitai review')
-	console.log(`${url}\n${describe(commits)}`)
+	console.log(`${url}\n${changes}`)
 }
 
 function live(dryRun: boolean) {
@@ -172,14 +187,14 @@ function live(dryRun: boolean) {
 			problems.push(`CI hasn't passed: ${job}.`)
 	}
 
-	const fixes = missing(head, 'origin/main')
+	const fixes = missingWork(head, 'origin/main')
 
 	if (fixes.length)
 		problems.push(
 			`The next release would undo these, which aren't on main:\n${describe(fixes)}`,
 		)
 
-	const lost = missing('origin/production', head)
+	const lost = missingWork('origin/production', head)
 
 	if (lost.length)
 		problems.push(
