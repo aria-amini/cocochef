@@ -21,9 +21,16 @@ in the root `package.json` from the root, and other `vp` commands, such as
 Varlock resolves the env from `.env.schema`, whose comments say where each
 secret comes from: OpenBao, set up by
 [aria-amini/infra](https://github.com/aria-amini/infra). Deploys freeze the
-resolved env at build time; `railway.toml` says how, and why Railway's Skipped
-Builds stays off. Railway's PR previews run the real build, so CI doesn't build.
-Tests and CI never load the development env.
+resolved env at build time; `.railway/railway.ts` says how, and why Railway's
+Skipped Builds stays off. Railway's PR previews run the real build, so CI
+doesn't build. Tests and CI never load the development env.
+
+`.railway/railway.ts` declares the whole Railway project, but deploys don't read
+it. After changing it, run `railway config plan --environment <name>` and then
+`railway config apply` with the same flag, for `staging` and `production`. Never
+apply a plan that deletes something you meant to keep. New PR environments copy
+staging, so one that is already open keeps its old settings. CLI 5.62.1 is too
+old for that flag; 5.91.2 works.
 
 Some recipe sites refuse datacenter addresses, so link imports fall back to a
 relay on a home connection (`src/lib/import/relay.ts`, reached through
