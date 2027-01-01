@@ -6,7 +6,7 @@ import {
 import { usePlanWrites } from '@cocochef/shared/cooking/use-plans'
 import { findInPantry } from '@cocochef/shared/pantry/foods'
 import { foodToUseSoon } from '@cocochef/shared/pantry/use-soon'
-import { ShoppingCartIcon, TimerIcon, TrashIcon } from '@phosphor-icons/react'
+import { TimerIcon, TrashIcon } from '@phosphor-icons/react'
 import { Link, useRouter } from '@tanstack/react-router'
 import { toast } from 'sonner'
 
@@ -16,6 +16,7 @@ import {
 	pageFromHome,
 	stepsFromHome,
 } from '@/components/dish-card'
+import { CountBubble } from '@/components/grocery-badge'
 import type { KitchenFood } from '@/components/kitchen-glance'
 import { RecipeMenu } from '@/components/recipe-menu'
 import { SiteName } from '@/components/site-icon'
@@ -33,7 +34,8 @@ export function RecipeUpNext({
 	planned: Planned
 	foods: readonly KitchenFood[]
 }) {
-	const { stage, skipping, askedSince, keep, drop } = useInProgressRow(planned)
+	const { stage, listed, skipping, askedSince, keep, drop } =
+		useInProgressRow(planned)
 
 	return (
 		<section aria-labelledby="up-next">
@@ -45,8 +47,8 @@ export function RecipeUpNext({
 						</h3>
 						<SiteName url={planned.sourceUrl} name={planned.siteName} />
 						<div aria-live="polite">
-							{/* What's to buy is on the button. */}
-							{stage && stage.at !== 'buy' ? (
+							{/* What's on the list is on its button. */}
+							{stage && !(stage.at === 'buy' && listed) ? (
 								<StageBadge stage={stage} />
 							) : null}
 						</div>
@@ -86,70 +88,67 @@ export function RecipeUpNext({
 						</Button>
 					</div>
 				) : null}
-				<div className="mt-auto grid gap-3">
-					{stage ? (
-						<NextStep recipeId={planned.recipeId} stage={stage} size="lg" />
-					) : null}
-				</div>
+				{stage ? (
+					<NextStep
+						recipeId={planned.recipeId}
+						stage={stage}
+						listed={listed}
+						size="lg"
+					/>
+				) : null}
 			</DishCard>
 		</section>
 	)
 }
 
-// What a dinner's button does: to the grocery list while there's food to buy, with
-// cooking it anyway beside that, and then to its steps.
+// Where a dinner's buttons go: its recipe, and the grocery list while it has
+// food for it, which is next, so it's the solid one. With none listed yet, the
+// recipe's page is where it's added. Neither starts anything: cooking
+// starts on the recipe's own page.
 export function NextStep({
 	recipeId,
 	stage,
+	listed,
 	size = 'default',
 }: {
 	recipeId: string
 	stage: Stage
+	// How much of its food is waiting on the list.
+	listed: number
 	size?: 'default' | 'lg'
 }) {
-	const plans = usePlanWrites()
-
 	if (stage.at === 'cooking')
 		return (
-			<Link {...stepsFromHome(recipeId)} className={buttonVariants({ size })}>
-				keep cooking
-			</Link>
+			<div className="mt-auto grid">
+				<Link {...stepsFromHome(recipeId)} className={buttonVariants({ size })}>
+					keep cooking
+				</Link>
+			</div>
 		)
 
-	// Started as it opens, from the top, where its food is got ready.
-	const start = () =>
-		void plans.start(recipeId).catch(() => {
-			toast.error("couldn't save that — try again")
-		})
-
-	if (stage.at === 'ready')
-		return (
-			<Link
-				{...pageFromHome(recipeId)}
-				onClick={start}
-				className={buttonVariants({ size })}
-			>
-				cook
-			</Link>
-		)
+	const buying = stage.at === 'buy' && listed > 0
 
 	return (
-		<div className="flex gap-2">
-			<Link
-				to="/groceries"
-				className={buttonVariants({ size, className: 'min-w-0 flex-1' })}
-			>
-				<ShoppingCartIcon weight="bold" aria-hidden />
-				shop
-				<span className="font-normal">· {stage.label}</span>
-			</Link>
+		<div className="mt-auto flex flex-wrap gap-2">
 			<Link
 				{...pageFromHome(recipeId)}
-				onClick={start}
-				className={buttonVariants({ variant: 'outline', size })}
+				className={buttonVariants({
+					size,
+					variant: buying ? 'outline' : 'default',
+					className: 'flex-1',
+				})}
 			>
-				cook
+				go to recipe
 			</Link>
+			{buying ? (
+				<Link
+					to="/groceries"
+					className={buttonVariants({ size, className: 'flex-1' })}
+				>
+					go to groceries
+					<CountBubble count={listed} />
+				</Link>
+			) : null}
 		</div>
 	)
 }

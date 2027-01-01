@@ -1,12 +1,16 @@
-[plugins]
-vite-plus = "https://github.com/markmals/mise-vite-plus"
-
 [tools]
 node = "24"
-vite-plus = "latest"
+"npm:vite-plus" = "latest"
+pnpm = "12"
 uv = "latest"
 jq = "latest"
 gum = "latest"
+
+# The npm `vp` runs tests and checks with its own copies of the tools, which
+# fails every test. Once packages are installed, this puts the project's own
+# `vp` first; the one above is only for the first `vp i`.
+[env]
+_.path = ["node_modules/.bin"]
 
 [tasks.bootstrap]
 description = "Bootstrap a fresh clone"

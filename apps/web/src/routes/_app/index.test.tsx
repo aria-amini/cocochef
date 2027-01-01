@@ -73,6 +73,7 @@ vi.mock('@/lib/groceries/server', () => ({
 	renameGrocery: vi.fn(),
 	deleteGrocery: home.deleteGrocery,
 	clearCheckedGroceries: vi.fn(),
+	clearGroceries: vi.fn(),
 	restoreCart: vi.fn(),
 	leaveGrocery: vi.fn(),
 }))
@@ -316,7 +317,7 @@ describe('home', () => {
 
 		await expect.element(before.screen.getByText('green chili')).toBeVisible()
 		await expect
-			.element(before.screen.getByRole('link', { name: 'shop · 1 to buy' }))
+			.element(before.screen.getByRole('link', { name: /^go to groceries/ }))
 			.toHaveAttribute('href', '/groceries')
 		await expectPageScreenshot(before.screen.container, 'home-shopping')
 		await before.screen.unmount()
@@ -329,10 +330,10 @@ describe('home', () => {
 		const { screen } = await renderRoute({ path: '/', session })
 
 		await expect
-			.element(screen.getByRole('link', { name: /^shop/ }))
+			.element(screen.getByRole('link', { name: /^go to groceries/ }))
 			.not.toBeInTheDocument()
 		await expect
-			.element(screen.getByRole('link', { name: 'cook', exact: true }))
+			.element(screen.getByRole('link', { name: 'go to recipe', exact: true }))
 			.toHaveAttribute('href', '/recipes/chili')
 	})
 

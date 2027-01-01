@@ -18,6 +18,7 @@ import { createRecipeForUser } from '@/lib/recipes/repository'
 import {
 	addGroceriesForUser,
 	clearCheckedGroceriesForUser,
+	clearGroceriesForUser,
 	countWaitingGroceriesForUser,
 	deleteGroceryForUser,
 	joinGroceryForUser,
@@ -508,6 +509,42 @@ describe('groceries', () => {
 			expect((await recipeLinesForUser(userId, pasta, db)).going).toEqual([
 				lemon!.id,
 			])
+		})
+
+		test('clears the whole list into nowhere, and puts it back as it was', async ({
+			db,
+		}) => {
+			const userId = await seedUser(db)
+			const other = await seedUser(db)
+			const pasta = await seedRecipe(db, userId, 'pasta')
+
+			await addGroceriesForUser(
+				userId,
+				[{ text: 'lemon', recipeIds: [pasta] }],
+				db,
+			)
+			const [basil] = await lines(db, userId, ['basil'])
+			await lines(db, other, ['milk'])
+			await setGroceryCheckedForUser(userId, basil!.id, true, db)
+
+			const { undo } = await clearGroceriesForUser(userId, db)
+
+			expect(await listGroceriesForUser(userId, db)).toEqual([])
+			expect(await levelOf(db, userId, 'basil')).toBeUndefined()
+			expect(await listGroceriesForUser(other, db)).toHaveLength(1)
+
+			await restoreCartForUser(userId, undo, db)
+
+			const back = await listGroceriesForUser(userId, db)
+
+			const named = (text: string) => back.find((item) => item.text === text)
+
+			expect(back).toHaveLength(2)
+			expect(named('basil')?.checkedAt).toBeTruthy()
+			expect(named('lemon')).toMatchObject({
+				checkedAt: null,
+				recipes: [{ title: 'pasta' }],
+			})
 		})
 
 		test('makes one item of two lines for the same food', async ({ db }) => {

@@ -1,3 +1,4 @@
+import type { Planned } from '@cocochef/shared/cooking/use-in-progress-row'
 import { ingredientCategory } from '@cocochef/shared/recipes/ingredient-groups'
 import { idleHome } from '@tests/support/fixtures/home-now'
 import { renderRoute } from '@tests/support/render/route'
@@ -60,6 +61,7 @@ const kept = vi.hoisted(() => {
 vi.mock('@/lib/pantry/server', async (importOriginal) => ({
 	...(await importOriginal<typeof import('@/lib/pantry/server')>()),
 	listPantry: () => Promise.resolve(kept.items),
+	pantryOnHand: async () => [],
 }))
 
 // The list's link while shared, and the list as a link to it shows it.
@@ -75,6 +77,12 @@ const sharing = vi.hoisted(() => {
 })
 
 const token = 'nh-zfpoKW06Rdyg_Z_BONw'
+
+const cleared = vi.hoisted(() => {
+	const items: Item[] = []
+
+	return { items }
+})
 
 vi.mock('@/lib/groceries/server', () => ({
 	getMyGroceryShare: async () => sharing.link,
@@ -148,8 +156,25 @@ vi.mock('@/lib/groceries/server', () => ({
 			undo: { lines: [], topped: [], made: [] },
 		}
 	},
-	restoreCart: () => Promise.resolve([]),
+	// What it hands back holds the lines, which undo puts back.
+	clearGroceries: async () => {
+		cleared.items = list.items
+		list.items = []
+
+		return { undo: { lines: [], topped: [], made: [] } }
+	},
+	restoreCart: async () => {
+		list.items = [...list.items, ...cleared.items]
+
+		return []
+	},
 	leaveGrocery: vi.fn(),
+}))
+
+// The dinners the list is for.
+const dinners = vi.hoisted(() => ({
+	plans: new Array<Planned>(),
+	start: vi.fn(async () => ({ putAway: 0 })),
 }))
 
 // Home, where a finished shop ends.
@@ -158,7 +183,8 @@ vi.mock('@/lib/home/server', () => ({ homeNow: async () => idleHome }))
 vi.mock('@/lib/cooking/server', async (importOriginal) => ({
 	...(await importOriginal<typeof import('@/lib/cooking/server')>()),
 	getCooking: async () => null,
-	listInProgress: async () => [],
+	listInProgress: async () => dinners.plans,
+	startCook: dinners.start,
 }))
 
 vi.mock('@/lib/discover/server', () => ({
@@ -206,6 +232,8 @@ describe('groceries', () => {
 		list.clear.held = undefined
 		list.stocked.length = 0
 		kept.items = []
+		dinners.plans = []
+		cleared.items = []
 		sharing.link = null
 		sharing.shown = null
 	})
@@ -225,7 +253,7 @@ describe('groceries', () => {
 			.not.toBeInTheDocument()
 		// Nothing in the cart, so nothing to clear.
 		await expect
-			.element(screen.getByRole('button', { name: 'clear ticked' }))
+			.element(screen.getByRole('button', { name: 'done shopping' }))
 			.not.toBeInTheDocument()
 		await expectPageScreenshot(screen.container, 'groceries-empty')
 
@@ -263,7 +291,7 @@ describe('groceries', () => {
 			.toBeVisible()
 		// Nothing is ticked yet, so there is nothing to clear.
 		await expect
-			.element(screen.getByRole('button', { name: 'clear ticked' }))
+			.element(screen.getByRole('button', { name: 'done shopping' }))
 			.not.toBeInTheDocument()
 		await expectPageScreenshot(screen.container, 'groceries')
 
@@ -503,7 +531,7 @@ describe('groceries', () => {
 			session,
 		})
 
-		await screen.getByRole('button', { name: 'clear ticked' }).click()
+		await screen.getByRole('button', { name: 'done shopping' }).click()
 
 		await expect
 			.element(screen.getByText('put 2 foods in your pantry'))
@@ -516,11 +544,71 @@ describe('groceries', () => {
 		expect(router.state.location.pathname).toBe('/groceries')
 
 		await screen.getByRole('checkbox', { name: '1 onion' }).click()
-		await screen.getByRole('button', { name: 'clear ticked' }).click()
+		await screen.getByRole('button', { name: 'done shopping' }).click()
 		// Home's code is loaded here for the first time, which takes a while.
 		await expect
 			.poll(() => router.state.location.pathname, { timeout: 10_000 })
 			.toBe('/')
+	})
+
+	test('clears the whole list once asked, putting nothing in the pantry, with undo', async () => {
+		list.items = [make('milk', { checkedAt: new Date() }), make('1 onion')]
+
+		const { screen } = await renderRoute({ path: '/groceries', session })
+		const clear = screen.getByRole('button', { name: 'clear all' })
+
+		const asked = page.getByRole('dialog', { name: 'clear the whole list?' })
+
+		await clear.click()
+		await asked.getByRole('button', { name: 'keep it' }).click()
+		await expect.element(asked).not.toBeInTheDocument()
+		expect(list.items).toHaveLength(2)
+
+		await clear.click()
+		await asked.getByRole('button', { name: 'clear all' }).click()
+		await expect
+			.element(screen.getByRole('heading', { name: 'nothing to buy' }))
+			.toBeVisible()
+		expect(list.stocked).toEqual([])
+
+		await page.getByRole('button', { name: 'undo' }).click()
+		await expect
+			.element(screen.getByRole('heading', { name: '1 to buy' }))
+			.toBeVisible()
+	})
+
+	test('offers to start the dinner a finished shop was for', async () => {
+		list.items = [
+			make('1 onion', {
+				recipes: [{ id: 'chili', title: 'green chili' }],
+			}),
+		]
+		dinners.plans = [
+			{
+				recipeId: 'chili',
+				title: 'green chili',
+				ingredients: ['1 onion'],
+				steps: [],
+				skipped: [],
+				plannedAt: new Date(),
+				cooking: false,
+				imageUrl: null,
+				sourceUrl: null,
+				siteName: undefined,
+			},
+		]
+
+		const { screen, router } = await renderRoute({
+			path: '/groceries',
+			session,
+		})
+
+		await screen.getByRole('checkbox', { name: '1 onion' }).click()
+		await screen.getByRole('button', { name: 'done shopping' }).click()
+		await expect.element(screen.getByText('has all its food')).toBeVisible()
+		expect(router.state.location.pathname).toBe('/groceries')
+		await screen.getByRole('link', { name: 'start cooking' }).click()
+		await expect.poll(() => dinners.start.mock.calls).toHaveLength(1)
 	})
 
 	test('clearing the list stays where the cook went meanwhile', async () => {
@@ -538,7 +626,7 @@ describe('groceries', () => {
 			session,
 		})
 
-		await screen.getByRole('button', { name: 'clear ticked' }).click()
+		await screen.getByRole('button', { name: 'done shopping' }).click()
 		// The kitchen waits for the list to settle, so its page is still loading.
 		void router.navigate({ to: '/pantry' })
 		await expect.poll(() => router.state.location.pathname).toBe('/pantry')

@@ -1,12 +1,15 @@
 import { describe, expect, test } from 'vite-plus/test'
 
+import { stepRows } from './step-groups'
 import {
 	addStepSection,
 	dropStep,
 	type StepRow,
 	joinStep,
 	leaveStep,
+	rowsFromSteps,
 	splitStep,
+	storedSteps,
 } from './step-rows'
 
 const row = (id: string): StepRow => ({
@@ -84,12 +87,26 @@ describe('writing steps', () => {
 	const texts = (edited: { rows: { text: string }[] } | undefined) =>
 		edited?.rows.map((row) => row.text)
 
-	test('splits a step where the caret is, past its sub-steps', () => {
-		expect(texts(splitStep(rows, rows[0]!, 4, 4))).toEqual([
-			'boil',
-			'salt it',
-			'the pasta',
-			'drain',
+	test('breaks a line, then splits the step there, past its sub-steps', () => {
+		const broken = splitStep(rows, rows[0]!, 4, 4)
+
+		expect(texts(broken)).toEqual(['boil\n the pasta', 'salt it', 'drain'])
+		expect(broken?.caret).toEqual({ id: 'a', at: 5 })
+
+		const split = splitStep(broken!.rows, broken!.rows[0]!, 5, 5)
+
+		expect(texts(split)).toEqual(['boil', 'salt it', 'the pasta', 'drain'])
+	})
+
+	test('keeps the line breaks of a sub-step when it is read back', () => {
+		const stored = storedSteps([rows[0]!, step('b', 'salt it\nwell', true)])
+
+		expect(rowsFromSteps(stored)[1]).toMatchObject({
+			text: 'salt it\nwell',
+			nested: true,
+		})
+		expect(stepRows(stored)).toMatchObject([
+			{ kind: 'group', children: [{ text: 'salt it\nwell' }] },
 		])
 	})
 

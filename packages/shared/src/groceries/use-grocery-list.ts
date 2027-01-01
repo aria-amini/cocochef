@@ -12,6 +12,7 @@ import { toast } from 'sonner'
 import {
 	addGroceries,
 	clearCheckedGroceries,
+	clearGroceries,
 	deleteGrocery,
 	joinGrocery,
 	type listGroceries,
@@ -42,6 +43,7 @@ type Change =
 	| { kind: 'share'; id: string; text: string; recipes: Item['recipes'] }
 	| { kind: 'remove'; id: string }
 	| { kind: 'clear' }
+	| { kind: 'empty' }
 
 // The list as it will be once a change lands, shown at once so a tick in the
 // store never waits on the network.
@@ -88,6 +90,8 @@ function applyChange(items: Item[], change: Change): Item[] {
 			return items.filter((item) => item.id !== change.id)
 		case 'clear':
 			return items.filter((item) => !item.checkedAt)
+		case 'empty':
+			return []
 	}
 }
 
@@ -335,6 +339,29 @@ export function useGroceryList(saved: Item[], refresh: () => Promise<void>) {
 		return cleared
 	}
 
+	// The whole list goes in one tap, ticked or not, and the toast can put it
+	// back. None of it was bought, so the pantry hears nothing.
+	function clearAll() {
+		if (clearing.current) return
+
+		const all = items
+
+		const cleared = change({ kind: 'empty' }, async () => {
+			const { undo } = await clearGroceries()
+
+			undoToast(
+				clearedWords(0),
+				() =>
+					void change({ kind: 'add', items: all }, async () => {
+						await restoreCart({ data: undo })
+					}),
+			)
+		})
+
+		clearing.current = cleared
+		void cleared.finally(() => (clearing.current = undefined))
+	}
+
 	function add(text: string) {
 		const same = items.find((item) => sameItem(item.text) === sameItem(text))
 
@@ -482,6 +509,7 @@ export function useGroceryList(saved: Item[], refresh: () => Promise<void>) {
 		setSorting,
 		check,
 		clearTicked,
+		clearAll,
 		leaving,
 		add,
 		addFor,

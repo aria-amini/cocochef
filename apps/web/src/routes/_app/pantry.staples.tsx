@@ -330,7 +330,7 @@ function Shelves() {
 					}
 					title={asked.name}
 					initialFocus={() =>
-						document.querySelector<HTMLElement>('[data-sheet-done]')
+						document.querySelector<HTMLElement>('[data-sheet-start]')
 					}
 					onClose={() => setAskedId(undefined)}
 				>

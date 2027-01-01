@@ -9,6 +9,7 @@ import {
 	planCook,
 	startCook,
 	unfinishCook,
+	updateCooking,
 } from '@/lib/cooking/server'
 
 import { groceryCountKey } from '../groceries/added'
@@ -24,7 +25,7 @@ export type Plan = {
 // progress.
 export const plansKey = ['plans'] as const
 
-const planKey = (recipeId: string) => [...plansKey, 'recipe', recipeId]
+export const planKey = (recipeId: string) => [...plansKey, 'recipe', recipeId]
 
 // Whether a recipe is in progress, and what's skipped for it while it is.
 export function usePlan(recipeId: string, enabled: boolean) {
@@ -123,15 +124,19 @@ export function usePlanWrites() {
 		)
 	}
 
-	// On the stove, and in progress if it wasn't, with what was skipped for it
-	// still skipped.
-	async function start(recipeId: string) {
+	// On the stove or off it, and in progress either way, with what was skipped
+	// for it still skipped.
+	async function stove(
+		recipeId: string,
+		active: boolean,
+		send: () => Promise<void>,
+	) {
 		const key = [...cookingKey, recipeId]
 
 		await client.cancelQueries({ queryKey: key })
 		client.setQueryData<{ active: boolean; checked: string[] } | null>(
 			key,
-			(now) => ({ checked: [], ...now, active: true }),
+			(now) => ({ checked: [], ...now, active }),
 		)
 
 		await write(
@@ -140,12 +145,21 @@ export function usePlanWrites() {
 				skipped: [],
 				plannedAt: new Date(),
 			},
-			() =>
-				startAhead(recipeId, async () => {
-					await startCook({ data: { recipeId } })
-				}),
+			() => startAhead(recipeId, send),
 		)
 	}
+
+	const start = (recipeId: string) =>
+		stove(recipeId, true, async () => {
+			await startCook({ data: { recipeId } })
+		})
+
+	// Off the stove for now: still one of the dinners, with its groceries and
+	// what was ticked.
+	const pause = (recipeId: string) =>
+		stove(recipeId, false, async () => {
+			await updateCooking({ data: { recipeId, action: 'pause' } })
+		})
 
 	const drop = (recipeId: string) =>
 		write(recipeId, null, async () => {
@@ -175,9 +189,22 @@ export function usePlanWrites() {
 			await planCook({ data: { recipeId, ...before, groceries } })
 		})
 
-	// Back as it was: in progress with its skips and its day, or off it.
-	const restore = (recipeId: string, before: Plan | null) =>
-		before ? plan(recipeId, before.skipped, before.plannedAt) : drop(recipeId)
+	// Back as it was: in progress with its skips and its day, or off it. On the
+	// stove since, it stays: taking back what came before doesn't end a cook.
+	async function restore(recipeId: string, before: Plan | null) {
+		if (before) {
+			await plan(recipeId, before.skipped, before.plannedAt)
+
+			return
+		}
+
+		const cooking = client.getQueryData<{ active: boolean } | null>([
+			...cookingKey,
+			recipeId,
+		])
+
+		if (!cooking?.active) await drop(recipeId)
+	}
 
 	// Cooked: off what's in progress, and the food it used up out of the pantry,
 	// or out of the cart when it never got there. Hands back how things stood,
@@ -203,7 +230,17 @@ export function usePlanWrites() {
 		)
 	}
 
-	return { plan, start, drop, remove, putBack, restore, finish, unfinish }
+	return {
+		plan,
+		start,
+		pause,
+		drop,
+		remove,
+		putBack,
+		restore,
+		finish,
+		unfinish,
+	}
 }
 
 type LetGo = NonNullable<Awaited<ReturnType<typeof dropPlan>>>['groceries']

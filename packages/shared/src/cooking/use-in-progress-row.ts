@@ -82,6 +82,8 @@ export function useInProgressRow(planned: Planned) {
 					planned.cooking,
 				)
 			: undefined,
+		// How much of what's to buy is on the list already.
+		listed: shop.waiting,
 		skipping: skippingLine(
 			shop.rows.flatMap((row) =>
 				// Home after all, it goes in.

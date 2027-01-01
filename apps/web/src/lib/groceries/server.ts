@@ -10,6 +10,7 @@ import { sharedGroceriesInput } from '@/lib/sharing/schema'
 import {
 	addGroceriesForUser,
 	clearCheckedGroceriesForUser,
+	clearGroceriesForUser,
 	countWaitingGroceriesForUser,
 	deleteGroceryForUser,
 	joinGroceryForUser,
@@ -130,6 +131,12 @@ export const clearCheckedGroceries = createServerFn({ method: 'POST' }).handler(
 		clearCheckedGroceriesForUser(await requireAccountId('keep a grocery list')),
 )
 
+// Empties the list, ticked or not, and leaves the pantry alone.
+export const clearGroceries = createServerFn({ method: 'POST' }).handler(
+	async () =>
+		clearGroceriesForUser(await requireAccountId('keep a grocery list')),
+)
+
 const putAway = z.object({
 	lines: z
 		.array(
@@ -139,7 +146,7 @@ const putAway = z.object({
 				brand: pantryBrand.nullish(),
 				recipes: z.array(z.string().min(1)).max(20),
 				madeFor: z.array(z.string().min(1)).max(20).optional(),
-				checkedAt: z.iso.datetime(),
+				checkedAt: z.iso.datetime().nullable(),
 				createdAt: z.iso.datetime(),
 			}),
 		)
@@ -161,7 +168,7 @@ const putAway = z.object({
 	made: z.array(z.string().min(1)).max(500),
 })
 
-// Takes a put-away back: the cart as it was, and the pantry as it stood.
+// Takes a clear back: the lines as they were, and the pantry as it stood.
 export const restoreCart = createServerFn({ method: 'POST' })
 	.validator(putAway)
 	.handler(async ({ data }) =>

@@ -1,66 +1,38 @@
 # cocochef
 
-## Tech
+**[cocochef.ariaamini.com](https://cocochef.ariaamini.com)**
 
-- **TanStack Start** — full-stack meta-framework for React (competitor to
-  Next.js)
-- **React, TailwindCSS, shadcn** — UI
-- **Vite+ (`vp`)** — unified toolchain bundling vitest, oxlint, oxfmt, and
-  TypeScript; use `vp` instead of `npm`/`vite`
-- **Drizzle, Postgres** — database
-- **Varlock** — environment variable management, loaded via
-  `varlock run -- <command>`; secrets resolve from OpenBao
-- **mise** — runtime and tool version manager (`mise.toml`)
+Find a recipe, shop for what you're missing, and cook it. cocochef keeps your
+recipes, your pantry and your grocery list together, on the web and on iPhone.
 
-## Local Development
+![A recipe being shopped for, its grocery list, and the pantry](.github/screenshots.webp)
 
-Prerequisites:
+- `apps/web`: the website, and the server behind both apps. TanStack Start,
+  React, Tailwind, shadcn, Drizzle and Postgres.
+- `apps/mobile`: the iPhone app, built with Expo.
+- `packages/shared`: the rules and hooks both apps use.
 
-- [mise](https://mise.jdx.dev/getting-started.html)
-- [Docker](https://www.docker.com/)
+## Run it
+
+You need [mise](https://mise.jdx.dev/getting-started.html),
+[Docker](https://www.docker.com/), and a development token for
+[OpenBao](https://github.com/aria-amini/infra), which holds the secrets.
 
 ```sh
-# https://mise.jdx.dev/getting-started.html
-curl https://mise.run | sh
-
-# activate mise (pick bash or zsh):
-#
-# bash
-echo 'eval "$(~/.local/bin/mise activate bash)"' >> ~/.bashrc
-source ~/.bashrc
-#
-# zsh
-echo 'eval "$(~/.local/bin/mise activate zsh)"' >> ~/.zshrc
-source ~/.zshrc
-
-git clone <repo-url>
+git clone https://github.com/aria-amini/cocochef
 cd cocochef
 mise run bootstrap
-
-# dev server
 vp run dev
 ```
 
-## Environment Variables
+`vp check` lints and type-checks, and `vp run test` runs the tests.
 
-Managed by [varlock](https://varlock.dev); `apps/web/.env.schema` defines what
-is required per environment. Deployed environments (`.env.preview`,
-`.env.production`) read secrets from OpenBao at build time (`vaultSecret()`) and
-freeze them with `varlock freeze`. Railway needs `OPENBAO_ADDR`, `VAULT_ROLE_ID`
-and `VAULT_SECRET_ID` (from `mise run onboard cocochef` in
-[aria-amini/infra](https://github.com/aria-amini/infra)) plus
-`_VARLOCK_ENV_KEY`. Local development reads the shared development Google client
-from OpenBao: run `mise run dev-token` in infra to write
-`~/.config/openbao/.env.dev`; bootstrap stops if it is missing. Everything else
-points at the docker services via `.env.development.local`, regenerated per jj
-workspace by `mise-tasks/bootstrap.ts`. Put your own overrides in
-`apps/web/.env.development.local`: the one at the root, which bootstrap writes,
-does not win over `.env.development`.
+[AGENTS.md](AGENTS.md) says how the rest works, from local data to releases.
 
-## Services
+## Credit
 
-- **GitHub** — source control
-- **Railway** — hosting and Postgres
-- **Cloudflare** — DNS/CDN
-- **Sentry** — error monitoring
-- **OpenBao** — secrets manager (self-hosted, see aria-amini/infra)
+Made by [Aria Amini](https://github.com/aria-amini). Food photos are from
+[TheMealDB](https://www.themealdb.com), icons are
+[Phosphor](https://phosphoricons.com), and the type is
+[Figtree](https://github.com/erikdkennedy/figtree). Recipes belong to the sites
+they came from, and each links back to its own.

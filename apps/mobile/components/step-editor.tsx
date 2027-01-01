@@ -137,7 +137,9 @@ export function StepEditor({
 							return
 						}
 
-						if (!text.includes('\n')) {
+						// A step can hold line breaks of its own; only more of them is a
+						// list pasted in.
+						if (text.split('\n').length <= row.text.split('\n').length) {
 							update(row.id, { text })
 
 							return

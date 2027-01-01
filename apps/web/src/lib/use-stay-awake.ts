@@ -1,11 +1,11 @@
 import { useEffect } from 'react'
 
-// Keeps the screen lit while it's mounted, where the browser can. The browser
+// Keeps the screen lit while it's mounted and on, where the browser can. The browser
 // lets go whenever the page is out of sight, so it's asked again on the way
 // back.
-export function useStayAwake() {
+export function useStayAwake(on = true) {
 	useEffect(() => {
-		if (!('wakeLock' in navigator)) return
+		if (!on || !('wakeLock' in navigator)) return
 
 		let lock: WakeLockSentinel | undefined
 		let over = false
@@ -31,5 +31,5 @@ export function useStayAwake() {
 			document.removeEventListener('visibilitychange', ask)
 			void lock?.release()
 		}
-	}, [])
+	}, [on])
 }

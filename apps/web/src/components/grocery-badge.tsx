@@ -30,6 +30,17 @@ const badgeClassName =
 
 const shownCount = (waiting: number) => (waiting > 99 ? '99+' : waiting)
 
+// A number beside the words that lead to the list, with words of its own for a
+// screen reader.
+export const CountBubble = ({ count }: { count: number }) => (
+	<>
+		<span aria-hidden className={cn(badgeClassName, 'bg-card text-foreground')}>
+			{shownCount(count)}
+		</span>
+		<span className="sr-only">({count} to buy)</span>
+	</>
+)
+
 // How much there is to buy, to follow the tab's name: a number to see beside it,
 // unless the tab's icon has it, and words for a screen reader.
 export function GroceryCount({ onIcon = false }: { onIcon?: boolean }) {
@@ -37,18 +48,10 @@ export function GroceryCount({ onIcon = false }: { onIcon?: boolean }) {
 
 	if (!waiting) return null
 
-	return (
-		<>
-			{onIcon ? null : (
-				<span
-					aria-hidden
-					className={cn(badgeClassName, 'bg-card text-foreground')}
-				>
-					{shownCount(waiting)}
-				</span>
-			)}
-			<span className="sr-only">({waiting} to buy)</span>
-		</>
+	return onIcon ? (
+		<span className="sr-only">({waiting} to buy)</span>
+	) : (
+		<CountBubble count={waiting} />
 	)
 }
 

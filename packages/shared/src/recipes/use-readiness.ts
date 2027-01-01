@@ -8,6 +8,7 @@ import {
 	deleteGrocery,
 	joinGrocery,
 	leaveGrocery,
+	restoreCart,
 	setGroceryChecked,
 } from '@/lib/groceries/server'
 import {
@@ -20,6 +21,7 @@ import {
 
 import {
 	type Plan,
+	planKey,
 	plansKey,
 	usePlan,
 	usePlanWrites,
@@ -332,7 +334,9 @@ function useShopTaps(recipeId: string) {
 	const listed = (row: Row) => !!row.onList || sent.has(row.line)
 
 	const home = (row: Row) =>
-		!listed(row) && !gone.has(row.line) && (row.home || kept.has(row.line))
+		!listed(row) &&
+		!gone.has(row.line) &&
+		(row.home || !!row.carted || kept.has(row.line))
 
 	return { send, out, keep, plan, said, listed, home, refresh }
 }
@@ -357,12 +361,23 @@ export function useFoodMarks(recipeId: string, shop: RecipeShop) {
 		new Map<string, { have: boolean; undo: TakeBack; assumed: boolean }>(),
 	)
 
+	// Just left out of the recipe, or wanted again, until the plan says so too.
+	const [skips, setSkips] = useState<ReadonlyMap<string, boolean>>(
+		() => new Map(),
+	)
+
+	const isSkipped = (row: Row) =>
+		skips.get(row.line) ?? !!plan.data?.skipped.includes(row.line)
+
 	const here = (row: Row) =>
 		tapped.get(row.line) ?? (row.onList ? row.onList.inCart : taps.home(row))
 
 	async function save(row: Row, have: boolean) {
-		if (row.onList) {
-			const { id } = row.onList
+		// In a cart or on its way to one, the list keeps it.
+		const line = row.onList ?? row.carted
+
+		if (line) {
+			const { id } = line
 
 			await inTurn(() => setGroceryChecked({ data: { id, checked: have } }))
 
@@ -401,6 +416,9 @@ export function useFoodMarks(recipeId: string, shop: RecipeShop) {
 
 		try {
 			await save(row, have)
+
+			// Had after all, it's used too.
+			if (have && isSkipped(row)) await setSkipped(row, false)
 		} catch {
 			toast.error("couldn't save that — try again")
 		}
@@ -417,6 +435,140 @@ export function useFoodMarks(recipeId: string, shop: RecipeShop) {
 			return rest
 		})
 	}
+
+	// Left out of the recipe, or not. Each goes on top of the last, as a plan is
+	// saved whole and two foods can be left out at once. Hands back how to undo it,
+	// which leaves the rest as they are.
+	const lastSkip = useRef<Promise<unknown>>(Promise.resolve())
+
+	function setSkipped(row: Row, skip: boolean): Promise<TakeBack | undefined> {
+		const saving = lastSkip.current.then(async () => {
+			const before = client.getQueryData<Plan | null>(planKey(recipeId))
+
+			if (!before) return undefined
+
+			const rest = before.skipped.filter((line) => line !== row.line)
+
+			const saved = await taps.plan(skip ? [...rest, row.line] : rest, before)
+
+			return (
+				saved &&
+				(async () => {
+					await setSkipped(row, !skip)
+				})
+			)
+		})
+
+		lastSkip.current = saving.catch(() => undefined)
+
+		return saving
+	}
+
+	// Each change shows at once, one at a time for each food.
+	async function changeSkip(
+		row: Row,
+		skip: boolean,
+		change: () => Promise<void>,
+	) {
+		if (skips.has(row.line)) return
+
+		setSkips((now) => new Map(now).set(row.line, skip))
+
+		try {
+			await change()
+		} catch {
+			toast.error("couldn't save that — try again")
+		}
+
+		await taps.refresh()
+		setSkips((now) => {
+			const rest = new Map(now)
+			rest.delete(row.line)
+
+			return rest
+		})
+	}
+
+	// Not used this time: off the list, if it's still to buy, and not asked for
+	// again. A line another recipe wants too stays for that one. Undo puts it back
+	// as it was.
+	const leaveOut = (row: Row) =>
+		changeSkip(row, true, async () => {
+			const was = row.onList?.inCart ? undefined : row.onList
+
+			if (was)
+				await inTurn(async () => {
+					if (wantedElsewhere(was))
+						await leaveGrocery({
+							data: { id: was.id, recipeId, text: was.text },
+						})
+					else await deleteGrocery({ data: { id: was.id } })
+				})
+
+			const unskip = await setSkipped(row, true)
+
+			// Not left out, so it's still to buy.
+			if (!unskip) {
+				if (was) await inTurn(() => putBack(was))
+
+				return
+			}
+
+			undoToast(
+				`not using ${row.name}`,
+				() =>
+					void (async () => {
+						if (was) await inTurn(() => putBack(was))
+						await unskip()
+					})()
+						.catch(() => toast.error("couldn't undo that — try again"))
+						.finally(() => void taps.refresh()),
+			)
+		})
+
+	const wantedElsewhere = (line: NonNullable<Row['onList']>) =>
+		line.recipes.some((recipe) => recipe.id !== recipeId)
+
+	async function putBack(line: NonNullable<Row['onList']>) {
+		const { id, text, brand, recipes, createdAt } = line
+
+		if (wantedElsewhere(line)) {
+			await joinGrocery({ data: { id, recipeIds: [recipeId], text } })
+
+			return
+		}
+
+		await restoreCart({
+			data: {
+				lines: [
+					{
+						id,
+						text,
+						brand,
+						recipes: recipes.map((recipe) => recipe.id),
+						madeFor: recipes.flatMap((recipe) =>
+							recipe.made ? [recipe.id] : [],
+						),
+						checkedAt: null,
+						createdAt: new Date(createdAt).toISOString(),
+					},
+				],
+				topped: [],
+				made: [],
+			},
+		})
+	}
+
+	// Used after all: back with the rest, and on the list while they're being
+	// bought.
+	const useAfterAll = (row: Row, buying: boolean) =>
+		changeSkip(row, false, async () => {
+			// Undoing that it was left out would list it twice.
+			toast.dismiss('undo')
+
+			if (!buying || row.home || row.onList || (await taps.send([row])))
+				await setSkipped(row, false)
+		})
 
 	// Two lines of one food are each their own, but a line the shop left out as a
 	// repeat goes by the food's. Nothing is known with no account to know it.
@@ -436,12 +588,12 @@ export function useFoodMarks(recipeId: string, shop: RecipeShop) {
 		if (here(row))
 			return row.assumed && !tapped.has(row.line) ? 'staple' : 'have'
 
-		if (row.onList) return 'listed'
+		if (isSkipped(row)) return 'skipped'
 
-		return plan.data?.skipped.includes(row.line) ? 'skipped' : 'need'
+		return row.onList ? 'listed' : 'need'
 	}
 
-	return { find, standing, mark }
+	return { find, standing, mark, isSkipped, leaveOut, useAfterAll }
 }
 
 // Add is the pill's alone, before the pantry knows anything.
@@ -456,7 +608,7 @@ export function readinessOf(
 	const listed = rows.filter((row) => row.onList)
 
 	const buying = rows.filter(
-		(row) => !row.onList && !row.home && !skips.has(row.line),
+		(row) => !row.onList && !row.home && !row.carted && !skips.has(row.line),
 	)
 
 	if (buying.length)
@@ -516,7 +668,9 @@ export function useReadiness(recipeId: string, shop: RecipeShop) {
 	// What was just said to be home leads, so the cook sees where it went.
 	const inPantry = [
 		...shop.rows.filter(homed),
-		...shop.rows.filter((row) => taps.home(row) && !out(row) && !homed(row)),
+		...shop.rows.filter(
+			(row) => taps.home(row) && !row.carted && !out(row) && !homed(row),
+		),
 	]
 
 	const toBuy = shop.rows.filter(
