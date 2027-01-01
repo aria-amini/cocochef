@@ -25,6 +25,12 @@ function loadWhole(href: string) {
 	else window.location.assign(url)
 }
 
+let stale = false
+
+// Whether a code file failed to load. Asking again in the same page gets the
+// same failure; only loading the page whole gets past it.
+export const codeIsStale = () => stale
+
 // A deploy replaces the app's code files, and a tab opened before it still
 // asks for the old ones, which are gone, so the page it was opening never
 // shows. TanStack Router reloads for this only once per error message in a
@@ -32,8 +38,6 @@ function loadWhole(href: string) {
 // stayed broken from its second deploy on. Once a file fails, the page being
 // opened, and every one after it, opens as a full load with the new code.
 export function loadNewCodeAfterDeploys(router: AnyRouter) {
-	let stale = false
-
 	window.addEventListener('vite:preloadError', () => {
 		stale = true
 
