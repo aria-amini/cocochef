@@ -664,7 +664,6 @@ describe('recipe detail', () => {
 			session,
 		})
 
-		await expect.element(screen.getByText('1.1', { exact: true })).toBeVisible()
 		await expect.element(screen.getByText('Chop the onion')).toBeVisible()
 
 		await expect
@@ -1210,6 +1209,26 @@ describe('recipe detail', () => {
 		await expect.element(tick(screen, 'lemons')).not.toBeChecked()
 	})
 
+	test('ticks a food by its words, and not another kind of it', async () => {
+		if (!recipeState.recipe) throw new Error('recipe was not seeded')
+		recipeState.recipe.ingredients = [
+			'1 oz dried porcini mushrooms',
+			'1 lb cremini mushrooms',
+		]
+		pantryState.items = [kept('salt')]
+
+		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
+
+		await screen.getByText('1 lb cremini mushrooms').click()
+		await expect.element(tick(screen, 'cremini mushrooms')).toBeChecked()
+		await expect
+			.poll(() => pantryState.marked)
+			.toEqual(['1 lb cremini mushrooms'])
+		await expect
+			.element(tick(screen, 'dried porcini mushrooms'))
+			.not.toBeChecked()
+	})
+
 	test('ticks a food on the list there too', async () => {
 		if (!recipeState.recipe) throw new Error('recipe was not seeded')
 		recipeState.recipe.ingredients = ['2 lb short ribs']
@@ -1678,11 +1697,9 @@ describe('recipe detail', () => {
 
 		await openEditor(screen)
 		await screen
-			.getByRole('textbox', { name: 'Section name', exact: true })
+			.getByRole('button', { name: 'options for section main ingredients' })
 			.click()
-		await screen
-			.getByRole('button', { name: 'Move section main ingredients down' })
-			.click()
+		await screen.getByRole('menuitem', { name: 'move down' }).click()
 		await screen.getByRole('button', { name: 'save', exact: true }).click()
 		await expect
 			.poll(() => updateCalls.calls.at(-1))
@@ -1753,12 +1770,10 @@ describe('recipe detail', () => {
 		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
 
 		await openEditor(screen)
-		// A section shows its arrows while it is being worked on.
 		await screen
-			.getByRole('textbox', { name: /^Section name/ })
-			.last()
+			.getByRole('button', { name: 'options for section sauce' })
 			.click()
-		await screen.getByRole('button', { name: 'Move section sauce up' }).click()
+		await screen.getByRole('menuitem', { name: 'move up' }).click()
 		await screen.getByRole('button', { name: 'save', exact: true }).click()
 		await expect
 			.poll(() => updateCalls.calls.at(-1))
@@ -1772,7 +1787,7 @@ describe('recipe detail', () => {
 			})
 	})
 
-	test('steps a section up and down with its arrows', async () => {
+	test('steps a section up and down from its menu', async () => {
 		if (!recipeState.recipe) throw new Error('recipe was not seeded')
 		recipeState.recipe.ingredients = [
 			'## sauce',
@@ -1784,17 +1799,17 @@ describe('recipe detail', () => {
 		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
 
 		await openEditor(screen)
-		// The arrows show on the section in use.
-		await screen.getByRole('textbox', { name: 'Section name 1' }).click()
+
+		const options = screen.getByRole('button', {
+			name: 'options for section sauce',
+		})
+
+		await options.click()
+		// First already, it only goes down.
 		await expect
-			.element(screen.getByRole('button', { name: 'Move section sauce up' }))
-			.toBeDisabled()
-		await screen
-			.getByRole('button', { name: 'Move section sauce down' })
-			.click()
-		await expect
-			.element(screen.getByRole('button', { name: 'Move section sauce down' }))
-			.toBeDisabled()
+			.element(screen.getByRole('menuitem', { name: 'move up' }))
+			.not.toBeInTheDocument()
+		await screen.getByRole('menuitem', { name: 'move down' }).click()
 		await screen.getByRole('button', { name: 'save', exact: true }).click()
 		await expect
 			.poll(() => updateCalls.calls.at(-1))

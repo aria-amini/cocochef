@@ -55,6 +55,16 @@ export function ListAddRow({
 	)
 }
 
+// Where a row's handle sits. With a mouse it is a gutter on the left that shows
+// as the row is pointed at. On a touch screen it is always there, on the right
+// under the thumb, and gives its place to the row's other controls while the
+// row is being written.
+export const handleSlotClassName =
+	'relative w-7 shrink-0 self-stretch pointer-coarse:order-last pointer-coarse:w-11 pointer-coarse:group-has-[input:focus]/row:hidden pointer-coarse:group-has-[textarea:focus]/row:hidden'
+
+export const handleClassName =
+	'absolute inset-0 size-auto opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100'
+
 // A row's own controls, there when the row is in use: hovered, or holding
 // focus. A press keeps focus in the row's field, so the controls stay put
 // until the press lands; Tab still reaches them in order.
@@ -75,8 +85,27 @@ export function RowAction({
 			aria-label={label}
 			disabled={disabled}
 			onPointerDown={(event) => event.preventDefault()}
+			// A phone takes the caret out of the row before it sends the click, and
+			// the control goes with it. The finger lifting is the press, unless it
+			// slid off the control or scrolled the page.
+			onTouchEnd={(event) => {
+				const touch = event.changedTouches[0]
+
+				if (!touch || !event.cancelable) return
+				const box = event.currentTarget.getBoundingClientRect()
+
+				if (
+					touch.clientX < box.left ||
+					touch.clientX > box.right ||
+					touch.clientY < box.top ||
+					touch.clientY > box.bottom
+				)
+					return
+				event.preventDefault()
+				onClick()
+			}}
 			onClick={onClick}
-			className="text-muted-foreground hover:text-foreground disabled:text-muted-foreground/30 pointer-events-none grid size-11 shrink-0 place-items-center opacity-0 transition-opacity group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:opacity-100"
+			className="text-muted-foreground hover:text-foreground disabled:text-muted-foreground/30 pointer-events-none grid size-11 shrink-0 place-items-center opacity-0 transition-opacity group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:hidden pointer-coarse:group-has-[input:focus]:grid pointer-coarse:group-has-[textarea:focus]:grid"
 		>
 			{children}
 		</button>
