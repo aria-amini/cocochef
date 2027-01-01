@@ -243,7 +243,7 @@ export const popularRecipes = createServerFn({ method: 'GET' }).handler(
 		)
 
 		return {
-			// The bubbles offer what all of cocochef holds, not only these few.
+			// The bubbles offer what every shared recipe is, not only these few.
 			counts,
 			results: await withStock(
 				await withMealTags([...shared, ...lead].map(fromShared)),

@@ -16,7 +16,7 @@ export const keepEarlyTap = `(() => {
 			else requestAnimationFrame(press)
 		}
 		setTimeout(() => {
-			if (started()) return
+			if (started() || last === button) return
 			last = button
 			press()
 		})

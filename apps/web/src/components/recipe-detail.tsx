@@ -6,6 +6,7 @@ import {
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { lazy, Suspense, useEffect, useState } from 'react'
+import { toast } from 'sonner'
 
 import { useHideTabBar } from '@/components/app-nav'
 import { useEditShared } from '@/components/edit-shared-button'
@@ -194,6 +195,7 @@ function RecipeTools({
 									onSelect: () =>
 										void import('@/components/recipe-transfer').then(
 											({ exportRecipe }) => exportRecipe(recipe),
+											() => toast.error("couldn't export that — try again"),
 										),
 								},
 							]

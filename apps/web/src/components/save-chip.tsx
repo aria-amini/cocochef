@@ -33,7 +33,7 @@ export function SaveChip({
 				toggle()
 			}}
 			className={cn(
-				'bg-card border-border absolute -top-2 -left-2 z-10 grid size-8 place-items-center rounded-full border shadow-md transition before:absolute before:-inset-1.5 hover:scale-110 press-95 md:size-9',
+				'bg-card border-border absolute -top-2 -left-2 z-10 grid size-8 place-items-center rounded-full border shadow-md transition before:absolute before:-inset-1.5 hover:scale-110 active:scale-95 md:size-9',
 				saved
 					? 'text-kitchen-eggplant border-kitchen-eggplant/40'
 					: 'text-foreground hover:border-foreground/40',
