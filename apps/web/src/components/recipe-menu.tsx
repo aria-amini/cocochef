@@ -10,6 +10,8 @@ export type RecipeMenuItem = {
 	icon: Icon
 	onSelect: () => void
 	disabled?: boolean | undefined
+	// Set off from those above it by a line.
+	apart?: boolean
 }
 
 // What can be done to a recipe, folded behind one quiet "⋯" across from the
@@ -59,17 +61,22 @@ export function RecipeMenu({
 			<Menu.Portal>
 				<Menu.Positioner className="z-50" align="end" sideOffset={6}>
 					<Menu.Popup className="floating bg-background flex w-52 flex-col overflow-hidden py-1 outline-none">
-						{items.map(({ key, label, icon: ItemMark, onSelect, disabled }) => (
-							<Menu.Item
-								key={key}
-								disabled={disabled}
-								onClick={onSelect}
-								className="data-highlighted:bg-kitchen-yolk/40 flex min-h-11 w-full cursor-default items-center gap-2.5 px-3 text-sm font-semibold outline-none select-none data-disabled:opacity-50"
-							>
-								<ItemMark size={16} weight="bold" aria-hidden />
-								<span className="min-w-0 truncate">{label}</span>
-							</Menu.Item>
-						))}
+						{items.map(
+							({ key, label, icon: ItemMark, onSelect, disabled, apart }) => (
+								<Menu.Item
+									key={key}
+									disabled={disabled}
+									onClick={onSelect}
+									className={cn(
+										'data-highlighted:bg-kitchen-yolk/40 flex min-h-11 w-full cursor-default items-center gap-2.5 px-3 text-sm font-semibold outline-none select-none data-disabled:opacity-50',
+										apart && 'border-border border-t',
+									)}
+								>
+									<ItemMark size={16} weight="bold" aria-hidden />
+									<span className="min-w-0 truncate">{label}</span>
+								</Menu.Item>
+							),
+						)}
 					</Menu.Popup>
 				</Menu.Positioner>
 			</Menu.Portal>

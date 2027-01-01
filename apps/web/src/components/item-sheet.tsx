@@ -24,6 +24,20 @@ function useWide() {
 	)
 }
 
+// Told of every element that comes or goes, so a row drawn anew is found.
+const subscribePage = (notify: () => void) => {
+	const observer = new MutationObserver(notify)
+	observer.observe(document.body, { childList: true, subtree: true })
+
+	return () => observer.disconnect()
+}
+
+// A toast floats over the sheet: dismissing one, or its undo, isn't a tap
+// outside.
+const onToast = (event: Event) =>
+	event.target instanceof Element &&
+	!!event.target.closest('[data-sonner-toaster]')
+
 // Which root the sheet rendered, so its done button closes the right one.
 const SheetMode = createContext<'popover' | 'dialog'>('dialog')
 
@@ -53,6 +67,10 @@ export function ItemSheet({
 }) {
 	const wide = useWide()
 
+	// A change made here can move the food's row to another part of the page,
+	// as a new element: the popover goes with it.
+	const row = useSyncExternalStore(subscribePage, anchor, () => null)
+
 	// Closed, focus goes back to the row it opened from, where the cook was.
 	const backToRow = () => {
 		const row = anchor()
@@ -78,18 +96,19 @@ export function ItemSheet({
 
 	// A row folded out of sight leaves nothing to open beside: the sheet
 	// opens instead.
-	if (wide && anchor())
+	if (wide && row)
 		return (
 			<Popover.Root
 				open
 				modal="trap-focus"
 				onOpenChange={(open, details) => {
-					if (!open) onClose(details.reason === 'escape-key')
+					if (!open && !onToast(details.event))
+						onClose(details.reason === 'escape-key')
 				}}
 			>
 				<Popover.Portal>
 					<Popover.Positioner
-						anchor={anchor}
+						anchor={row}
 						side="bottom"
 						align="start"
 						sideOffset={4}
@@ -122,7 +141,8 @@ export function ItemSheet({
 		<Dialog.Root
 			open
 			onOpenChange={(open, details) => {
-				if (!open) onClose(details.reason === 'escape-key')
+				if (!open && !onToast(details.event))
+					onClose(details.reason === 'escape-key')
 			}}
 		>
 			<Dialog.Portal>
@@ -145,18 +165,16 @@ export function ItemSheetDone({
 	ref,
 	className,
 	children,
-	...rest
 }: {
 	ref?: React.Ref<HTMLButtonElement>
 	className?: string
 	children: React.ReactNode
-	'data-sheet-done'?: boolean
 }) {
 	const Close =
 		useContext(SheetMode) === 'popover' ? Popover.Close : Dialog.Close
 
 	return (
-		<Close ref={ref} className={className} {...rest}>
+		<Close ref={ref} className={className}>
 			{children}
 		</Close>
 	)
