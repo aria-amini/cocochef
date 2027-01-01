@@ -15,7 +15,7 @@ export function AppName({ big = false }: { big?: boolean }) {
 			/>
 			{/* A tablet's header has room for the tabs or the word, not both. */}
 			<span className={cn(!big && 'md:hidden lg:inline')}>cocochef</span>
-			{ENV.APP_ENV === 'beta' ? (
+			{ENV.RAILWAY_ENVIRONMENT_NAME === 'beta' ? (
 				<Badge size="small" tone="beta">
 					beta
 				</Badge>

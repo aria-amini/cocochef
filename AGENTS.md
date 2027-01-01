@@ -27,7 +27,7 @@ doesn't build. Tests and CI never load the development env.
 
 `.railway/railway.ts` declares the whole Railway project, but deploys don't read
 it. After changing it, run `railway config plan --environment <name>` and then
-`railway config apply` with the same flag, for `staging` and `production`. Never
+`railway config apply` with the same flag, for each environment it names. Never
 apply a plan that deletes something you meant to keep.
 
 Some recipe sites refuse datacenter addresses, so link imports fall back to a
@@ -57,29 +57,31 @@ had them, run `vp config`, or git skips the hook silently.
 
 ## Releases
 
-`main` is the beta site, https://cocochef.beta.ariaamini.com, and `production`
-is the real one. Both use production's database, so a bug on beta reaches real
-kitchens: put a change to how data is saved or deleted through a review before
-it merges.
+`main` is the beta site and `production` is the real one. Beta is a Railway
+environment of its own, with a copy of the real site's data that
+`vp run beta:refresh` replaces with the latest backup, so nothing done there
+lasts or reaches the real site.
 
-- A pull request merges to `main` on green CI, without CodeRabbit. One with a
-  migration needs its approval too, and may only add what the real site can
-  ignore (`src/db/additive.ts`). Drop a column once neither site reads it.
-- `vp run release:cut` freezes `main` as `release/<date>` and asks CodeRabbit to
-  review it against `production`. Later merges wait for the next one.
-- Fix what it finds on `main` first, then `git cherry-pick -x` the squashed
-  commit onto the release branch. To leave a feature out, `git revert` it there.
-- `vp run release:live` puts an approved release on the real site. Never merge a
-  release with GitHub's button: a squash would part the two branches. Only run
-  it when Aria says to.
+- A pull request merges to `main` on green CI, without CodeRabbit.
+- To cut a release, freeze `main` as one commit on top of `production`, then
+  open a pull request from it to `production` that lists what's new, and ask
+  CodeRabbit to review it. Work merged later waits for the next release.
 
-The beta site's login can't change tables (`scripts/beta-login.sql`). Its deploy
-migrates with production's own login, which the running app never gets.
+  ```sh
+  git fetch origin
+  git push origin "$(git commit-tree 'origin/main^{tree}' -p origin/production -m 'Release <date>'):refs/heads/release/<date>"
+  ```
+
+- Fix what the review finds on `main` first, then `git cherry-pick -x` it onto
+  the release branch.
+- Once CodeRabbit approves and CI is green, squash-merge it, but only when Aria
+  says to. Never commit to `production` any other way: the next release would
+  undo it. To take a release back, revert its commit there and on `main`.
 
 Each night the home server copies production's database to `~/backups/cocochef`
 and checks that the copy restores (`mise-tasks/backup.sh`; the timer is in
 Aria's dotfiles). The copies hold every cook's private data and the key opens
-production, so never use either for other work.
+production, so use them only for this and `vp run beta:refresh`.
 
 ## Phone app
 

@@ -21,10 +21,10 @@ const tabBarOffset = 'calc(5rem + env(safe-area-inset-bottom))'
 export const Route = createRootRouteWithContext<{
 	queryClient: QueryClient
 }>()({
-	// The beta site shows the same public pages as the real one, so it stays out
-	// of search engines.
+	// Beta shows the same public pages as the real site, so it and the previews
+	// stay out of search engines.
 	headers: () =>
-		ENV.APP_ENV === 'beta'
+		ENV.APP_ENV === 'preview'
 			? { 'X-Robots-Tag': 'noindex, nofollow' }
 			: undefined,
 	head: () => ({
