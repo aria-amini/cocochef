@@ -413,7 +413,6 @@ export function keptOnHand(name: string, category: PantryCategory) {
 const basics = new Set([
 	'olive oil',
 	'vegetable oil',
-	'butter',
 	'flour',
 	'sugar',
 	'baking soda',

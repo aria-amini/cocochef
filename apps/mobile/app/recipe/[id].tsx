@@ -1,3 +1,5 @@
+import { useMake } from '@cocochef/shared/cooking/use-make'
+import { useTicks } from '@cocochef/shared/cooking/use-ticks'
 import { ingredientItemLook } from '@cocochef/shared/pantry/sprites'
 import { shortDuration } from '@cocochef/shared/recipes/duration'
 import { mealsOf, recipeEffort } from '@cocochef/shared/recipes/effort'
@@ -12,14 +14,16 @@ import {
 	checkableStepIndexes,
 	stepRows,
 } from '@cocochef/shared/recipes/step-groups'
+import { useFoodMarks } from '@cocochef/shared/recipes/use-readiness'
 import { useRecipeShop } from '@cocochef/shared/recipes/use-recipe-shop'
 import { useSaveRecipe } from '@cocochef/shared/recipes/use-save'
 import { Image } from 'expo-image'
 import { useKeepAwake } from 'expo-keep-awake'
 import { Redirect, Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { ArrowsOutSimpleIcon, StarIcon, XIcon } from 'phosphor-react-native'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import {
+	Alert,
 	Linking,
 	Modal,
 	Pressable,
@@ -31,8 +35,9 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import { twMerge } from 'tailwind-merge'
 
 import { DoneCooking } from '~/components/done-cooking'
+import { FoodStatus } from '~/components/food-status'
 import { Menu } from '~/components/menu'
-import { IngredientsHeading } from '~/components/readiness'
+import { NextForRecipe } from '~/components/readiness'
 import { useRecipeRefresh } from '~/components/recipe-editor'
 import { RecipePicture } from '~/components/recipe-picture'
 import { RecipeShareSheet } from '~/components/recipe-share'
@@ -72,14 +77,13 @@ export default function RecipeScreen() {
 	return <Notice>you can’t open this recipe. it may be private or gone.</Notice>
 }
 
-const nothing: ReadonlySet<string> = new Set()
-
 function Reader({ recipe }: { recipe: Recipe }) {
-	// What's ticked is told by its place, so new lines start unticked.
-	const lines = JSON.stringify([recipe.ingredients, recipe.steps])
-	const [ticked, setTicked] = useState({ lines, items: nothing })
-	const checked = ticked.lines === lines ? ticked.items : nothing
 	const shop = useRecipeShop(recipe.id, recipe.ingredients)
+	const { checked, toggle, cooking } = useTicks(recipe.id, shop.signedIn)
+	const foods = useFoodMarks(recipe.id, shop)
+	const { making, known, make } = useMake(recipe.id, shop)
+	// Asked once a visit, as on the website.
+	const offered = useRef(false)
 	const router = useRouter()
 	const refresh = useRecipeRefresh()
 	const letGo = useLetGo()
@@ -87,14 +91,19 @@ function Reader({ recipe }: { recipe: Recipe }) {
 	const [sharing, setSharing] = useState(false)
 	const shareable = recipe.owned && !!recipe.finalizedAt
 
-	const toggle = (item: string) =>
-		setTicked((current) => {
-			const next = new Set(current.lines === lines ? current.items : nothing)
+	const offer = () => {
+		if (!known || making || offered.current) return
+		offered.current = true
 
-			if (!next.delete(item)) next.add(item)
-
-			return { lines, items: next }
-		})
+		Alert.alert(
+			'making this?',
+			"it goes on home with your dinners, and you can add what's missing to your groceries.",
+			[
+				{ text: 'not now', style: 'cancel' },
+				{ text: 'make this', onPress: () => void make() },
+			],
+		)
+	}
 
 	// Every step ticked off: the cook is most likely done.
 	const steps = checkableStepIndexes(recipe.steps)
@@ -154,9 +163,18 @@ function Reader({ recipe }: { recipe: Recipe }) {
 						className="mb-3 size-24"
 					/>
 				)}
+			</View>
+			<View className="flex-row items-start gap-3">
+				<Text
+					accessibilityRole="header"
+					className="flex-1 text-2xl font-bold tracking-tight"
+				>
+					{recipe.title}
+				</Text>
 				{recipe.owned ? null : (
 					<SaveChip
 						title={recipe.title}
+						beside
 						saved={save.saved}
 						busy={save.updating || letGo.isPending}
 						onPress={() => {
@@ -167,16 +185,13 @@ function Reader({ recipe }: { recipe: Recipe }) {
 					/>
 				)}
 			</View>
-			<Text
-				accessibilityRole="header"
-				className="text-2xl font-bold tracking-tight"
-			>
-				{recipe.title}
-			</Text>
 			{author ? (
 				<Text className="text-muted-foreground mt-1 text-sm">{author}</Text>
 			) : null}
 			<Facts recipe={recipe} />
+			<View className="mt-5">
+				<NextForRecipe recipeId={recipe.id} shop={shop} />
+			</View>
 
 			{sharing ? (
 				<RecipeShareSheet
@@ -186,15 +201,20 @@ function Reader({ recipe }: { recipe: Recipe }) {
 			) : null}
 
 			<View className="mt-8">
-				<IngredientsHeading recipeId={recipe.id} shop={shop} />
+				<Text accessibilityRole="header" className="text-lg font-semibold">
+					ingredients
+				</Text>
 				<View className="mt-2">
 					{recipe.ingredients.length ? (
 						ingredientViewRows(
 							recipe.ingredients,
 							false,
 							recipe.ingredientCategories,
-						).map((row) =>
-							row.kind === 'heading' ? (
+						).map((row) => {
+							const food =
+								row.kind === 'ingredient' ? foods.find(row.text) : undefined
+
+							return row.kind === 'heading' ? (
 								<Text
 									key={row.key}
 									accessibilityRole="header"
@@ -206,11 +226,23 @@ function Reader({ recipe }: { recipe: Recipe }) {
 								<Ingredient
 									key={row.key}
 									text={row.text}
+									cooking={cooking}
 									done={checked.has(`i${row.index}`)}
 									onPress={() => toggle(`i${row.index}`)}
-								/>
-							),
-						)
+								>
+									{food ? (
+										<FoodStatus
+											name={food.name}
+											standing={foods.standing(food)}
+											onMark={(have) => {
+												void foods.mark(food, have)
+												offer()
+											}}
+										/>
+									) : null}
+								</Ingredient>
+							)
+						})
 					) : (
 						<Text className="py-4 text-sm font-semibold">
 							no ingredients yet
@@ -232,6 +264,7 @@ function Reader({ recipe }: { recipe: Recipe }) {
 											nested
 											label={child.label}
 											text={child.text}
+											cooking={cooking}
 											done={checked.has(`s${child.index}`)}
 											onPress={() => toggle(`s${child.index}`)}
 										/>
@@ -243,6 +276,7 @@ function Reader({ recipe }: { recipe: Recipe }) {
 								key={row.index}
 								label={row.label}
 								text={row.text}
+								cooking={cooking}
 								done={checked.has(`s${row.index}`)}
 								onPress={() => toggle(`s${row.index}`)}
 							/>
@@ -251,7 +285,9 @@ function Reader({ recipe }: { recipe: Recipe }) {
 				) : (
 					<Text className="py-4 text-sm font-semibold">no steps yet</Text>
 				)}
-				<DoneCooking recipeId={recipe.id} shop={shop} stepsDone={stepsDone} />
+				{cooking ? (
+					<DoneCooking recipeId={recipe.id} shop={shop} stepsDone={stepsDone} />
+				) : null}
 			</Section>
 
 			{recipe.sourceNotes ? (
@@ -425,26 +461,27 @@ function Facts({ recipe }: { recipe: Recipe }) {
 	)
 }
 
+// Ticked once it's prepped, while it's cooking. Before then, its children say
+// whether it's here.
 function Ingredient({
 	text,
-	done,
+	cooking,
+	done: ticked,
 	onPress,
+	children,
 }: {
 	text: string
+	cooking: boolean
 	done: boolean
 	onPress: () => void
+	children?: ReactNode
 }) {
 	const { main, detail } = splitIngredientDetails(abbreviateUnits(text))
+	const done = cooking && ticked
+	const row = 'border-border min-h-11 flex-row items-start gap-3 border-b py-3'
 
-	return (
-		<Pressable
-			accessibilityRole="checkbox"
-			accessibilityLabel={text}
-			accessibilityState={{ checked: done }}
-			onPress={onPress}
-			className="border-border min-h-11 flex-row items-start gap-3 border-b py-3"
-		>
-			<Tick on={done} />
+	const words = (
+		<>
 			<Sprite look={ingredientItemLook(text)} size={24} />
 			<View className="flex-1">
 				<Text className={twMerge(done && 'text-muted-foreground line-through')}>
@@ -454,6 +491,27 @@ function Ingredient({
 					<Text className="text-muted-foreground text-sm">{detail}</Text>
 				) : null}
 			</View>
+		</>
+	)
+
+	if (!cooking)
+		return (
+			<View className={row}>
+				{words}
+				{children}
+			</View>
+		)
+
+	return (
+		<Pressable
+			accessibilityRole="checkbox"
+			accessibilityLabel={`prepped ${text}`}
+			accessibilityState={{ checked: done }}
+			onPress={onPress}
+			className={row}
+		>
+			<Tick on={done} />
+			{words}
 		</Pressable>
 	)
 }
@@ -461,26 +519,41 @@ function Ingredient({
 function Step({
 	label,
 	text,
+	cooking,
 	done,
 	nested = false,
 	onPress,
 }: {
 	label: string
 	text: string
+	cooking: boolean
 	done: boolean
 	nested?: boolean
 	onPress: () => void
 }) {
+	const row = twMerge(
+		'min-h-11 flex-row items-start gap-3',
+		nested ? 'py-2' : 'border-border border-b py-3',
+	)
+
+	// A number until it's cooking, and then a tick.
+	if (!cooking)
+		return (
+			<View className={row}>
+				<Text className="text-muted-foreground w-6 text-sm leading-relaxed font-semibold tabular-nums">
+					{label}
+				</Text>
+				<Text className="flex-1 leading-relaxed">{text}</Text>
+			</View>
+		)
+
 	return (
 		<Pressable
 			accessibilityRole="checkbox"
 			accessibilityLabel={`step ${label}: ${text}`}
 			accessibilityState={{ checked: done }}
 			onPress={onPress}
-			className={twMerge(
-				'min-h-11 flex-row items-start gap-3',
-				nested ? 'py-2' : 'border-border border-b py-3',
-			)}
+			className={row}
 		>
 			<Tick on={done} />
 			<Text

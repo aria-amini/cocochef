@@ -337,21 +337,25 @@ function useShopTaps(recipeId: string) {
 	return { send, out, keep, plan, said, listed, home, refresh }
 }
 
-// Which of a recipe's foods the cook has. A tick says so, and nothing else: food
-// goes on the grocery list by the button that adds it. One already on the list
-// is ticked there too.
-export function useFoodTicks(recipeId: string) {
+// Which of a recipe's foods the cook has. They say so, and nothing else: food goes
+// on the grocery list by the button that adds it. One already on the list is ticked
+// there too.
+export function useFoodMarks(recipeId: string, shop: RecipeShop) {
 	const client = useQueryClient()
 	const taps = useShopTaps(recipeId)
+	const plan = usePlan(recipeId, shop.signedIn)
 
 	// As just tapped, until the list and the pantry say so too.
 	const [tapped, setTapped] = useState<ReadonlyMap<string, boolean>>(
 		() => new Map(),
 	)
 
-	// How to take back each food's last tap here, so a slip leaves the pantry as
-	// it was, and which way it went.
-	const slips = useRef(new Map<string, { have: boolean; undo: TakeBack }>())
+	// How to take back what was last said of each food here, so a slip leaves the
+	// pantry as it was, and which way it went. One only taken to be home before is
+	// no answer to go back to.
+	const slips = useRef(
+		new Map<string, { have: boolean; undo: TakeBack; assumed: boolean }>(),
+	)
 
 	const here = (row: Row) =>
 		tapped.get(row.line) ?? (row.onList ? row.onList.inCart : taps.home(row))
@@ -368,23 +372,30 @@ export function useFoodTicks(recipeId: string) {
 		const slip = slips.current.get(row.line)
 		slips.current.delete(row.line)
 
-		// Changed in the sheet since, a tap the same way again is its own.
-		if (slip && slip.have !== have) {
-			await slip.undo()
+		// Changed in the sheet since, the same said again is its own.
+		const back = slip && slip.have !== have ? slip : undefined
 
-			return
+		if (back) {
+			await back.undo()
+
+			if (!back.assumed) return
 		}
 
-		const undo = await (have ? taps.keep(row) : taps.out(row))
+		const assumed = back?.assumed ?? row.assumed
+		// Taken back, the pantry has nothing of one it was only taken to have.
+		const now = back ? { ...row, item: undefined } : row
+		const undo = await (have ? taps.keep(now) : taps.out(now))
 
 		// Food the pantry kept too long to trust goes back to out, not to that.
-		if (undo && !(have && row.item)) slips.current.set(row.line, { have, undo })
+		if (undo && !(have && now.item))
+			slips.current.set(row.line, { have, undo, assumed })
 	}
 
-	async function toggle(row: Row) {
-		// One tap at a time for each food.
+	async function mark(row: Row, have: boolean) {
+		// One change at a time for each food.
 		if (tapped.has(row.line)) return
-		const have = !here(row)
+
+		if (have === here(row) && !(have && row.assumed)) return
 
 		setTapped((now) => new Map(now).set(row.line, have))
 
@@ -407,7 +418,30 @@ export function useFoodTicks(recipeId: string) {
 		})
 	}
 
-	return { here, toggle }
+	// Two lines of one food are each their own, but a line the shop left out as a
+	// repeat goes by the food's. Nothing is known with no account to know it.
+	const foods = new Map(
+		shop.known
+			? [
+					...shop.rows.map((row) => [foodKey(row.line), row] as const),
+					...shop.rows.map((row) => [row.line, row] as const),
+				]
+			: [],
+	)
+
+	const find = (line: string) => foods.get(line) ?? foods.get(foodKey(line))
+
+	// How each food stands, in the one word its line says.
+	const standing = (row: Row) => {
+		if (here(row))
+			return row.assumed && !tapped.has(row.line) ? 'staple' : 'have'
+
+		if (row.onList) return 'listed'
+
+		return plan.data?.skipped.includes(row.line) ? 'skipped' : 'need'
+	}
+
+	return { find, standing, mark }
 }
 
 // Add is the pill's alone, before the pantry knows anything.
@@ -686,11 +720,13 @@ export function useReadiness(recipeId: string, shop: RecipeShop) {
 		taps.said(message, landed)
 	}
 
-	// Queued for home with nothing bought for it, and undone from its toast.
+	// Cooking it now, whatever's missing.
 	async function start() {
-		const takeBack = await taps.plan([...skips], plan.data ?? null)
-
-		if (takeBack) taps.said('started, and waiting on home', [takeBack])
+		try {
+			await plans.start(recipeId)
+		} catch {
+			toast.error("couldn't save that — try again")
+		}
 	}
 
 	// Not happening: off home, with its groceries and any steps ticked. Undo

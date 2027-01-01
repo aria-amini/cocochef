@@ -14,8 +14,8 @@ import {
 	YoutubeLogoIcon,
 } from '@phosphor-icons/react'
 
-import { AddToGroceries } from '@/components/add-to-groceries'
 import { RecipeFacts } from '@/components/effort-card'
+import { NextForRecipe } from '@/components/next-for-recipe'
 import { PageTitle } from '@/components/page'
 import { RecipeBody } from '@/components/recipe-body'
 import { RecipeGlyph } from '@/components/recipe-glyph'
@@ -73,7 +73,7 @@ export function RecipeReader({
 	heading?: 'h1' | 'h2'
 	// An action that floats on the photo's corner, as saving it does.
 	corner?: React.ReactNode
-	// Keeping it, beside starting to cook it.
+	// Keeping it, across from its name.
 	save?: React.ReactNode
 	// Whether the ingredients can be shopped for, as well as cooked.
 	shop?: boolean
@@ -169,9 +169,15 @@ export function RecipeReader({
 					) : null}
 				</div>
 				<div className="min-w-0 flex-1">
-					<PageTitle as={heading} className="text-3xl lowercase md:text-4xl">
-						{recipe.title}
-					</PageTitle>
+					<div className="flex items-start justify-between gap-3">
+						<PageTitle
+							as={heading}
+							className="min-w-0 text-3xl lowercase md:text-4xl"
+						>
+							{recipe.title}
+						</PageTitle>
+						{save}
+					</div>
 					{authorship ? (
 						<p className="text-muted-foreground mt-2 text-sm">{authorship}</p>
 					) : null}
@@ -186,13 +192,12 @@ export function RecipeReader({
 							) : undefined
 						}
 					/>
-					{/* What to do with it comes before what's in it, so ingredients
+					{/* What's next for it comes before what's in it, so ingredients
 					    and steps start level. Its room is kept while the kitchen is
 					    read. */}
 					{shop && !ingredientsView ? (
-						<div className="mt-5 flex min-h-27 flex-wrap content-start gap-2 @4xl:min-h-14">
-							<AddToGroceries recipeId={recipe.id} shop={shopFor} />
-							{save}
+						<div className="mt-5 flex flex-wrap gap-2 empty:min-h-27 @4xl:empty:min-h-14">
+							<NextForRecipe recipeId={recipe.id} shop={shopFor} />
 						</div>
 					) : null}
 				</div>

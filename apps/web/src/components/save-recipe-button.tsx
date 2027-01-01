@@ -110,15 +110,19 @@ export function SaveRecipeButton({
 	return (
 		<>
 			<Button
-				size="lg"
+				size="icon-lg"
 				variant={saved ? 'saved' : 'outline'}
 				aria-label={`${saved ? 'unsave' : 'save'} ${recipe.title}`}
+				title={saved ? 'saved' : 'save'}
 				aria-pressed={saved}
 				disabled={disabled}
 				onClick={press}
 			>
-				<BookmarkSimpleIcon weight={saved ? 'fill' : 'bold'} aria-hidden />
-				{saved ? 'saved' : 'save'}
+				<BookmarkSimpleIcon
+					weight={saved ? 'fill' : 'bold'}
+					aria-hidden
+					className="size-5"
+				/>
 			</Button>
 			<AuthDialog
 				open={authOpen}
