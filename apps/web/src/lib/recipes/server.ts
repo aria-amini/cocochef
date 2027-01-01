@@ -4,7 +4,7 @@ import {
 	recipeRemovalInput,
 	recipeSaveInput,
 	recipeUpdateInput,
-} from '@cocochef/shared/recipes/model'
+} from '@cocochef/shared/recipes/input'
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { z } from 'zod'
 

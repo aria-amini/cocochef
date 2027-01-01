@@ -10,7 +10,6 @@ import {
 	ShoppingCartIcon,
 	StopIcon,
 } from '@phosphor-icons/react'
-import { motion, useReducedMotion } from 'framer-motion'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -307,20 +306,10 @@ const Underway = ({
 
 // A pot that stirs now and then.
 function RattlingPot() {
-	const still = useReducedMotion()
-
 	return (
-		<motion.span
-			className="grid"
-			animate={
-				still
-					? { rotate: 0, y: 0 }
-					: { rotate: [0, -9, 8, -6, 4, 0], y: [0, -1, 0, -1, 0, 0] }
-			}
-			transition={{ duration: 0.7, repeat: Infinity, repeatDelay: 2.5 }}
-		>
+		<span className="motion-safe:animate-simmer grid">
 			<CookingPotIcon weight="fill" className="size-5" />
-		</motion.span>
+		</span>
 	)
 }
 

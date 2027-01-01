@@ -2,7 +2,7 @@ import {
 	formatIngredientHeading,
 	ingredientHeading,
 } from '@cocochef/shared/recipes/ingredient-line'
-import { recipeImageUrl } from '@cocochef/shared/recipes/model'
+import { recipeImageUrl } from '@cocochef/shared/recipes/input'
 import { z } from 'zod'
 
 import type { RecipeIngredient } from '@/db/schema'

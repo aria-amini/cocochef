@@ -47,7 +47,7 @@ export function AskAgent() {
 		<div className="animate-in slide-in-from-bottom-4 fade-in fixed right-6 bottom-6 z-10 hidden duration-500 motion-reduce:animate-none lg:block">
 			<Link
 				to="/settings/agent"
-				className="group bg-frame text-frame-foreground flex min-h-14 items-center gap-3 rounded-xl pr-6 pl-3 text-base font-bold shadow-md transition-transform motion-safe:hover:-translate-y-0.5 motion-safe:active:scale-95"
+				className="group bg-frame text-frame-foreground motion-safe:press-95 flex min-h-14 items-center gap-3 rounded-xl pr-6 pl-3 text-base font-bold shadow-md transition-transform motion-safe:hover:-translate-y-0.5"
 			>
 				{/* It perks up when a mouse comes by. */}
 				<span className="bg-kitchen-yolk text-foreground grid size-10 place-items-center rounded-md">

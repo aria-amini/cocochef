@@ -22,6 +22,32 @@
 	padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
 }
 
+/* Shrinks to this many percent while pressed. Meanwhile an unseen box holds its
+   full size, or letting go near an edge would miss it. */
+@utility press-* {
+	&:active {
+		scale: calc(--value(integer) * 1%);
+
+		&::after {
+			position: absolute;
+			inset: -5%;
+			content: '';
+		}
+	}
+}
+
+/* A tab's reach goes on past it to the edges of the bar it is in, down to the
+   bottom of the screen: a thumb often lands under the name. */
+@utility reach-bar {
+	position: relative;
+
+	&::before {
+		position: absolute;
+		inset: -0.25rem -0.125rem calc(-1 * env(safe-area-inset-bottom));
+		content: '';
+	}
+}
+
 /* A round floating action sits one gap above the tab bar. */
 @utility bottom-fab {
 	bottom: calc(4.5rem + env(safe-area-inset-bottom));
@@ -79,6 +105,40 @@
 		scrollbar-color: color-mix(in oklab, var(--foreground) 30%, transparent)
 			transparent;
 		scrollbar-width: thin;
+	}
+}
+
+/* The groceries tab's cart, as food is put in it. */
+@keyframes tip {
+	33% {
+		transform: translateY(-3px) rotate(-16deg);
+	}
+
+	66% {
+		transform: rotate(8deg);
+	}
+}
+
+/* A pot with its lid rattling, then still for a while. */
+@keyframes simmer {
+	4% {
+		transform: translateY(-1px) rotate(-9deg);
+	}
+
+	9% {
+		transform: rotate(8deg);
+	}
+
+	13% {
+		transform: translateY(-1px) rotate(-6deg);
+	}
+
+	18% {
+		transform: rotate(4deg);
+	}
+
+	22% {
+		transform: none;
 	}
 }
 

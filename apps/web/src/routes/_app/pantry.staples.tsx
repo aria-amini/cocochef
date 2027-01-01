@@ -24,7 +24,7 @@ import {
 } from '@phosphor-icons/react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
-import { z } from 'zod'
+import * as z from 'zod/mini'
 
 import { FoodPicture } from '@/components/food-picture'
 import { ItemSheet } from '@/components/item-sheet'
@@ -34,14 +34,15 @@ import { PantrySprite } from '@/components/pantry-sprite'
 import { buttonVariants } from '@/components/ui/button'
 import { signInFirst } from '@/lib/auth/functions'
 import { listPantry } from '@/lib/pantry/server'
+import { ifValid } from '@/lib/utils/search'
 import { cn } from '@/lib/utils/ui'
 
 export const Route = createFileRoute('/_app/pantry/staples')({
 	// The shelf a link opens on, by its id.
 	validateSearch: z.object({
-		shelf: z.string().optional().catch(undefined),
+		shelf: ifValid(z.string()),
 		// Opened to add a food: the search box takes it.
-		find: z.boolean().optional().catch(undefined),
+		find: ifValid(z.boolean()),
 	}),
 	loader: async ({ location }) => {
 		const items = await listPantry()

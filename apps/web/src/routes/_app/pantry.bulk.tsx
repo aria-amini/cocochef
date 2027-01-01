@@ -1,13 +1,15 @@
-import { catalogSectionId } from '@cocochef/shared/pantry/catalog'
+import { catalogSectionIds } from '@cocochef/shared/pantry/catalog'
 import { shelfOfAisle } from '@cocochef/shared/pantry/kinds'
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { z } from 'zod'
+import * as z from 'zod/mini'
+
+import { ifValid } from '@/lib/utils/search'
 
 // Adding food lives on the shelves now, beside what's kept; old links to
 // an aisle open its shelf.
 export const Route = createFileRoute('/_app/pantry/bulk')({
 	validateSearch: z.object({
-		cat: catalogSectionId.optional().catch(undefined),
+		cat: ifValid(z.enum(catalogSectionIds)),
 	}),
 	beforeLoad: ({ search }) => {
 		throw redirect({

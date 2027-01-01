@@ -1,8 +1,8 @@
+import { type RecipeUpdate } from '@cocochef/shared/recipes/input'
 import type { RecipeSort } from '@cocochef/shared/recipes/loved'
 import {
 	ownsRecipePhoto,
 	type IngredientCategories,
-	type RecipeUpdate,
 } from '@cocochef/shared/recipes/model'
 import {
 	and,
@@ -463,11 +463,31 @@ export async function findVisibleRecipeKeys(
 		.where(where)
 		.orderBy(...order)
 
-	return rows.map((row) => ({
-		id: row.id,
-		title: row.title,
-		key: row.sourceUrl ?? `recipe:${row.id}`,
-	}))
+	return rows.map(asKey)
+}
+
+const asKey = (row: {
+	id: string
+	title: string
+	sourceUrl: string | null
+}) => ({
+	id: row.id,
+	title: row.title,
+	key: row.sourceUrl ?? `recipe:${row.id}`,
+})
+
+// Every shared recipe, whoever asks, in no order.
+export async function sharedRecipeKeys(database: Database = getDb()) {
+	const rows = await database
+		.select({
+			id: recipes.id,
+			title: recipes.title,
+			sourceUrl: recipes.sourceUrl,
+		})
+		.from(recipes)
+		.where(isNull(recipes.userId))
+
+	return rows.map(asKey)
 }
 
 // The recipes with these ids a search would show, in its order.
@@ -713,7 +733,7 @@ const risingRating = 4
 // The fastest first, of those with enough ratings to say so; then, until more
 // pages have been read twice, the most loved.
 const byRising = () => [
-	sql`case when ${recipes.ratingCount} >= 20 and ${ratingsAMonth()} > 0 then ${ratingsAMonth()} end desc nulls last`,
+	sql`case when ${recipes.ratingCount} >= 20 then nullif(greatest(${ratingsAMonth()}, 0), 0) end desc nulls last`,
 	desc(lovedScore()),
 ]
 

@@ -1,10 +1,7 @@
 import { shoppedDinners } from '@cocochef/shared/cooking/shopped-dinners'
 import { useDinnerFood } from '@cocochef/shared/cooking/use-dinner-food'
-import { plansSettled, useInProgress } from '@cocochef/shared/cooking/use-plans'
-import {
-	groceriesSettled,
-	whenKitchenChanges,
-} from '@cocochef/shared/groceries/in-turn'
+import { useInProgress } from '@cocochef/shared/cooking/use-plans'
+import { whenKitchenChanges } from '@cocochef/shared/groceries/in-turn'
 import {
 	type GroceryItem,
 	useGroceryList,
@@ -41,66 +38,25 @@ import {
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
-import { z } from 'zod'
 
 import { BrandField, WithBrand } from '@/components/brand-field'
 import { FoodPicture } from '@/components/food-picture'
 import { GroceryPage } from '@/components/grocery-list'
 import { ItemSheet, ItemSheetDone } from '@/components/item-sheet'
 import { PageFrame } from '@/components/page-frame'
-import { PendingPage } from '@/components/page-pending'
 import { PantryNeed } from '@/components/pantry-need'
 import { PantrySprite } from '@/components/pantry-sprite'
 import { RecipeMenu, type RecipeMenuItem } from '@/components/recipe-menu'
 import { AwayButton, SwipeAway } from '@/components/swipe-away'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
-import { signInFirst } from '@/lib/auth/functions'
-import { listGroceries } from '@/lib/groceries/server'
-import { listPantry } from '@/lib/pantry/server'
+import type {
+	KitchenSearch,
+	KitchenView,
+	loadKitchen,
+} from '@/lib/pantry/load-kitchen'
 import { cn } from '@/lib/utils/ui'
 
-// A kitchen page's place: the item whose details are open.
-export const kitchenSearch = z.object({
-	item: z.string().optional(),
-})
-
-export type KitchenSearch = z.infer<typeof kitchenSearch>
-
-// The kitchen's two pages, each a tab: the grocery list, and what is on hand.
-export type KitchenView = 'groceries' | 'pantry'
-
 const pathOf = { groceries: '/groceries', pantry: '/pantry' } as const
-
-// What both pages read: what is in the kitchen, and the list of what it
-// needs. Both are kept by an account.
-export async function loadKitchen({
-	location,
-}: {
-	location: { href: string }
-}) {
-	// What was just changed on another page is in what's read.
-	await Promise.all([groceriesSettled(), plansSettled()])
-
-	const [pantry, groceries] = await Promise.all([listPantry(), listGroceries()])
-
-	if (!pantry || !groceries) throw signInFirst(location)
-
-	return { pantry, groceries }
-}
-
-// The kitchen on its way: a line for its heading over rows of food.
-export function KitchenPending({ view }: { view: KitchenView }) {
-	return (
-		<PendingPage title={view} className="gap-4">
-			<div className="flex flex-col gap-2">
-				{Array.from({ length: view === 'groceries' ? 5 : 6 }, (_, i) => (
-					<Skeleton key={i} kind="line" className="h-13 w-full" />
-				))}
-			</div>
-		</PendingPage>
-	)
-}
 
 export function KitchenPage({
 	view,

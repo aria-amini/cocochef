@@ -1,5 +1,3 @@
-import { z } from 'zod'
-
 import { foodFamily } from './food-family'
 import type { PantryCategory } from './model'
 import { pantrySprites, specificSpriteKey } from './sprites'
@@ -312,7 +310,7 @@ export const catalogSections = [
 	]),
 ] as const
 
-export const catalogSectionId = z.enum(catalogSections.map((entry) => entry.id))
+export const catalogSectionIds = catalogSections.map((entry) => entry.id)
 
 export function findCatalogSection(id: PantryCategory | undefined) {
 	return catalogSections.find((entry) => entry.id === id)

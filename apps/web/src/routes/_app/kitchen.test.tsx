@@ -1,4 +1,4 @@
-import type { PantryItemInput } from '@cocochef/shared/pantry/model'
+import type { PantryItemInput } from '@cocochef/shared/pantry/input'
 import { renderRoute } from '@tests/support/render/route'
 import {
 	expectIsolatedScreenshot,

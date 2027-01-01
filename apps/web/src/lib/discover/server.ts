@@ -26,9 +26,11 @@ import {
 	lovedSharedRecipes,
 	popularSharedRecipes,
 	risingSharedRecipes,
+	sharedRecipeKeys,
 	type RecipeSearch,
 } from '@/lib/recipes/repository'
 import { resolveStoredImage } from '@/lib/s3'
+import { kept } from '@/lib/utils/kept'
 
 import { siteNameFor } from './sites'
 
@@ -198,37 +200,51 @@ const leadCuisine = 'indian'
 
 const leadLimit = 12
 
+// The shared recipes that are meals, by their tags, and how many there are of
+// each kind. Everyone sees the same ones, and counting them all takes longer
+// than the rest of a page.
+const sharedMeals = kept(5 * 60_000, async () => {
+	const recipes = await sharedRecipeKeys()
+	const tags = await mealTagsByKey(recipes)
+
+	const meals = recipes.flatMap(({ id }, index) => {
+		const meal = tags[index]
+
+		return meal ? [{ id, ...meal }] : []
+	})
+
+	return { meals, counts: countParts(meals, {}) }
+})
+
+// The shared recipes tagged with any of these cuisines.
+const sharedFrom = async (cuisines: readonly string[]) =>
+	(await sharedMeals()).meals.flatMap((meal) =>
+		meal.cuisines.some((name) => cuisines.includes(name)) ? [meal.id] : [],
+	)
+
 // The most loved shared recipes, for an empty search to browse.
 export const popularRecipes = createServerFn({ method: 'GET' }).handler(
 	async () => {
 		const userId = await getViewerId()
 
-		const [shared, matches] = await Promise.all([
+		const [shared, { counts }, indian] = await Promise.all([
 			popularSharedRecipes(userId, popularLimit),
-			findVisibleRecipeKeys(userId, { query: '' }),
+			sharedMeals(),
+			sharedFrom([leadCuisine]),
 		])
 
-		const tags = await mealTagsByKey(matches)
 		const known = new Set(shared.map((recipe) => recipe.id))
 
 		const lead = await popularSharedRecipes(
 			userId,
 			leadLimit,
 			getDb(),
-			matches
-				.filter(
-					({ id }, index) =>
-						!known.has(id) && tags[index]?.cuisines.includes(leadCuisine),
-				)
-				.map(({ id }) => id),
+			indian.filter((id) => !known.has(id)),
 		)
 
 		return {
 			// The bubbles offer what all of cocochef holds, not only these few.
-			counts: countParts(
-				tags.flatMap((meal) => meal ?? []),
-				{},
-			),
+			counts,
 			results: await withStock(
 				await withMealTags([...shared, ...lead].map(fromShared)),
 			),
@@ -345,17 +361,6 @@ export const dinnerRows = createServerFn({ method: 'GET' }).handler(
 	},
 )
 
-// Every recipe tagged as a country's, or as from an area of them.
-async function recipesFrom(userId: string, country: string) {
-	const matches = await findVisibleRecipeKeys(userId, { query: '' })
-	const tags = await mealTagsByKey(matches)
-	const names = cuisinesIn(country)
-
-	return matches.flatMap(({ id }, index) =>
-		tags[index]?.cuisines.some((name) => names.includes(name)) ? [id] : [],
-	)
-}
-
 // How many recipes are looked through for each lot of dinners past the first.
 const lot = 40
 
@@ -380,7 +385,7 @@ export const moreDinners = createServerFn({ method: 'GET' })
 							userId,
 							lot,
 							getDb(),
-							await recipesFrom(userId, country),
+							await sharedFrom(cuisinesIn(country)),
 							from,
 						)
 					: await lovedSharedRecipes(

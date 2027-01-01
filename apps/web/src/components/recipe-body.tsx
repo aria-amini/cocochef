@@ -10,7 +10,8 @@ import {
 import { useFoodMarks } from '@cocochef/shared/recipes/use-readiness'
 import type { RecipeShop } from '@cocochef/shared/recipes/use-recipe-shop'
 import { XIcon } from '@phosphor-icons/react'
-import { motion, useReducedMotion } from 'framer-motion'
+import { LazyMotion, useReducedMotion } from 'framer-motion'
+import * as m from 'framer-motion/m'
 import { useId, useState } from 'react'
 
 import { DoneCooking } from '@/components/done-cooking'
@@ -27,6 +28,11 @@ import {
 	DialogTitle,
 } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils/ui'
+
+// The rows slide only once one is ticked, so what slides them comes after the
+// page.
+const loadSlides = () =>
+	import('@/lib/utils/slides').then((slides) => slides.default)
 
 const sectionLabelClassName = 'text-xl'
 
@@ -165,143 +171,149 @@ export function RecipeBody({
 
 	const ingredients = (
 		<table aria-label="ingredients" className="w-full">
-			<tbody>
-				{recipe.ingredients.length ? (
-					shown.map((row) => {
-						if (row.kind === 'heading')
-							return (
-								<tr key={row.key} className="border-border border-b">
-									<th
-										colSpan={1}
-										scope="colgroup"
-										className="pt-3 pb-2 text-left text-sm font-semibold"
-									>
-										{row.text}
-									</th>
-								</tr>
-							)
-
-						if (row.kind !== 'ingredient') return null
-						const look = ingredientItemLook(row.text)
-
-						const food = tracked ? kitchen.find(row.text) : undefined
-
-						const standing = food && kitchen.standing(food)
-
-						const leftOut =
-							cooking || shopping
-								? !!food &&
-									(cooking ? kitchen.isSkipped(food) : standing === 'skipped')
-								: false
-
-						const got = standing === 'have' || standing === 'staple'
-						// Water and the like aren't shopped for, so there's nothing to say.
-						const plain = own ? shopFor.known && !food : !cooking || leftOut
-						const used = !own && cooking && ticks.checked.has(`i${row.index}`)
-						const Row = plain ? 'div' : 'label'
-
-						return (
-							<motion.tr
-								key={row.key}
-								// Ticked, a food is seen to go where it went.
-								layout={(shopping || cooking) && !still ? 'position' : false}
-								transition={{ duration: 0.25, ease: 'easeOut' }}
-								className="border-border border-b align-top"
-							>
-								<td>
-									<div className="flex items-start">
-										{/* All of the row ticks it, for a floury finger. */}
-										<Row
-											className={cn(
-												'flex min-h-11 min-w-0 flex-1 items-start gap-3 py-2.5',
-												!plain && 'cursor-pointer',
-											)}
+			<LazyMotion features={loadSlides} strict>
+				<tbody>
+					{recipe.ingredients.length ? (
+						shown.map((row) => {
+							if (row.kind === 'heading')
+								return (
+									<tr key={row.key} className="border-border border-b">
+										<th
+											colSpan={1}
+											scope="colgroup"
+											className="pt-3 pb-2 text-left text-sm font-semibold"
 										>
-											{plain ? (
-												own || leftOut ? (
-													<span className="size-6 shrink-0" />
-												) : null
-											) : (
-												<TickBox
-													className="mt-0.5"
-													aria-label={
-														own ? `have ${row.text}` : `use ${row.text}`
-													}
-													checked={own ? got : used}
-													disabled={
-														finishing || (own && !food && !shopFor.signedOut)
-													}
-													onChange={() => {
-														if (!own) ticks.toggle(`i${row.index}`)
-														else if (food) {
-															onTouched()
-															void kitchen.mark(food, !got)
-														} else setSigningIn(true)
-													}}
-												/>
-											)}
-											<span
-												className="-my-0.5 flex size-9 shrink-0 items-center justify-center"
-												aria-hidden
-											>
-												{look ? (
-													<PantrySprite look={look} className="size-9" />
-												) : null}
-											</span>
-											<span
+											{row.text}
+										</th>
+									</tr>
+								)
+
+							if (row.kind !== 'ingredient') return null
+							const look = ingredientItemLook(row.text)
+
+							const food = tracked ? kitchen.find(row.text) : undefined
+
+							const standing = food && kitchen.standing(food)
+
+							const leftOut =
+								cooking || shopping
+									? !!food &&
+										(cooking ? kitchen.isSkipped(food) : standing === 'skipped')
+									: false
+
+							const got = standing === 'have' || standing === 'staple'
+							// Water and the like aren't shopped for, so there's nothing to say.
+							const plain = own ? shopFor.known && !food : !cooking || leftOut
+							const used = !own && cooking && ticks.checked.has(`i${row.index}`)
+							const Row = plain ? 'div' : 'label'
+
+							return (
+								<m.tr
+									key={row.key}
+									// Ticked, a food is seen to go where it went.
+									layout={(shopping || cooking) && !still ? 'position' : false}
+									transition={{ duration: 0.25, ease: 'easeOut' }}
+									className="border-border border-b align-top"
+								>
+									<td>
+										<div className="flex items-start">
+											{/* All of the row ticks it, for a floury finger. */}
+											<Row
 												className={cn(
-													'min-w-0 flex-1 transition-opacity',
-													(used || leftOut) && 'opacity-45',
+													'flex min-h-11 min-w-0 flex-1 items-start gap-3 py-2.5',
+													!plain && 'cursor-pointer',
 												)}
 											>
-												<IngredientText text={row.text} />
-											</span>
-										</Row>
-										{food && leftOut ? (
-											<Button
-												variant="ghost"
-												size="lg"
-												className="-mr-3 shrink-0"
-												aria-label={`use ${food.name} after all`}
-												disabled={finishing}
-												onClick={() => void kitchen.useAfterAll(food, shopping)}
-											>
-												<PlusMark size="inline" />
-												use it
-											</Button>
-										) : food &&
-										  (cooking ? !used : shopping && standing === 'listed') ? (
-											<Button
-												variant="ghost"
-												size="icon-lg"
-												className="-mr-3 shrink-0"
-												title={cooking ? 'not using it' : 'not buying it'}
-												aria-label={`not ${cooking ? 'using' : 'buying'} ${food.name}`}
-												disabled={finishing}
-												onClick={() => {
-													if (cooking) void kitchen.leaveOut(food)
-													else setLeaving(food)
-												}}
-											>
-												<XIcon weight="bold" aria-hidden />
-											</Button>
-										) : null}
-									</div>
-								</td>
-							</motion.tr>
-						)
-					})
-				) : (
-					<tr>
-						<td
-							colSpan={1}
-							className="border-foreground/40 border-dashed p-4 text-sm font-semibold"
-						>
-							no ingredients yet
-						</td>
-					</tr>
-				)}
-			</tbody>
+												{plain ? (
+													own || leftOut ? (
+														<span className="size-6 shrink-0" />
+													) : null
+												) : (
+													<TickBox
+														className="mt-0.5"
+														aria-label={
+															own ? `have ${row.text}` : `use ${row.text}`
+														}
+														checked={own ? got : used}
+														disabled={
+															finishing || (own && !food && !shopFor.signedOut)
+														}
+														onChange={() => {
+															if (!own) ticks.toggle(`i${row.index}`)
+															else if (food) {
+																onTouched()
+																void kitchen.mark(food, !got)
+															} else setSigningIn(true)
+														}}
+													/>
+												)}
+												<span
+													className="-my-0.5 flex size-9 shrink-0 items-center justify-center"
+													aria-hidden
+												>
+													{look ? (
+														<PantrySprite look={look} className="size-9" />
+													) : null}
+												</span>
+												<span
+													className={cn(
+														'min-w-0 flex-1 transition-opacity',
+														(used || leftOut) && 'opacity-45',
+													)}
+												>
+													<IngredientText text={row.text} />
+												</span>
+											</Row>
+											{food && leftOut ? (
+												<Button
+													variant="ghost"
+													size="lg"
+													className="-mr-3 shrink-0"
+													aria-label={`use ${food.name} after all`}
+													disabled={finishing}
+													onClick={() =>
+														void kitchen.useAfterAll(food, shopping)
+													}
+												>
+													<PlusMark size="inline" />
+													use it
+												</Button>
+											) : food &&
+											  (cooking
+													? !used
+													: shopping && standing === 'listed') ? (
+												<Button
+													variant="ghost"
+													size="icon-lg"
+													className="-mr-3 shrink-0"
+													title={cooking ? 'not using it' : 'not buying it'}
+													aria-label={`not ${cooking ? 'using' : 'buying'} ${food.name}`}
+													disabled={finishing}
+													onClick={() => {
+														if (cooking) void kitchen.leaveOut(food)
+														else setLeaving(food)
+													}}
+												>
+													<XIcon weight="bold" aria-hidden />
+												</Button>
+											) : null}
+										</div>
+									</td>
+								</m.tr>
+							)
+						})
+					) : (
+						<tr>
+							<td
+								colSpan={1}
+								className="border-foreground/40 border-dashed p-4 text-sm font-semibold"
+							>
+								no ingredients yet
+							</td>
+						</tr>
+					)}
+				</tbody>
+			</LazyMotion>
 		</table>
 	)
 

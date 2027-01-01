@@ -1,12 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-import {
-	KitchenPage,
-	KitchenPending,
-	kitchenSearch,
-	loadKitchen,
-} from '@/components/kitchen-page'
+import { KitchenPage } from '@/components/kitchen-page'
+import { KitchenPending } from '@/components/page-pending'
 import { useKeptMatch } from '@/lib/kept-match'
+import { kitchenSearch, loadKitchen } from '@/lib/pantry/load-kitchen'
 
 // The grocery list: what the kitchen needs, by aisle, ticked off in the shop.
 export const Route = createFileRoute('/_app/groceries')({

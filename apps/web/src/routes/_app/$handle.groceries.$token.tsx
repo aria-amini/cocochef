@@ -5,7 +5,7 @@ import {
 	SharedGroceriesGone,
 } from '@/components/shared-groceries'
 import { readGroceriesAt } from '@/lib/groceries/server'
-import { sharedGroceriesInput } from '@/lib/sharing/schema'
+import { sharedGroceriesInput } from '@/lib/sharing/list-address'
 
 // A grocery list shared by link. The token opens it; the handle only reads
 // well, so a list whose cook has since changed theirs moves to the new one.

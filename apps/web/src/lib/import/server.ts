@@ -1,4 +1,5 @@
-import { clampRecipeTitle, recipeInput } from '@cocochef/shared/recipes/model'
+import { recipeInput } from '@cocochef/shared/recipes/input'
+import { clampRecipeTitle } from '@cocochef/shared/recipes/model'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestIP } from '@tanstack/react-start/server'
 import { z } from 'zod'

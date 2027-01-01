@@ -7,7 +7,8 @@ import {
 	S3Client,
 } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
-import { recipePhotoKey, recipePhotoPath } from '@cocochef/shared/recipes/model'
+import { recipePhotoPath } from '@cocochef/shared/recipes/input'
+import { recipePhotoKey } from '@cocochef/shared/recipes/model'
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { z } from 'zod'
 
