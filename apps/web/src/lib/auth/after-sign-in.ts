@@ -1,7 +1,7 @@
 // What a signed-out visitor asked for before the sign-in dialog opened, so it
 // still happens once they are in. Google sign-in leaves the page and comes back
 // to it, so the request lives in session storage rather than component state.
-import { z } from 'zod'
+import * as z from 'zod/mini'
 
 const afterSignIn = z.object({
 	action: z.enum(['save', 'edit']),
@@ -10,7 +10,7 @@ const afterSignIn = z.object({
 
 export type AfterSignIn = z.infer<typeof afterSignIn>
 
-const storedRequest = afterSignIn.extend({ at: z.number() })
+const storedRequest = z.extend(afterSignIn, { at: z.number() })
 
 const storageKey = 'after-sign-in'
 

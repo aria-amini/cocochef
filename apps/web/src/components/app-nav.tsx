@@ -39,7 +39,7 @@ type TabBarMode = 'none' | 'bar' | 'bar-own-fab'
 // (the router marks the tapped link `data-transitioning` until the page is
 // ready) so a slow load never reads as a dead tap.
 const navFeedbackClassName =
-	'group transition duration-100 active:bg-kitchen-yolk/60 motion-safe:active:scale-95 data-[transitioning=transitioning]:bg-kitchen-yolk/30'
+	'group transition duration-100 active:bg-kitchen-yolk/60 motion-safe:press-95 data-[transitioning=transitioning]:bg-kitchen-yolk/30'
 
 const navIconFeedbackClassName =
 	'group-data-[transitioning=transitioning]:animate-pulse motion-reduce:animate-none'
@@ -361,7 +361,7 @@ function TabBar() {
 							className={cn(
 								tabClassName,
 								navFeedbackClassName,
-								'rounded-xl',
+								'reach-bar rounded-xl',
 								active ? 'bg-kitchen-yolk/50' : 'text-muted-foreground',
 							)}
 						>

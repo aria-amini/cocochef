@@ -58,10 +58,21 @@ function show(queue: Queue, shown: Queue['shown']) {
 // Once every tick so far on a recipe has landed.
 export const ticksSettled = (recipeId: string) => queues.get(recipeId)?.last
 
+// Puts a recipe on the stove or takes it off, after the ticks made before and
+// ahead of any made meanwhile, which the server takes only once it's there.
+export function startAhead(recipeId: string, send: () => Promise<void>) {
+	const queue = queueFor(recipeId)
+	const sent = queue.last.then(send)
+
+	queue.last = sent.catch(() => undefined)
+
+	return sent
+}
+
 // What the cook has ticked off a recipe: "i2" its third ingredient, "s0" its
 // first step. Kept with their account, so it is the same wherever the recipe
 // is shown and still there after a look at something else.
-export function useTicks(recipeId: string) {
+export function useTicks(recipeId: string, enabled = true) {
 	const client = useQueryClient()
 	const key = [...cookingKey, recipeId]
 
@@ -81,7 +92,10 @@ export function useTicks(recipeId: string) {
 		() => undefined,
 	)
 
-	const { data: stored } = useQuery(cookingQuery(recipeId))
+	const { data: stored, isPending } = useQuery({
+		...cookingQuery(recipeId),
+		enabled,
+	})
 
 	const checked = new Set(own ?? stored?.checked)
 
@@ -125,5 +139,12 @@ export function useTicks(recipeId: string) {
 	// Once every tick so far has landed.
 	const settled = () => queueFor(recipeId).last
 
-	return { checked, toggle, settled }
+	return {
+		checked,
+		toggle,
+		settled,
+		// On the stove: started, and not left for hours.
+		cooking: stored?.active ?? false,
+		reading: isPending,
+	}
 }

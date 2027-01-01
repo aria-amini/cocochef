@@ -34,7 +34,7 @@ export function DinnerGrid({ dishes }: { dishes: readonly Dish[] }) {
 				<li key={dish.recipeId} className="min-w-0">
 					<Link
 						{...pageFromHome(dish.recipeId)}
-						className="flex flex-col gap-1.5 transition motion-safe:active:scale-95"
+						className="motion-safe:press-95 flex flex-col gap-1.5 transition"
 					>
 						{dish.imageUrl ? (
 							<img

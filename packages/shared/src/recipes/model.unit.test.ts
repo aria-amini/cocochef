@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'vite-plus/test'
 
+import { recipeInput } from './input'
 import {
 	clampRecipeTitle,
 	formatMinutes,
 	matchesRecipeQuery,
-	recipeInput,
 	recipeTitleMax,
 } from './model'
 

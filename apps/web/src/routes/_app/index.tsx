@@ -22,7 +22,7 @@ import {
 	useRouterState,
 } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
-import { z } from 'zod'
+import * as z from 'zod/mini'
 
 import { ChoiceChips } from '@/components/choice-chips'
 import {
@@ -48,14 +48,16 @@ import { dinnerRows, popularRecipes } from '@/lib/discover/server'
 import { homeNow } from '@/lib/home/server'
 import { useKeptMatch } from '@/lib/kept-match'
 import { entryMemory, useEntryState } from '@/lib/use-entry-state'
+import { ifValid } from '@/lib/utils/search'
 
 // The words a search was asked for with. Digits come off the address as a number;
 // anything else was never a search.
-const askedFor = z
-	.union([z.string(), z.number().transform(String)])
-	.transform((words) => words.slice(0, 200))
-	.optional()
-	.catch(undefined)
+const askedFor = ifValid(
+	z.pipe(
+		z.union([z.string(), z.number()]),
+		z.transform((words) => String(words).slice(0, 200)),
+	),
+)
 
 export const Route = createFileRoute('/_app/')({
 	// The cat and the account sit by the search box: no bar to say it twice.
@@ -72,15 +74,15 @@ export const Route = createFileRoute('/_app/')({
 		const first = typeof window === 'undefined'
 
 		// Only a head start: if one fails, the page asks for it again.
-		const [now, popular, rows] = await Promise.all([
-			homeNow(),
-			first ? popularRecipes().catch(() => undefined) : undefined,
-			first ? dinnerRows().catch(() => undefined) : undefined,
-		])
+		const popular = first ? popularRecipes().catch(() => undefined) : undefined
+		const rows = first ? dinnerRows().catch(() => undefined) : undefined
 
+		const now = await homeNow()
+
+		// Nobody signed in has no use for the dinners, so doesn't wait for them.
 		if (!now.signedIn) throw signInFirst(location)
 
-		return { now, popular, rows }
+		return { now, popular: await popular, rows: await rows }
 	},
 	component: Home,
 })

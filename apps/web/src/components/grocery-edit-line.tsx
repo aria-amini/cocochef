@@ -173,7 +173,7 @@ export function EditLine({
 						aria-label={`remove ${item.text}`}
 						onMouseDown={keepTyping}
 						onClick={onRemove}
-						className="text-muted-foreground hover:text-foreground hover:bg-muted/60 hidden size-10 shrink-0 place-items-center rounded-md transition-colors md:grid"
+						className="text-muted-foreground hover:text-foreground hover:bg-muted/60 hidden size-10 shrink-0 place-items-center rounded-md transition-colors md:grid pointer-fine:grid"
 					>
 						<XIcon size={16} weight="bold" aria-hidden />
 					</button>

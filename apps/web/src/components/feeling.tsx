@@ -70,7 +70,7 @@ export function CountryPicks({
 								aria-pressed={on}
 								onClick={() => onPick(part.name)}
 								className={cn(
-									'flex w-full flex-col items-center gap-1.5 rounded-xl border-2 p-1 transition motion-safe:active:scale-95',
+									'flex w-full flex-col items-center gap-1.5 rounded-xl border-2 p-1 transition motion-safe:press-95',
 									on
 										? 'border-kitchen-basil bg-kitchen-basil/20'
 										: 'border-transparent',
@@ -101,7 +101,7 @@ export function CountryPicks({
 					<button
 						type="button"
 						onClick={() => setChoosing(true)}
-						className="flex w-full flex-col items-center gap-1.5 p-1.5 transition motion-safe:active:scale-95"
+						className="motion-safe:press-95 flex w-full flex-col items-center gap-1.5 p-1.5 transition"
 					>
 						<span className="border-foreground/40 grid aspect-6/5 w-full place-items-center rounded-md border border-dashed">
 							<PlusIcon size={18} weight="bold" aria-hidden />

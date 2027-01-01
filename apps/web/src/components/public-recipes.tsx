@@ -170,11 +170,19 @@ export function PublicRecipePage({
 					over={!!recipe.imageUrl}
 					end={
 						unlisted ? undefined : (
-							<PublicRecipeTools
-								recipeId={recipe.id}
-								title={recipe.title}
-								owned={!!saved.data?.owned}
-							/>
+							<>
+								{saved.data?.owned ? null : (
+									<SaveRecipeButton
+										recipe={recipe}
+										onAuthenticated={() => refreshSession((value) => value + 1)}
+									/>
+								)}
+								<PublicRecipeTools
+									recipeId={recipe.id}
+									title={recipe.title}
+									owned={!!saved.data?.owned}
+								/>
+							</>
 						)
 					}
 				>
@@ -195,16 +203,7 @@ export function PublicRecipePage({
 					recipe={recipe}
 					shop
 					cover
-					save={
-						!unlisted && !saved.data?.owned ? (
-							<SaveRecipeButton
-								recipe={recipe}
-								onAuthenticated={() => refreshSession((value) => value + 1)}
-							/>
-						) : undefined
-					}
 					status={{
-						saved: !!saved.data?.saved && !saved.data?.owned,
 						visibility: saved.data?.owned
 							? saved.data.visibility === 'public'
 								? 'public'

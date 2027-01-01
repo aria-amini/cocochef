@@ -1,11 +1,7 @@
 import { createRecipe, updateRecipe } from '@/lib/recipes/server'
 
-import {
-	type IngredientCategories,
-	type RecipeContent,
-	recipeContentInput,
-	recipeNotesMax,
-} from './model'
+import { type RecipeContent, recipeContentInput } from './input'
+import { type IngredientCategories, recipeNotesMax } from './model'
 import type { parsePastedRecipe } from './paste'
 import { parseSourceInput } from './source'
 

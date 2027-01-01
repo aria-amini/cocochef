@@ -115,13 +115,19 @@ export default function Root() {
 				}}
 			>
 				<SessionProvider onSignedOut={startOver}>
-					<StatusBar style="dark" />
+					<StatusBar style="light" />
 					<Screens />
 					<Toaster />
 				</SessionProvider>
 			</PersistQueryClientProvider>
 		</GestureHandlerRootView>
 	)
+}
+
+// Something being written is on paper, top to bottom.
+const paper = {
+	headerStyle: { backgroundColor: color.background },
+	headerTintColor: color.ink,
 }
 
 function Screens() {
@@ -137,8 +143,8 @@ function Screens() {
 	return (
 		<Stack
 			screenOptions={{
-				headerStyle: { backgroundColor: color.background },
-				headerTintColor: color.ink,
+				headerStyle: { backgroundColor: color.frame },
+				headerTintColor: color.frameInk,
 				headerShadowVisible: false,
 				headerBackButtonDisplayMode: 'minimal',
 				contentStyle: { backgroundColor: color.background },
@@ -152,11 +158,11 @@ function Screens() {
 				{/* Over everything, with its own way out: leaving can lose work. */}
 				<Stack.Screen
 					name="new"
-					options={{ title: '', presentation: 'fullScreenModal' }}
+					options={{ ...paper, title: '', presentation: 'fullScreenModal' }}
 				/>
 				<Stack.Screen
 					name="edit/[id]"
-					options={{ title: '', presentation: 'fullScreenModal' }}
+					options={{ ...paper, title: '', presentation: 'fullScreenModal' }}
 				/>
 			</Stack.Protected>
 			<Stack.Protected guard={!token}>

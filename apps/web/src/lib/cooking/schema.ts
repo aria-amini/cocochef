@@ -1,5 +1,5 @@
-import { groceryFields } from '@cocochef/shared/groceries/model'
-import { pantryBrand } from '@cocochef/shared/pantry/model'
+import { groceryFields } from '@cocochef/shared/groceries/input'
+import { pantryBrand } from '@cocochef/shared/pantry/input'
 import { createSelectSchema } from 'drizzle-orm/zod'
 import { z } from 'zod'
 

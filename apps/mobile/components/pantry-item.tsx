@@ -1,15 +1,13 @@
 import { pantryCategoryLabels } from '@cocochef/shared/pantry/model'
 import { resolveSpriteLook } from '@cocochef/shared/pantry/sprites'
 import {
-	needs,
 	packsOf,
-	useNeed,
 	useSettledCount,
 	type Kitchen,
 	type PantryItem,
 } from '@cocochef/shared/pantry/use-kitchen'
 import { datesOf, getsMore } from '@cocochef/shared/pantry/words'
-import { amountShown } from '@cocochef/shared/recipes/use-recipe-shop'
+import { withAmountSaid } from '@cocochef/shared/recipes/use-recipe-shop'
 import {
 	MinusIcon,
 	PlusIcon,
@@ -17,6 +15,7 @@ import {
 	SnowflakeIcon,
 	TrashIcon,
 } from 'phosphor-react-native'
+import type { ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 import { twMerge } from 'tailwind-merge'
 
@@ -84,14 +83,15 @@ export function PantryDetails({
 				brand={item.brand}
 				onBrand={(brand) => kitchen.setBrand(item, brand)}
 			/>
-			<Need item={item} kitchen={kitchen} busy={busy} />
-			{counted && !getsMore(item) ? (
-				<Counter
-					key={item.quantity ?? 'none'}
-					count={item.quantity}
-					onCount={(count) => kitchen.setCount(item, count)}
-				/>
-			) : null}
+			<Need item={item} kitchen={kitchen} busy={busy}>
+				{counted && !getsMore(item) ? (
+					<Counter
+						key={item.quantity ?? 'none'}
+						count={item.quantity}
+						onCount={(count) => kitchen.setCount(item, count)}
+					/>
+				) : null}
+			</Need>
 			<View className="flex-row flex-wrap gap-2">
 				{(packs.length ? packs : [undefined]).map((pack) => (
 					<Button
@@ -131,60 +131,59 @@ export function PantryDetails({
 	)
 }
 
-const picked = {
-	low: 'bg-kitchen-yolk/30',
-	out: 'bg-kitchen-tomato/15',
-	extra: 'bg-kitchen-basil/20',
-}
+const levels = [
+	{ level: 'plenty', label: 'have it', tone: 'bg-kitchen-basil/20' },
+	{ level: 'low', label: 'low', tone: 'bg-kitchen-yolk/30' },
+	{ level: 'out', label: 'out', tone: 'bg-kitchen-tomato/15' },
+] as const
 
-// Why it might be bought, and how much of it once it's wanted.
+// Whether it's here, and one button to buy it. How much to buy is asked only once
+// it's on the list.
 function Need({
 	item,
 	kitchen,
 	busy,
+	children,
 }: {
 	item: PantryItem
 	kitchen: Kitchen
 	busy: boolean
+	// What else says how much is left: a count.
+	children?: ReactNode
 }) {
 	const { name } = item
 	const line = kitchen.lineOf(item)
 
-	const { need, pick, text, least, step } = useNeed({
-		name,
-		level: item.level,
-		line,
-		onLevel: (level) => kitchen.setLevel(item, level),
-		onAdd: (wanted) => kitchen.list(item, wanted),
-		onTakeOff: kitchen.unlist,
-	})
-
 	return (
 		<View className="gap-3">
 			<View
-				accessibilityLabel="need more?"
+				accessibilityLabel="how much is left?"
 				className="border-input flex-row overflow-hidden rounded-md border"
 			>
-				{needs.map((option, index) => (
-					<Pressable
-						key={option.need}
-						accessibilityRole="button"
-						accessibilityState={{
-							selected: need === option.need,
-							disabled: busy,
-						}}
-						disabled={busy}
-						onPress={() => pick(option.need)}
-						className={twMerge(
-							'border-input min-h-12 flex-1 items-center justify-center active:opacity-60',
-							index > 0 && 'border-l',
-							need === option.need && picked[option.need],
-						)}
-					>
-						<Text className="text-sm font-semibold">{option.label}</Text>
-					</Pressable>
-				))}
+				{levels.map(({ level, label, tone }, index) => {
+					const on = item.level === level
+
+					return (
+						<Pressable
+							key={level}
+							accessibilityRole="button"
+							accessibilityState={{ selected: on, disabled: busy }}
+							disabled={busy}
+							onPress={() => {
+								if (!on) kitchen.setLevel(item, level)
+							}}
+							className={twMerge(
+								'border-input min-h-12 flex-1 items-center justify-center active:opacity-60',
+								index > 0 && 'border-l',
+								on && tone,
+							)}
+						>
+							<Text className="text-sm font-semibold">{label}</Text>
+						</Pressable>
+					)
+				})}
 			</View>
+			{children}
 			{line ? (
 				<View className="min-h-11 flex-row items-center gap-2">
 					<ShoppingCartIcon size={16} weight="bold" color={color.muted} />
@@ -199,38 +198,15 @@ function Need({
 						onTakeOff={() => kitchen.unlist(line)}
 					/>
 				</View>
-			) : need ? (
-				<View className="flex-row items-center gap-2">
-					<View className="border-input flex-1 flex-row items-center justify-between rounded-md border">
-						<IconButton
-							icon={MinusIcon}
-							size={16}
-							label={`less ${name}`}
-							disabled={least}
-							onPress={() => step(-1)}
-						/>
-						<Text
-							accessibilityLiveRegion="polite"
-							className="font-bold tabular-nums"
-						>
-							{amountShown(text)}
-						</Text>
-						<IconButton
-							icon={PlusIcon}
-							size={16}
-							label={`more ${name}`}
-							onPress={() => step(1)}
-						/>
-					</View>
-					<Button
-						icon={ShoppingCartIcon}
-						disabled={busy}
-						onPress={() => kitchen.list(item, text)}
-					>
-						add to list
-					</Button>
-				</View>
-			) : null}
+			) : (
+				<Button
+					icon={ShoppingCartIcon}
+					disabled={busy}
+					onPress={() => kitchen.list(item, withAmountSaid(name))}
+				>
+					add to list
+				</Button>
+			)}
 		</View>
 	)
 }

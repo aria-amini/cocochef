@@ -11,13 +11,14 @@ export type MenuItem = {
 }
 
 // iOS's own list of things to do, rising from the bottom.
-export function showMenu(items: readonly MenuItem[]) {
+export function showMenu(items: readonly MenuItem[], title?: string) {
 	const danger = items.findIndex((item) => item.danger)
 
 	ActionSheetIOS.showActionSheetWithOptions(
 		{
 			options: [...items.map((item) => item.label), 'cancel'],
 			cancelButtonIndex: items.length,
+			...(title ? { title } : {}),
 			...(danger < 0 ? {} : { destructiveButtonIndex: danger }),
 		},
 		(picked) => items[picked]?.onPress(),
@@ -28,15 +29,18 @@ export function showMenu(items: readonly MenuItem[]) {
 export function Menu({
 	label,
 	items,
+	tint,
 }: {
 	label: string
 	items: readonly MenuItem[]
+	tint?: string
 }) {
 	return (
 		<IconButton
 			icon={DotsThreeIcon}
 			size={24}
 			label={label}
+			{...(tint ? { tint } : {})}
 			onPress={() => showMenu(items)}
 		/>
 	)

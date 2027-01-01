@@ -5,7 +5,6 @@ import {
 } from '@cocochef/shared/groceries/added'
 import type { Icon } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { useSyncExternalStore } from 'react'
 
 import { authClient } from '@/lib/auth/client'
@@ -30,6 +29,17 @@ const badgeClassName =
 
 const shownCount = (waiting: number) => (waiting > 99 ? '99+' : waiting)
 
+// A number beside the words that lead to the list, with words of its own for a
+// screen reader.
+export const CountBubble = ({ count }: { count: number }) => (
+	<>
+		<span aria-hidden className={cn(badgeClassName, 'bg-card text-foreground')}>
+			{shownCount(count)}
+		</span>
+		<span className="sr-only">({count} to buy)</span>
+	</>
+)
+
 // How much there is to buy, to follow the tab's name: a number to see beside it,
 // unless the tab's icon has it, and words for a screen reader.
 export function GroceryCount({ onIcon = false }: { onIcon?: boolean }) {
@@ -37,18 +47,10 @@ export function GroceryCount({ onIcon = false }: { onIcon?: boolean }) {
 
 	if (!waiting) return null
 
-	return (
-		<>
-			{onIcon ? null : (
-				<span
-					aria-hidden
-					className={cn(badgeClassName, 'bg-card text-foreground')}
-				>
-					{shownCount(waiting)}
-				</span>
-			)}
-			<span className="sr-only">({waiting} to buy)</span>
-		</>
+	return onIcon ? (
+		<span className="sr-only">({waiting} to buy)</span>
+	) : (
+		<CountBubble count={waiting} />
 	)
 }
 
@@ -64,25 +66,18 @@ export function GroceryTabIcon({
 	size: number
 	weight: 'fill' | 'regular'
 }) {
-	const reduceMotion = useReducedMotion()
 	const waiting = useWaiting()
 
 	const now = useSyncExternalStore(subscribeAdded, readAdded, () => undefined)
 
 	return (
 		<span className="relative inline-grid place-items-center">
-			<motion.span
+			<span
 				key={now?.at ?? 'still'}
-				className="inline-grid"
-				animate={
-					now && !reduceMotion
-						? { rotate: [0, -16, 8, 0], y: [0, -3, 0, 0] }
-						: {}
-				}
-				transition={{ duration: 0.6, ease: 'easeOut' }}
+				className={cn('inline-grid', now && 'motion-safe:animate-tip')}
 			>
 				<TabIcon size={size} weight={weight} aria-hidden />
-			</motion.span>
+			</span>
 			{waiting && !now ? (
 				<span
 					aria-hidden
@@ -94,21 +89,15 @@ export function GroceryTabIcon({
 					{shownCount(waiting)}
 				</span>
 			) : null}
-			<AnimatePresence>
-				{now ? (
-					<motion.span
-						key={now.at}
-						aria-hidden
-						initial={reduceMotion ? false : { opacity: 0, y: 4, scale: 0.6 }}
-						animate={{ opacity: 1, y: 0, scale: 1 }}
-						exit={{ opacity: 0 }}
-						transition={{ duration: reduceMotion ? 0 : 0.25, ease: 'easeOut' }}
-						className="bg-kitchen-yolk ring-background absolute -top-2 -right-4 rounded-full px-1.5 text-xs leading-4 font-bold tabular-nums ring-2"
-					>
-						+{now.count}
-					</motion.span>
-				) : null}
-			</AnimatePresence>
+			{now ? (
+				<span
+					key={now.at}
+					aria-hidden
+					className="bg-kitchen-yolk ring-background motion-safe:animate-in fade-in zoom-in-60 slide-in-from-bottom-1 absolute -top-2 -right-4 rounded-full px-1.5 text-xs leading-4 font-bold tabular-nums ring-2 duration-200"
+				>
+					+{now.count}
+				</span>
+			) : null}
 		</span>
 	)
 }

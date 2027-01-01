@@ -1,15 +1,13 @@
 import { redirect } from '@tanstack/react-router'
-import { z } from 'zod'
+import * as z from 'zod/mini'
+
+import { ifValid } from '@/lib/utils/search'
 
 import { getCurrentSession } from './session'
 
 // Where to go once signed in: an address in this app, never another site's.
 export const signInSearch = z.object({
-	redirect: z
-		.string()
-		.regex(/^\/(?![/\\])/)
-		.optional()
-		.catch(undefined),
+	redirect: ifValid(z.string().check(z.regex(/^\/(?![/\\])/))),
 })
 
 export async function redirectAuthenticatedUsers() {

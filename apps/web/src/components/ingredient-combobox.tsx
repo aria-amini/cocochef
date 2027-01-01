@@ -5,6 +5,7 @@ import type { LineCompletion } from '@cocochef/shared/recipes/line-completion'
    APG combobox popup: listbox/option roles on ul/li are the correct pattern;
    a native datalist cannot style or fully control the suggestion list. Focus
    stays in the input, which handles the keys, so options need no key events. */
+import { typedBreak } from '@cocochef/shared/recipes/typed-break'
 import { useId, useRef, useState } from 'react'
 
 import { PantrySprite } from '@/components/pantry-sprite'
@@ -28,6 +29,7 @@ export function IngredientCombobox({
 	inputRef,
 	onKeyDown,
 	onPaste,
+	onBreak,
 }: {
 	id?: string
 	value: string
@@ -50,6 +52,9 @@ export function IngredientCombobox({
 	// Runs for keys the suggestion list does not handle.
 	onKeyDown?: React.KeyboardEventHandler<HTMLTextAreaElement>
 	onPaste?: React.ClipboardEventHandler<HTMLTextAreaElement>
+	// Return that came as a break in the text rather than a key, as phones send
+	// it mid-word: the text without it, and where it was.
+	onBreak?: (text: string, at: number) => void
 }) {
 	const listboxId = useId()
 	const blurTimeout = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -125,7 +130,17 @@ export function IngredientCombobox({
 				autoComplete="off"
 				placeholder={placeholder}
 				onChange={(event) => {
-					onChange(event.target.value.replaceAll(/\s*\n\s*/g, ' '))
+					const { value: typed, selectionStart } = event.target
+					const broken = onBreak && typedBreak(value, typed, selectionStart)
+
+					if (broken) {
+						onBreak(broken.text, broken.at)
+						setOpen(false)
+
+						return
+					}
+
+					onChange(typed.replaceAll(/\s*\n\s*/g, ' '))
 					setOpen(true)
 					setActiveIndex(-1)
 				}}

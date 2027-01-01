@@ -22,7 +22,9 @@ ready_cmd = { run = 'curl -fsS http://127.0.0.1:8092/status > /dev/null', timeou
 
 # The home import relay (apps/web/src/lib/import/relay.ts). It holds a fixed port and is
 # exposed with Tailscale Funnel, so start it by hand from one checkout:
-# `pitchfork start relay`. The token lives outside the repo.
+# `pitchfork start relay`, then
+# `tailscale funnel --bg --https=10000 http://127.0.0.1:8790`. The site finds it
+# through IMPORT_RELAY_URL and IMPORT_RELAY_TOKEN. The token lives outside the repo.
 [daemons.relay]
 run = 'cd apps/web && vp build --config vite.relay.config.ts && IMPORT_RELAY_TOKEN_FILE="$HOME/.config/dutch-oven/import-relay-token" IMPORT_RELAY_PORT=8790 exec node .relay/import-relay.mjs'
 mise = true

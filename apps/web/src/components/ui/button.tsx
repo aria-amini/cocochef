@@ -7,11 +7,12 @@ import { cn } from '@/lib/utils/ui'
 // with a field line for the rest, 12px corners, semibold lowercase labels, and
 // the blue focus outline.
 const buttonStyles = cva(
-	"group/button inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-transparent text-sm font-semibold whitespace-nowrap transition-colors select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+	"group/button inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-transparent text-sm font-semibold whitespace-nowrap transition select-none press-98 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 	{
 		variants: {
 			variant: {
-				default: 'bg-foreground text-background hover:bg-foreground/85',
+				default:
+					'bg-foreground text-background hover:bg-foreground/85 active:bg-foreground/70',
 				outline: 'border-input bg-background hover:bg-muted/60',
 				// A second choice, or one of a few not picked.
 				secondary:
@@ -19,8 +20,6 @@ const buttonStyles = cva(
 				saved:
 					'border-kitchen-eggplant/35 bg-kitchen-eggplant/10 text-kitchen-eggplant hover:bg-kitchen-eggplant/20',
 				ghost: 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
-				// Most likely too soon, so it's grey, but a tap still asks.
-				early: 'bg-muted text-muted-foreground hover:bg-muted/70',
 				// Already going: where the cook is, still there to press.
 				underway:
 					'bg-kitchen-yolk/40 text-foreground border-kitchen-yolk hover:bg-kitchen-yolk/55',
@@ -42,6 +41,8 @@ const buttonStyles = cva(
 				xl: 'min-h-14 px-5 py-2 text-lg',
 				icon: 'size-10',
 				'icon-sm': 'size-8',
+				// A full finger's reach, for a mark that stands on its own.
+				'icon-lg': 'size-11',
 			},
 			// In the round dock that floats over a page, round like it.
 			docked: {

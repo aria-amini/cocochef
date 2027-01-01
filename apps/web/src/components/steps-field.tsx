@@ -1,21 +1,29 @@
 import { blocksOf, moveBlock } from '@cocochef/shared/recipes/blocks'
 import { pastedStepLines } from '@cocochef/shared/recipes/paste'
 import {
+	addStepSection,
+	type EditedSteps,
 	isStep,
 	isSub,
+	joinStep,
+	leaveStep,
 	type NewStepRow,
 	rowsFromSteps,
+	splitStep,
 	stepLabels,
 	type StepRow,
 	storedSteps,
 	toStepRows,
 } from '@cocochef/shared/recipes/step-rows'
+import { typedBreak } from '@cocochef/shared/recipes/typed-break'
 import { arrayMove } from '@dnd-kit/sortable'
-import { TextIndent, TextOutdent, X } from '@phosphor-icons/react'
+import { Plus, TextIndent, TextOutdent, X } from '@phosphor-icons/react'
 import { Fragment, useEffect, useRef, useState } from 'react'
 
 import {
 	foldSummary,
+	handleClassName,
+	handleSlotClassName,
 	ListAddRow,
 	listCardClassName,
 	listFieldClassName,
@@ -24,15 +32,17 @@ import {
 	RowAction,
 } from '@/components/arrange-list'
 import { SortableList, SortableRow } from '@/components/sortable-list'
+import { Button } from '@/components/ui/button'
 import { placeholderClassName } from '@/components/ui/input'
 import { cn } from '@/lib/utils/ui'
 
 const numberClassName =
 	'text-muted-foreground w-9 shrink-0 text-right text-sm font-semibold tabular-nums'
 
-// One step per row, in the order you cook. Enter starts the next step, an empty
-// step backs out, and a pasted list splits into rows. A row can be indented
-// into a sub-step of the one above. Every written row has a handle in its
+// One step per row, in the order you cook. Enter breaks a line within a step,
+// and a second one splits it there, so at its end it starts the next one;
+// Backspace at its start joins it back; and a pasted list splits into rows. A row can be indented into a sub-step of the one
+// above. Every written row has a handle in its
 // gutter, always: a carried step folds the list to steps and takes its
 // sub-steps along, and a sub-step moves on its own. Each row submits as a
 // `step` field with a `step-level` beside it; read them with `stepsFrom`.
@@ -50,12 +60,18 @@ export function StepsField({
 	const [carrying, setCarrying] = useState<string>()
 	const [folded, setFolded] = useState(false)
 	const inputs = useRef(new Map<string, HTMLTextAreaElement>())
-	const focusNext = useRef<string>(undefined)
+	// Where the caret goes once the rows have changed; at the end by default.
+	const focusNext = useRef<{ id: string; at?: number }>(undefined)
 
 	useEffect(() => {
-		if (!focusNext.current) return
-		inputs.current.get(focusNext.current)?.focus()
+		const next = focusNext.current
+
+		if (!next) return
 		focusNext.current = undefined
+		const input = inputs.current.get(next.id)
+		const at = next.at ?? input?.value.length ?? 0
+		input?.focus()
+		input?.setSelectionRange(at, at)
 	}, [rows])
 
 	useEffect(() => {
@@ -78,9 +94,18 @@ export function StepsField({
 		)
 	}
 
+	function edit(edited: EditedSteps | undefined) {
+		if (!edited) return
+		// The caret may only move, with no rows to change.
+		focusNext.current = edited.caret
+		setRows([...edited.rows])
+	}
+
 	function insertAfter(index: number, lines: NewStepRow[]) {
 		const added = toStepRows(lines)
-		focusNext.current = added.at(-1)?.id
+		const last = added.at(-1)
+
+		if (last) focusNext.current = { id: last.id }
 		setRows((current) => [
 			...current.slice(0, index + 1),
 			...added,
@@ -89,7 +114,9 @@ export function StepsField({
 	}
 
 	function removeAt(index: number) {
-		focusNext.current = rows[Math.max(index - 1, 0)]?.id
+		const above = rows[Math.max(index - 1, 0)]
+
+		if (above) focusNext.current = { id: above.id }
 
 		setRows((current) =>
 			current.length === 1
@@ -98,18 +125,16 @@ export function StepsField({
 		)
 	}
 
-	// A step left blank goes when the cook moves on, unless it is all there is.
+	// Once the focus has settled on what the cook went to.
 	function leave(row: StepRow) {
 		if (row.text.trim()) return
 		window.setTimeout(() => {
 			setRows((current) =>
-				current.length > 1 &&
-				current.some(
-					(candidate) => candidate.id === row.id && !candidate.text.trim(),
-				) &&
-				document.activeElement !== inputs.current.get(row.id)
-					? current.filter((candidate) => candidate.id !== row.id)
-					: current,
+				leaveStep(
+					current,
+					row.id,
+					(id) => document.activeElement === inputs.current.get(id),
+				),
 			)
 		})
 	}
@@ -134,7 +159,7 @@ export function StepsField({
 		const index = rows.indexOf(row)
 
 		return (
-			<span className="flex min-w-0 flex-1 items-baseline py-2.5 pl-7">
+			<span className="flex min-w-0 flex-1 items-baseline py-2.5 pl-7 pointer-coarse:pr-11 pointer-coarse:pl-0">
 				<span className={numberClassName}>{numbered[index]}</span>
 				<span className="line-clamp-2 min-w-0 flex-1 px-3 font-semibold">
 					{row.text.trim()}
@@ -148,6 +173,10 @@ export function StepsField({
 		)
 	}
 
+	// A blank step with one under it is a section waiting for its name.
+	const naming = (row: StepRow, index: number) =>
+		!row.text.trim() && isStep(row, index) && !!rows[index + 1]?.nested
+
 	const field = (row: StepRow, index: number) => (
 		<textarea
 			ref={(node) => {
@@ -157,28 +186,54 @@ export function StepsField({
 			rows={1}
 			value={row.text}
 			aria-label={`Step ${numbered[index]}`}
-			enterKeyHint="next"
+			enterKeyHint="enter"
 			placeholder={
-				// Only the first and last say what goes there.
-				index === 0
-					? 'boil the pasta'
-					: index === rows.length - 1
-						? 'what comes next'
-						: ''
+				// Only the first and last say what goes there, and a new section.
+				naming(row, index)
+					? 'name it, like the sauce'
+					: index === 0
+						? 'boil the pasta'
+						: index === rows.length - 1
+							? 'what comes next'
+							: ''
 			}
-			onChange={(event) => update(row.id, event.target.value)}
+			onChange={(event) => {
+				const { value, selectionStart } = event.target
+
+				const broken = typedBreak(row.text, value, selectionStart)
+
+				if (!broken) {
+					update(row.id, value)
+
+					return
+				}
+
+				const typed = { ...row, text: broken.text }
+				const next = rows.map((each) => (each === row ? typed : each))
+				edit(
+					splitStep(next, typed, broken.at, broken.at) ?? {
+						rows: next,
+						caret: { id: row.id, at: broken.at },
+					},
+				)
+			}}
 			onBlur={() => leave(row)}
 			onKeyDown={(event) => {
 				if (event.nativeEvent.isComposing) return
 
-				if (event.key === 'Enter' && !event.shiftKey) {
-					event.preventDefault()
+				const { selectionStart: start, selectionEnd: end } = event.currentTarget
 
-					if (row.text.trim())
-						insertAfter(index, [{ text: '', nested: row.nested }])
-				} else if (event.key === 'Backspace' && !row.text && rows.length > 1) {
+				// With shift too: an iPhone says it is held whenever the keyboard has
+				// capitalized the next letter by itself.
+				if (event.key === 'Enter') {
 					event.preventDefault()
-					removeAt(index)
+					edit(splitStep(rows, row, start, end))
+				} else if (event.key === 'Backspace' && !start && !end) {
+					const joined = joinStep(rows, row)
+
+					if (!joined) return
+					event.preventDefault()
+					edit(joined)
 				}
 			}}
 			onPaste={(event) => {
@@ -280,7 +335,7 @@ export function StepsField({
 										!carrying && isSub(row, index) && 'pl-8',
 									)}
 									handleClassName={cn(
-										'absolute inset-0 size-auto opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-45',
+										handleClassName,
 										// A blank step has nothing to carry.
 										blank && 'hidden',
 									)}
@@ -288,7 +343,7 @@ export function StepsField({
 									{(handle) =>
 										carrying ? (
 											<span className="relative flex min-w-0 flex-1">
-												<span className="absolute inset-y-0 left-0 w-7">
+												<span className="absolute inset-y-0 left-0 w-7 pointer-coarse:right-0 pointer-coarse:left-auto pointer-coarse:w-11">
 													{handle}
 												</span>
 												{face(row)}
@@ -296,10 +351,13 @@ export function StepsField({
 										) : (
 											<>
 												{/* The gutter holds the handle. */}
-												<span className="relative w-7 shrink-0 self-stretch pointer-coarse:w-9">
-													{handle}
-												</span>
-												<span className={cn(numberClassName, 'w-6 pt-3')}>
+												<span className={handleSlotClassName}>{handle}</span>
+												<span
+													className={cn(
+														numberClassName,
+														'w-6 pt-3 pointer-coarse:w-9',
+													)}
+												>
 													{numbered[index]}
 												</span>
 												{field(row, index)}
@@ -347,7 +405,18 @@ export function StepsField({
 									else
 										insertAfter(rows.length - 1, [{ text: '', nested: false }])
 								}}
-							/>
+							>
+								<Button
+									type="button"
+									variant="ghost"
+									size="sm"
+									aria-label="add section of steps"
+									onClick={() => edit(addStepSection(rows))}
+								>
+									<Plus weight="bold" aria-hidden />
+									section
+								</Button>
+							</ListAddRow>
 						)}
 					</ol>
 				</SortableList>

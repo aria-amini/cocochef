@@ -1,4 +1,4 @@
-import { pantryBrand } from '@cocochef/shared/pantry/model'
+import { pantryBrand } from '@cocochef/shared/pantry/input'
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 

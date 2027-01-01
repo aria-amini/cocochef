@@ -1,4 +1,4 @@
-import type { RecipeContent } from '@cocochef/shared/recipes/model'
+import type { RecipeContent } from '@cocochef/shared/recipes/input'
 
 export type SaveState = 'saved' | 'saving' | 'unnamed' | 'failed'
 

@@ -48,9 +48,8 @@ export function FoodSheet({
 		<ItemSheet
 			anchor={() => (from.isConnected ? from : null)}
 			title={item.name}
-			// Focus starts on done, not on a level a stray key would change.
 			initialFocus={() =>
-				document.querySelector<HTMLElement>('[data-sheet-done]')
+				document.querySelector<HTMLElement>('[data-sheet-start]')
 			}
 			onClose={onClose}
 		>
