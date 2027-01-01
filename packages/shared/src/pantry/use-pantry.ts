@@ -3,15 +3,15 @@ import { useQuery } from '@tanstack/react-query'
 import { listGroceries } from '@/lib/groceries/server'
 import { pantryOnHand } from '@/lib/pantry/server'
 
+export const pantryQuery = {
+	queryKey: ['pantry'],
+	queryFn: () => pantryOnHand(),
+}
+
 // The reader's pantry, for marking what a recipe needs that is already in the
 // kitchen. Fetched fresh on each recipe, since it changes on another page.
 export function usePantry(enabled: boolean) {
-	return useQuery({
-		queryKey: ['pantry'],
-		queryFn: () => pantryOnHand(),
-		enabled,
-		staleTime: 0,
-	})
+	return useQuery({ ...pantryQuery, enabled, staleTime: 0 })
 }
 
 // The reader's grocery list, each line as typed there, with its id to

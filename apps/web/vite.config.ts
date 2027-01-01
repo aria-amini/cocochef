@@ -85,6 +85,8 @@ export default defineToolkit({
 		},
 	},
 	config: {
+		// Found only once a test loads them, these reload the page under it.
+		optimizeDeps: { include: ['framer-motion/m', 'zod/mini'] },
 		test: {
 			// Outside a terminal (CI, an agent's command view) a reporter that
 			// redraws in place prints each redraw again, so each test gets one
