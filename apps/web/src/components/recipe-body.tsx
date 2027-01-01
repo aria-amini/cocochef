@@ -1,13 +1,11 @@
-import { useDinner } from '@cocochef/shared/cooking/use-dinner'
 import { useTicks } from '@cocochef/shared/cooking/use-ticks'
 import { ingredientItemLook } from '@cocochef/shared/pantry/sprites'
-import { ingredientViewRows } from '@cocochef/shared/recipes/ingredient-groups'
 import type { IngredientCategories } from '@cocochef/shared/recipes/model'
 import {
 	checkableStepIndexes,
 	stepRows,
 } from '@cocochef/shared/recipes/step-groups'
-import { useFoodMarks } from '@cocochef/shared/recipes/use-readiness'
+import { useRecipeRows } from '@cocochef/shared/recipes/use-recipe-rows'
 import type { RecipeShop } from '@cocochef/shared/recipes/use-recipe-shop'
 import { XIcon } from '@phosphor-icons/react'
 import { LazyMotion, useReducedMotion } from 'framer-motion'
@@ -76,26 +74,20 @@ export function RecipeBody({
 	const tracked = shop && !ingredientsView
 	const ingredientsId = useId()
 
-	const kitchen = useFoodMarks(recipe.id, shopFor)
+	const { kitchen, ticks, own, cooking, shopping, rows } = useRecipeRows(
+		recipe,
+		shopFor,
+		tracked,
+	)
 
 	const [signingIn, setSigningIn] = useState(false)
 	const [leaving, setLeaving] = useState<Food>()
 
-	const signedIn = tracked && shopFor.signedIn
-	const ticks = useTicks(recipe.id, signedIn)
-	const cooking = signedIn && ticks.cooking
-	const dinner = useDinner(recipe.id, signedIn)
 	const still = useReducedMotion()
 
 	// The one to do next, of those that can be ticked.
 	const todo = checkableStepIndexes(recipe.steps).filter(
 		(index) => !ticks.checked.has(`s${index}`),
-	)
-
-	const rows = ingredientViewRows(
-		recipe.ingredients,
-		false,
-		recipe.ingredientCategories,
 	)
 
 	// All of a step is a target for a floury finger: ticked, it steps back, so the
@@ -121,60 +113,12 @@ export function RecipeBody({
 			</p>
 		)
 
-	// The ingredients have two sets of ticks: what's home, and, once it's cooking,
-	// a fresh one for what's gone in. Stopping brings back the first.
-	const own = tracked && !cooking
-
-	// While it's being shopped for, what's to buy leads, then what's home and what's
-	// left out. Otherwise they're as the recipe has them.
-	const shopping =
-		own && dinner.planned && shopFor.rows.some((row) => row.onList)
-
-	const groupOf = (text: string) => {
-		const food = kitchen.find(text)
-		const standing = food && kitchen.standing(food)
-
-		if (standing === 'listed' || standing === 'need') return 'buy'
-
-		return standing === 'skipped' ? 'skip' : 'have'
-	}
-
-	const group = (key: string, text: string, has: (line: string) => boolean) => {
-		const inIt = rows.filter(
-			(row) => row.kind === 'ingredient' && has(row.text),
-		)
-
-		return inIt.length ? [{ kind: 'heading' as const, key, text }, ...inIt] : []
-	}
-
-	const isLeftOut = (text: string) => {
-		const food = kitchen.find(text)
-
-		return !!food && kitchen.isSkipped(food)
-	}
-
-	// Cooking, they keep the recipe's order, but for what's left out.
-	const shown = shopping
-		? [
-				...group('buy', 'to buy', (text) => groupOf(text) === 'buy'),
-				...group('have', 'already have', (text) => groupOf(text) === 'have'),
-				...group('skip', 'not using', (text) => groupOf(text) === 'skip'),
-			]
-		: cooking
-			? [
-					...rows.filter(
-						(row) => row.kind !== 'ingredient' || !isLeftOut(row.text),
-					),
-					...group('skip', 'not using', isLeftOut),
-				]
-			: rows
-
 	const ingredients = (
 		<table aria-label="ingredients" className="w-full">
 			<LazyMotion features={loadSlides} strict>
 				<tbody>
 					{recipe.ingredients.length ? (
-						shown.map((row) => {
+						rows.map((row) => {
 							if (row.kind === 'heading')
 								return (
 									<tr key={row.key} className="border-border border-b">
@@ -188,23 +132,9 @@ export function RecipeBody({
 									</tr>
 								)
 
-							if (row.kind !== 'ingredient') return null
 							const look = ingredientItemLook(row.text)
 
-							const food = tracked ? kitchen.find(row.text) : undefined
-
-							const standing = food && kitchen.standing(food)
-
-							const leftOut =
-								cooking || shopping
-									? !!food &&
-										(cooking ? kitchen.isSkipped(food) : standing === 'skipped')
-									: false
-
-							const got = standing === 'have' || standing === 'staple'
-							// Water and the like aren't shopped for, so there's nothing to say.
-							const plain = own ? shopFor.known && !food : !cooking || leftOut
-							const used = !own && cooking && ticks.checked.has(`i${row.index}`)
+							const { food, leftOut, plain } = row
 							const Row = plain ? 'div' : 'label'
 
 							return (
@@ -234,15 +164,15 @@ export function RecipeBody({
 														aria-label={
 															own ? `have ${row.text}` : `use ${row.text}`
 														}
-														checked={own ? got : used}
+														checked={row.ticked}
 														disabled={
 															finishing || (own && !food && !shopFor.signedOut)
 														}
 														onChange={() => {
-															if (!own) ticks.toggle(`i${row.index}`)
+															if (!own) row.use()
 															else if (food) {
 																onTouched()
-																void kitchen.mark(food, !got)
+																void kitchen.mark(food, !row.ticked)
 															} else setSigningIn(true)
 														}}
 													/>
@@ -258,7 +188,7 @@ export function RecipeBody({
 												<span
 													className={cn(
 														'min-w-0 flex-1 transition-opacity',
-														(used || leftOut) && 'opacity-45',
+														row.faded && 'opacity-45',
 													)}
 												>
 													<IngredientText text={row.text} />
@@ -278,10 +208,7 @@ export function RecipeBody({
 													<PlusMark size="inline" />
 													use it
 												</Button>
-											) : food &&
-											  (cooking
-													? !used
-													: shopping && standing === 'listed') ? (
+											) : food && row.canLeave ? (
 												<Button
 													variant="ghost"
 													size="icon-lg"

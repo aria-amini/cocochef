@@ -1,3 +1,7 @@
+import { useState } from 'react'
+
+import type { useGroceryList } from '../groceries/use-grocery-list'
+import { toLines, usePantry } from '../pantry/use-pantry'
 import { shopFor } from '../recipes/use-recipe-shop'
 import type { Planned } from './use-in-progress-row'
 
@@ -27,4 +31,50 @@ export function shoppedDinners(
 
 		return ready ? [plan.recipeId] : []
 	})
+}
+
+// The end of a shop: what's ticked goes home, and the dinners it was for that now
+// have all their food are offered to cook.
+export function useShopDone(
+	plans: readonly Planned[],
+	{
+		items,
+		inCart,
+		clearTicked,
+	}: Pick<
+		ReturnType<typeof useGroceryList>,
+		'items' | 'inCart' | 'clearTicked'
+	>,
+) {
+	const pantry = usePantry(true).data
+	const [shopped, setShopped] = useState<string[]>([])
+	const [ending, setEnding] = useState(false)
+
+	// Whether that's all: nothing left to buy, and no dinner to offer.
+	async function finish() {
+		const left = items.length - inCart.length
+		const ready = pantry ? shoppedDinners(plans, toLines(items), pantry) : []
+
+		setEnding(true)
+		const cleared = await clearTicked()
+
+		if (cleared) setShopped(ready)
+		setEnding(false)
+
+		return !!cleared && !left && !ready.length
+	}
+
+	return {
+		finish,
+		ending,
+		// Put back on the list by undo, or started or dropped since, one goes.
+		ready: plans.filter(
+			(plan) =>
+				shopped.includes(plan.recipeId) &&
+				!plan.cooking &&
+				!items.some((item) =>
+					item.recipes.some((recipe) => recipe.id === plan.recipeId),
+				),
+		),
+	}
 }

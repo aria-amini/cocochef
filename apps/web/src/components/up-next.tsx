@@ -4,8 +4,7 @@ import {
 	useInProgressRow,
 } from '@cocochef/shared/cooking/use-in-progress-row'
 import { usePlanWrites } from '@cocochef/shared/cooking/use-plans'
-import { findInPantry } from '@cocochef/shared/pantry/foods'
-import { foodToUseSoon } from '@cocochef/shared/pantry/use-soon'
+import { cookBy } from '@cocochef/shared/pantry/use-soon'
 import { TimerIcon, TrashIcon } from '@phosphor-icons/react'
 import { Link, useRouter } from '@tanstack/react-router'
 import { toast } from 'sonner'
@@ -161,10 +160,9 @@ export function CookBy({
 	ingredients: readonly string[]
 	foods: readonly KitchenFood[]
 }) {
-	const used = ingredients.flatMap((line) => findInPantry(line, foods) ?? [])
-	const [first] = foodToUseSoon(used, 1)
+	const by = cookBy(ingredients, foods)
 
-	if (!first) return null
+	if (!by) return null
 
 	return (
 		<p className="flex items-start gap-2 text-base">
@@ -175,16 +173,8 @@ export function CookBy({
 				className="mt-0.5 shrink-0"
 			/>
 			<span>
-				<span className="font-semibold">
-					{first.daysLeft <= 0
-						? 'cook it today'
-						: first.daysLeft === 1
-							? 'cook it by tomorrow'
-							: `cook it within ${first.daysLeft} days`}
-				</span>
-				<span className="text-muted-foreground">
-					, use the {first.name} first
-				</span>
+				<span className="font-semibold">{by.when}</span>
+				<span className="text-muted-foreground">, use the {by.food} first</span>
 			</span>
 		</p>
 	)

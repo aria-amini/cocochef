@@ -339,65 +339,6 @@ export function packsOf(item: { name: string }) {
 	return { counted, packs: counted ? food.packs : [] }
 }
 
-// Why a kept food might be bought: it's low, it's out, or there's enough
-// but more is wanted. None picked means there's enough. Low and out are the
-// pantry's to say; extra is having it and listing it anyway, so picking it
-// lists the food, and unpicking it takes it off.
-export const needs = [
-	{ need: 'low', label: 'low' },
-	{ need: 'out', label: 'out' },
-	{ need: 'extra', label: 'want more' },
-] as const
-
-type Need = (typeof needs)[number]['need']
-
-export function useNeed({
-	name,
-	level,
-	line,
-	onLevel,
-	onAdd,
-	onTakeOff,
-}: {
-	name: string
-	level: PantryLevel
-	// The food's line waiting on the grocery list, if there is one.
-	line: ListLine | undefined
-	onLevel: (level: PantryLevel) => void
-	onAdd: (text: string) => void
-	onTakeOff: (line: ListLine) => void
-}) {
-	const [text, setText] = useState(() => withAmountSaid(name))
-
-	const need: Need | undefined =
-		level === 'plenty' ? (line ? 'extra' : undefined) : level
-
-	function pick(next: Need) {
-		if (need === next) {
-			if (next === 'extra') {
-				if (line) onTakeOff(line)
-			} else onLevel('plenty')
-
-			return
-		}
-
-		if (next === 'extra') {
-			if (level !== 'plenty') onLevel('plenty')
-
-			if (!line) onAdd(text)
-		} else onLevel(next)
-	}
-
-	return {
-		need,
-		pick,
-		// How much to get, as the list will say it.
-		text,
-		least: stepShopping(text, -1) === text,
-		step: (by: 1 | -1) => setText((now) => stepShopping(now, by)),
-	}
-}
-
 // A count for food kept one by one, if the cook keeps one. Taps show at once
 // and only the count they settle on is saved, so quick taps all land.
 export function useSettledCount(
