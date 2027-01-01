@@ -1,3 +1,4 @@
+import { shoppedDinners } from '@cocochef/shared/cooking/shopped-dinners'
 import { useDinnerFood } from '@cocochef/shared/cooking/use-dinner-food'
 import { plansSettled, useInProgress } from '@cocochef/shared/cooking/use-plans'
 import {
@@ -10,7 +11,6 @@ import {
 } from '@cocochef/shared/groceries/use-grocery-list'
 import { findInPantry } from '@cocochef/shared/pantry/foods'
 import { keepsAWhile } from '@cocochef/shared/pantry/kinds'
-import { pantryCategoryLabels } from '@cocochef/shared/pantry/model'
 import { staplesByShelf } from '@cocochef/shared/pantry/shelves'
 import { resolveSpriteLook } from '@cocochef/shared/pantry/sprites'
 import {
@@ -20,13 +20,13 @@ import {
 	type Kitchen,
 	type PantryItem,
 } from '@cocochef/shared/pantry/use-kitchen'
+import { toLines, usePantry } from '@cocochef/shared/pantry/use-pantry'
 import {
 	boughtAgo,
 	byShortness,
 	datesOf,
 	daysWord,
 	getsMore,
-	leftOf,
 	timelineOf,
 } from '@cocochef/shared/pantry/words'
 import {
@@ -35,16 +35,15 @@ import {
 	Plus,
 	ShoppingCartIcon,
 	SnowflakeIcon,
+	TagIcon,
 	TrashIcon,
-	XIcon,
 } from '@phosphor-icons/react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { z } from 'zod'
 
 import { BrandField, WithBrand } from '@/components/brand-field'
-import { CartStepper } from '@/components/cart-stepper'
 import { FoodPicture } from '@/components/food-picture'
 import { GroceryPage } from '@/components/grocery-list'
 import { ItemSheet, ItemSheetDone } from '@/components/item-sheet'
@@ -52,7 +51,8 @@ import { PageFrame } from '@/components/page-frame'
 import { PendingPage } from '@/components/page-pending'
 import { PantryNeed } from '@/components/pantry-need'
 import { PantrySprite } from '@/components/pantry-sprite'
-import { SwipeAway } from '@/components/swipe-away'
+import { RecipeMenu, type RecipeMenuItem } from '@/components/recipe-menu'
+import { AwayButton, SwipeAway } from '@/components/swipe-away'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { signInFirst } from '@/lib/auth/functions'
@@ -212,7 +212,7 @@ function Pantry({
 				</PageFrame>
 			) : (
 				<PageFrame title="pantry" end={<AddFood />}>
-					<Timeline kitchen={kitchen} />
+					<PantryShelves kitchen={kitchen} />
 				</PageFrame>
 			)}
 
@@ -224,9 +224,8 @@ function Pantry({
 						document.querySelector(`[data-pantry="${selected.id}"]`)
 					}
 					title={selected.name}
-					// Focus starts on done, not on a level a stray key would change.
 					initialFocus={() =>
-						document.querySelector<HTMLElement>('[data-sheet-done]')
+						document.querySelector<HTMLElement>('[data-sheet-start]')
 					}
 					onClose={close}
 				>
@@ -274,6 +273,7 @@ function Need({
 
 	const plans = useInProgress(true).data ?? []
 	const missing = useDinnerFood(plans, groceries)
+	const atHome = usePantry(true).data
 
 	// Not offered twice, when a dinner needs it too.
 	const low = short.filter(
@@ -286,7 +286,11 @@ function Need({
 		<GroceryPage
 			list={groceries}
 			missing={missing}
-			// With nothing left to buy, home says what's next.
+			plans={plans}
+			readyAfter={() =>
+				atHome ? shoppedDinners(plans, toLines(groceries.items), atHome) : []
+			}
+			// With nothing left to buy or to cook, home says what's next.
 			onCleared={() => void navigate({ to: '/' })}
 		>
 			{list.length && low.length ? (
@@ -346,15 +350,11 @@ function ToAdd({
 								className="ml-auto shrink-0"
 							/>
 						</button>
-						<Button
-							variant="ghost"
-							size="icon"
-							className="mr-2 pointer-coarse:hidden"
-							aria-label={`stop suggesting ${item.name}`}
-							onClick={() => onRemove(item)}
-						>
-							<XIcon weight="bold" aria-hidden />
-						</Button>
+						<AwayButton
+							label={`stop suggesting ${item.name}`}
+							onAway={() => onRemove(item)}
+							className="mr-2"
+						/>
 					</SwipeAway>
 				</li>
 			))}
@@ -378,76 +378,6 @@ function ShortBadge({ item }: { item: PantryItem }) {
 	)
 }
 
-// Food that's low or out, as rows in one box as the list's aisles are: its
-// picture, name and which, then one control: a plus to put it on the list,
-// or how much once it's there. The row opens the food's details, which hold
-// the other answers; swiped left, the food is gone.
-function ShortList({
-	items,
-	kitchen,
-}: {
-	items: PantryItem[]
-	kitchen: Kitchen
-}) {
-	return (
-		<ul className="bg-card border-border divide-border divide-y overflow-hidden rounded-xl border">
-			{items.map((item) => {
-				const out = item.level === 'out'
-				const line = kitchen.lineOf(item)
-
-				const body = (
-					<>
-						<Sprite item={item} className="size-10" />
-						<span className="min-w-0 truncate text-lg">{item.name}</span>
-						<ShortBadge item={item} />
-					</>
-				)
-
-				return (
-					<li key={item.id} className="relative overflow-hidden">
-						<SwipeAway
-							label="gone"
-							onAway={() => kitchen.remove(item)}
-							className="bg-card flex min-h-15 items-center gap-1 pr-2"
-						>
-							<Link
-								to="/pantry"
-								search={{ item: item.id }}
-								resetScroll={false}
-								data-pantry={item.id}
-								draggable={false}
-								aria-label={`${item.name}, ${out ? 'out' : 'running low'}`}
-								className="hover:bg-muted/40 flex min-h-15 min-w-0 flex-1 items-center gap-3.5 self-stretch pl-4 transition-colors"
-							>
-								{body}
-							</Link>
-							{line ? (
-								<CartStepper
-									name={item.name}
-									text={line.text}
-									disabled={kitchen.changing}
-									onStep={(by) => kitchen.step(line, by)}
-									onTakeOff={() => kitchen.unlist(line)}
-								/>
-							) : (
-								<button
-									type="button"
-									aria-label={`add ${item.name} to your list`}
-									disabled={kitchen.isListing(item)}
-									onClick={() => kitchen.list(item)}
-									className="bg-secondary text-secondary-foreground hover:bg-secondary/70 grid size-10 shrink-0 place-items-center rounded-md transition-colors disabled:opacity-50"
-								>
-									<Plus size={18} weight="bold" aria-hidden />
-								</button>
-							)}
-						</SwipeAway>
-					</li>
-				)
-			})}
-		</ul>
-	)
-}
-
 // An item's own picture.
 function Sprite({ item, className }: { item: PantryItem; className?: string }) {
 	return (
@@ -460,68 +390,44 @@ function Sprite({ item, className }: { item: PantryItem; className?: string }) {
 	)
 }
 
-// What the kitchen holds, as a timeline of how long it has: what to use now,
-// this week and next, what it isn't sure is still there, what keeps, and
-// what to get more of. Each line opens its details.
-function Timeline({ kitchen }: { kitchen: Kitchen }) {
-	const { kept, toCheck, remove } = kitchen
-	const stretches = timelineOf(kept)
-	const shelves = staplesByShelf(kept)
+// What the kitchen holds, all of it as pictures: what to use first, what to get
+// more of, what it isn't sure is still there, and what keeps, shelf by shelf.
+// Each opens its details.
+function PantryShelves({ kitchen }: { kitchen: Kitchen }) {
+	const { kept, toCheck } = kitchen
+	// Soonest first.
+	const toUse = timelineOf(kept).flatMap((stretch) => stretch.items)
 	// Staples say so on their own shelf.
 	const freshShort = byShortness(kept).filter((item) => !keepsAWhile(item))
 
+	// All under one kind of heading, so no shelf reads as part of another.
+	const shelf = (label: string, items: PantryItem[]) =>
+		items.length ? (
+			<section key={label} aria-label={label} className="flex flex-col gap-3">
+				<ShelfName>{label}</ShelfName>
+				<ul className="grid grid-cols-4 gap-x-2 gap-y-4 md:grid-cols-6">
+					{items.map((item) => (
+						<FoodTile key={item.id} item={item} kitchen={kitchen} />
+					))}
+				</ul>
+			</section>
+		) : null
+
 	return (
 		<>
-			{/* One list, soonest first: each row says how long it has. */}
-			{stretches.length ? (
-				<Stretch label="use up first">
-					{stretches
-						.flatMap((stretch) => stretch.items)
-						.map((item) => (
-							<FoodRow key={item.id} item={item} days onRemove={remove} />
-						))}
-				</Stretch>
-			) : null}
-			{freshShort.length ? (
-				<section aria-label="get more" className="flex flex-col gap-1">
-					<h2 className="text-lg">get more</h2>
-					<ShortList items={freshShort} kitchen={kitchen} />
-				</section>
-			) : null}
+			{shelf('use up first', toUse)}
+			{shelf('get more', freshShort)}
 			{toCheck.length ? <NotSure items={toCheck} kitchen={kitchen} /> : null}
-			{/* What keeps is looked up, not used up: all of it in sight, shelf
-			    by shelf, speaking up only when it's low or out. */}
-			<section aria-label="staples" className="flex flex-col gap-5">
-				<h2 className="text-lg">staples</h2>
-				{shelves.map((shelf) => (
-					<section
-						key={shelf.id}
-						aria-label={shelf.label}
-						className="flex flex-col gap-3"
-					>
-						<h3 className="text-muted-foreground font-sans text-sm font-semibold">
-							{shelf.label}
-						</h3>
-						<ul className="grid grid-cols-4 gap-x-2 gap-y-4 md:grid-cols-6">
-							{shelf.items.map((item) => (
-								<Staple
-									key={item.id}
-									item={item}
-									listed={!!kitchen.lineOf(item)}
-								/>
-							))}
-						</ul>
-					</section>
-				))}
-				{shelves.length ? null : (
-					<p className="text-muted-foreground text-sm">
-						oils, rice, spices and what else keeps a while go here
-					</p>
-				)}
-			</section>
+			{staplesByShelf(kept).map(({ label, items }) => shelf(label, items))}
 		</>
 	)
 }
+
+const ShelfName = ({ children }: { children: string }) => (
+	<h2 className="text-muted-foreground font-sans text-sm font-semibold">
+		{children}
+	</h2>
+)
 
 function AddFood() {
 	return (
@@ -536,42 +442,78 @@ function AddFood() {
 	)
 }
 
-// A food that keeps: its picture over its name, faded once it's out.
-function Staple({ item, listed }: { item: PantryItem; listed: boolean }) {
+// One food: its picture over its name, faded once it's out, and on the picture's
+// corner what's worth saying: low, out, or how long it has when that isn't long. Its details
+// take it away too, for a finger.
+function FoodTile({ item, kitchen }: { item: PantryItem; kitchen: Kitchen }) {
 	const out = item.level === 'out'
-	const short = getsMore(item) ? (out ? 'out' : 'low') : undefined
+	const listed = !!kitchen.lineOf(item)
+
+	const note = getsMore(item)
+		? out
+			? 'out'
+			: 'low'
+		: keepsAWhile(item)
+			? undefined
+			: daysWord(item.daysLeft)
+
+	// Red for today, tomorrow and out; yolk for low and the next few days.
+	const tint =
+		out || (!getsMore(item) && item.daysLeft <= 1)
+			? 'bg-kitchen-tomato/25'
+			: getsMore(item) || item.daysLeft <= 3
+				? 'bg-kitchen-yolk/45'
+				: 'bg-muted'
 
 	return (
-		<li>
+		<li className="relative">
 			<Link
 				to="/pantry"
 				search={{ item: item.id }}
 				resetScroll={false}
 				data-pantry={item.id}
-				aria-label={[item.name, item.brand, short, listed && 'on your list']
+				aria-label={[item.name, item.brand, note, listed && 'on your list']
 					.filter(Boolean)
 					.join(', ')}
 				className="hover:bg-muted/50 flex h-full flex-col items-center gap-1 rounded-md text-center text-sm leading-tight transition-colors"
 			>
-				<Sprite
-					item={item}
-					className={cn('size-15', out && 'opacity-40 grayscale')}
-				/>
+				<span className="relative">
+					<Sprite
+						item={item}
+						className={cn('size-15', out && 'opacity-40 grayscale')}
+					/>
+					{note ? (
+						// Paper under its tint, so the picture doesn't show through.
+						<span className="bg-background absolute -top-1 -left-3 rounded-full">
+							<span
+								className={cn(
+									'block min-w-6 rounded-full px-1.5 text-xs leading-5 font-bold whitespace-nowrap',
+									tint,
+								)}
+							>
+								{getsMore(item) || item.daysLeft <= 0
+									? note
+									: `${item.daysLeft}d`}
+							</span>
+						</span>
+					) : null}
+				</span>
 				<span className="line-clamp-2 max-w-full">{item.name}</span>
-				{short || listed ? (
-					<span
-						className={cn(
-							'flex items-center gap-1 text-xs font-semibold',
-							out ? 'text-kitchen-tomato' : 'text-muted-foreground',
-						)}
-					>
-						{short}
-						{listed ? (
-							<ShoppingCartIcon size={13} weight="bold" aria-hidden />
-						) : null}
-					</span>
+				{listed ? (
+					<ShoppingCartIcon
+						size={13}
+						weight="bold"
+						aria-hidden
+						className="text-muted-foreground"
+					/>
 				) : null}
 			</Link>
+			<AwayButton
+				label={`remove ${item.name}`}
+				onAway={() => kitchen.remove(item)}
+				size="icon-sm"
+				className="absolute top-0 right-0"
+			/>
 		</li>
 	)
 }
@@ -586,85 +528,11 @@ function Stretch({
 }) {
 	return (
 		<section aria-label={label} className="flex flex-col gap-1">
-			<h2 className="text-lg">{label}</h2>
+			<ShelfName>{label}</ShelfName>
 			<ul className="bg-card border-border divide-border divide-y overflow-hidden rounded-xl border">
 				{children}
 			</ul>
 		</section>
-	)
-}
-
-// How long food has left, at the end of its row: plain words, in
-// red only once it's down to today or tomorrow.
-function DaysLeft({ days }: { days: number }) {
-	return days <= 1 ? (
-		<span
-			aria-hidden
-			className="text-kitchen-tomato shrink-0 text-sm font-semibold"
-		>
-			{daysWord(days)}
-		</span>
-	) : (
-		<span
-			aria-hidden
-			className="text-muted-foreground shrink-0 text-sm tabular-nums"
-		>
-			{daysWord(days)}
-		</span>
-	)
-}
-
-// One food on the timeline: how long it has when that's worth saying, its
-// picture and name, and how much is left when the cook keeps track. It
-// opens its details; swiped left, it's gone, as the grocery list's rows
-// go, and the toast brings it back.
-function FoodRow({
-	item,
-	days = false,
-	onRemove,
-}: {
-	item: PantryItem
-	days?: boolean
-	onRemove: (item: PantryItem) => void
-}) {
-	const note =
-		item.quantity !== null && !getsMore(item)
-			? `${item.quantity} left`
-			: undefined
-
-	return (
-		<li className="relative overflow-hidden">
-			<SwipeAway label="gone" onAway={() => onRemove(item)} className="bg-card">
-				<Link
-					to="/pantry"
-					search={{ item: item.id }}
-					resetScroll={false}
-					data-pantry={item.id}
-					draggable={false}
-					aria-label={`${item.name}${item.brand ? `, ${item.brand}` : ''}, ${leftOf(item)}${days ? `, ${daysWord(item.daysLeft)}` : ''}`}
-					className="hover:bg-muted/40 flex min-h-15 items-center gap-3.5 px-4 transition-colors"
-				>
-					<Sprite item={item} className="size-10" />
-					<span className="min-w-0 flex-1 truncate py-2 text-lg">
-						<WithBrand name={item.name} brand={item.brand} />
-					</span>
-					{item.frozenAt ? (
-						<SnowflakeIcon
-							size={16}
-							weight="bold"
-							aria-hidden
-							className="text-muted-foreground shrink-0"
-						/>
-					) : null}
-					{note ? (
-						<span className="text-muted-foreground shrink-0 text-xs font-semibold">
-							{note}
-						</span>
-					) : null}
-					{days ? <DaysLeft days={item.daysLeft} /> : null}
-				</Link>
-			</SwipeAway>
-		</li>
 	)
 }
 
@@ -718,6 +586,8 @@ function NotSure({
 	)
 }
 
+// A food up close: whether it's here, and a button to buy it. What's done to
+// it now and then waits behind the "⋯".
 export function DetailPanel({
 	item,
 	kitchen,
@@ -727,33 +597,96 @@ export function DetailPanel({
 	kitchen: Kitchen
 	onRemove: () => void
 }) {
+	const navigate = useNavigate()
+	const [naming, setNaming] = useState(false)
 	const pending = kitchen.changing || kitchen.isListing(item)
 	const { counted, packs } = packsOf(item)
+	const out = item.level === 'out'
+
+	// In the freezer, the day it went in says more than the day it was bought.
+	const dates = datesOf(item).filter(
+		({ label }) => !item.frozenAt || label !== 'bought',
+	)
+
+	const options: RecipeMenuItem[] = [
+		// Bought again before it ran low: a pack onto the count, or just fresh.
+		...(getsMore(item) ? [] : packs.length ? packs : [undefined]).map(
+			(pack) => ({
+				key: `bought-${pack ?? 'more'}`,
+				label: pack ? `bought ${pack} more` : 'bought more',
+				icon: Plus,
+				disabled: pending,
+				onSelect: () => kitchen.restock(item, pack),
+			}),
+		),
+		// Food bought frozen lives in the freezer already.
+		...(item.frozenAt || (!out && item.category !== 'frozen')
+			? [
+					{
+						key: 'freeze',
+						label: item.frozenAt ? 'take out of freezer' : 'freeze it',
+						icon: SnowflakeIcon,
+						disabled: pending,
+						onSelect: () => kitchen.freeze(item, !item.frozenAt),
+					},
+				]
+			: []),
+		{
+			key: 'dinners',
+			label: 'dinners with it',
+			icon: MagnifyingGlassIcon,
+			onSelect: () => void navigate({ to: '/', search: { q: item.name } }),
+		},
+		{
+			key: 'brand',
+			label: item.brand ? 'change brand' : 'set a brand',
+			icon: TagIcon,
+			onSelect: () => setNaming(true),
+		},
+		{
+			key: 'remove',
+			label: 'remove',
+			icon: TrashIcon,
+			apart: true,
+			onSelect: onRemove,
+		},
+	]
 
 	return (
-		<div className="flex flex-col gap-4">
-			<div className="flex items-center gap-3">
-				<FoodPicture
-					food={item.name}
-					brand={item.brand}
-					look={resolveSpriteLook(item.name, item.spriteKey, item.category)}
-					className="size-12 shrink-0 object-contain"
+		// Focus starts here, not on a level a stray key would change.
+		<div
+			data-sheet-start
+			tabIndex={-1}
+			className="flex flex-col gap-3.5 outline-none"
+		>
+			<div className="flex items-center gap-2">
+				<div className="min-w-0 flex-1">
+					<p className="truncate text-lg font-bold">
+						<WithBrand name={item.name} brand={item.brand} />
+					</p>
+					<p className="text-muted-foreground text-sm">
+						{dates.map(datePhrase).join(' · ')}
+					</p>
+				</div>
+				<RecipeMenu
+					items={options}
+					label={`more for ${item.name}`}
+					size="size-10"
 				/>
-				<p className="min-w-0 flex-1 truncate text-lg font-bold">{item.name}</p>
 			</div>
-			<Link
-				to="/"
-				search={{ q: item.name }}
-				className={buttonVariants({ variant: 'secondary' })}
-			>
-				<MagnifyingGlassIcon size={16} weight="bold" aria-hidden />
-				dinners with it
-			</Link>
-			<BrandField
-				food={item.name}
-				brand={item.brand}
-				onBrand={(brand) => kitchen.setBrand(item, brand)}
-			/>
+			{naming ? (
+				// Kept as it's left, and folded away again.
+				<div ref={focusField} onBlur={() => setNaming(false)}>
+					<BrandField
+						food={item.name}
+						brand={item.brand}
+						onBrand={(brand) => {
+							kitchen.setBrand(item, brand)
+							setNaming(false)
+						}}
+					/>
+				</div>
+			) : null}
 			<PantryNeed
 				name={item.name}
 				level={item.level}
@@ -763,78 +696,27 @@ export function DetailPanel({
 				onAdd={(text) => kitchen.list(item, text)}
 				onStep={kitchen.step}
 				onTakeOff={kitchen.unlist}
-			/>
-			{counted && !getsMore(item) ? (
-				<Counter
-					key={item.quantity ?? 'none'}
-					count={item.quantity}
-					onCount={(count) => kitchen.setCount(item, count)}
-				/>
-			) : null}
-			{/* Bought more: a pack's worth onto the count, or just plenty. */}
-			<div className="flex flex-wrap gap-2">
-				{(packs.length ? packs : [undefined]).map((pack) => (
-					<button
-						key={pack ?? 'more'}
-						type="button"
-						disabled={pending}
-						onClick={() => kitchen.restock(item, pack)}
-						className={buttonVariants({
-							variant: 'outline',
-							size: 'lg',
-						})}
-					>
-						<Plus size={16} weight="bold" aria-hidden />
-						{pack ? `bought ${pack}` : 'bought more'}
-					</button>
-				))}
-				{/* Into the freezer, to keep for months; food bought frozen lives
-				    there already. */}
-				{item.frozenAt || item.category !== 'frozen' ? (
-					<button
-						type="button"
-						disabled={pending}
-						onClick={() => kitchen.freeze(item, !item.frozenAt)}
-						className={buttonVariants({
-							variant: 'outline',
-							size: 'lg',
-						})}
-					>
-						<SnowflakeIcon size={16} weight="bold" aria-hidden />
-						{item.frozenAt ? 'take out' : 'freeze it'}
-					</button>
+			>
+				{counted && !getsMore(item) ? (
+					<Counter
+						key={item.quantity ?? 'none'}
+						count={item.quantity}
+						onCount={(count) => kitchen.setCount(item, count)}
+					/>
 				) : null}
-			</div>
-			<dl className="text-muted-foreground border-foreground/20 w-full border-t pt-3 text-xs">
-				<div className="flex justify-between py-0.5">
-					<dt>category</dt>
-					<dd className="text-foreground font-semibold">
-						{pantryCategoryLabels[item.category]}
-					</dd>
-				</div>
-				{datesOf(item).map(({ label, value }) => (
-					<div key={label} className="flex justify-between py-0.5">
-						<dt>{label}</dt>
-						<dd className="text-foreground font-semibold">{value}</dd>
-					</div>
-				))}
-			</dl>
-			<div className="flex w-full items-center justify-between gap-2">
-				<button
-					type="button"
-					onClick={onRemove}
-					className={buttonVariants({ variant: 'destructive' })}
-				>
-					<TrashIcon size={16} weight="bold" aria-hidden />
-					delete
-				</button>
-				<ItemSheetDone data-sheet-done className={buttonVariants()}>
-					done
-				</ItemSheetDone>
-			</div>
+			</PantryNeed>
+			{/* A tap outside closes it; a screen reader has this. */}
+			<ItemSheetDone className="sr-only">close</ItemSheetDone>
 		</div>
 	)
 }
+
+const focusField = (node: HTMLElement | null) =>
+	node?.querySelector('input')?.focus()
+
+// One of a food's dates, as part of a line: "bought today", "3 days left".
+const datePhrase = ({ label, value }: { label: string; value: string }) =>
+	label === 'keeps' && !value.startsWith('~') ? value : `${label} ${value}`
 
 // A count for food kept one by one, if the cook keeps one.
 function Counter({
@@ -846,42 +728,35 @@ function Counter({
 }) {
 	const { shown, step, none, most } = useSettledCount(count, onCount)
 
-	const stepClassName =
-		'border-border bg-background hover:bg-kitchen-yolk/40 flex size-11 items-center justify-center rounded-md border disabled:opacity-40'
-
 	return (
-		<div className="flex flex-col items-center gap-2">
-			<div className="flex items-center gap-3">
-				<button
-					type="button"
-					aria-label="one fewer"
-					disabled={none}
-					onClick={() => step(-1)}
-					className={stepClassName}
-				>
-					<Minus size={16} weight="bold" aria-hidden />
-				</button>
-				<output
-					aria-label="count"
-					className="min-w-16 text-center font-mono text-2xl font-bold"
-				>
-					{shown === null ? '' : `× ${shown}`}
-				</output>
-				<button
-					type="button"
-					aria-label="one more"
-					disabled={most}
-					onClick={() => step(1)}
-					className={stepClassName}
-				>
-					<Plus size={16} weight="bold" aria-hidden />
-				</button>
-			</div>
-			{shown === null ? (
-				<p className="text-muted-foreground text-xs font-semibold">
-					count them, if you like
-				</p>
-			) : null}
+		<div className="flex min-h-11 items-center gap-1">
+			<span className="text-muted-foreground flex-1 text-sm font-semibold">
+				how many
+			</span>
+			<Button
+				variant="ghost"
+				size="icon"
+				aria-label="one fewer"
+				disabled={none}
+				onClick={() => step(-1)}
+			>
+				<Minus weight="bold" aria-hidden />
+			</Button>
+			<output
+				aria-label="count"
+				className="min-w-8 text-center font-bold tabular-nums"
+			>
+				{shown ?? '–'}
+			</output>
+			<Button
+				variant="ghost"
+				size="icon"
+				aria-label="one more"
+				disabled={most}
+				onClick={() => step(1)}
+			>
+				<Plus weight="bold" aria-hidden />
+			</Button>
 		</div>
 	)
 }

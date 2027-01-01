@@ -57,7 +57,10 @@ export function RecipeDetail({ recipe }: { recipe: Recipe }) {
 					over={!editing && !!recipe.imageUrl}
 					end={
 						editing ? undefined : (
-							<RecipeTools recipe={recipe} onEdit={() => setEditing(true)} />
+							<>
+								{recipe.owned ? null : <SaveRecipeButton recipe={recipe} />}
+								<RecipeTools recipe={recipe} onEdit={() => setEditing(true)} />
+							</>
 						)
 					}
 				>
@@ -112,9 +115,7 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
 			recipe={recipe}
 			shop
 			cover
-			save={recipe.owned ? undefined : <SaveRecipeButton recipe={recipe} />}
 			status={{
-				saved: recipe.saved && !recipe.owned,
 				visibility: recipe.owned
 					? (share.data?.visibility ?? recipe.visibility) === 'public'
 						? 'public'

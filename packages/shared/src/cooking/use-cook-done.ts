@@ -25,12 +25,16 @@ export type FreshFood = {
 export function useCookDone(recipeId: string, shop: RecipeShop) {
 	const [asking, setAsking] = useState(false)
 	const plans = usePlanWrites()
+	const plan = usePlan(recipeId, shop.signedIn)
+
+	// What was left out wasn't used up.
+	const used = shop.rows.filter((row) => !plan.data?.skipped.includes(row.line))
 
 	// Fresh food home that a meal is bought for, once each: what cooking
 	// most likely used up. What a kitchen keeps on hand isn't asked about.
 	const foods = new Map<string, FreshFood>()
 
-	for (const { home, item, line, name, onList, staple } of shop.rows) {
+	for (const { home, item, line, name, onList, staple } of used) {
 		const kept =
 			home && item?.spoils && !item.staple && item.level !== 'out'
 				? item
@@ -52,7 +56,7 @@ export function useCookDone(recipeId: string, shop: RecipeShop) {
 			!!kept?.quantity &&
 			boughtMore(
 				`${kept.quantity} ${kept.name}`,
-				shop.rows.flatMap((row) =>
+				used.flatMap((row) =>
 					row.item?.id === kept.id && !leavesSome(row.line) ? [row.adds] : [],
 				),
 			)
@@ -110,7 +114,7 @@ export function useCookDone(recipeId: string, shop: RecipeShop) {
 		// A spoonful takes none of another bunch: what it's bought as isn't what it
 		// uses.
 		const neededOf = (id: string) =>
-			shop.rows.flatMap((row) =>
+			used.flatMap((row) =>
 				row.onList?.id === id && !leavesSome(row.line) ? [row.adds] : [],
 			)
 
@@ -118,7 +122,7 @@ export function useCookDone(recipeId: string, shop: RecipeShop) {
 			const done = await plans.finish(
 				recipeId,
 				fresh.flatMap((food) => (food.some ? [] : (food.pantryId ?? []))),
-				shop.rows.flatMap(({ line, onList }) =>
+				used.flatMap(({ line, onList }) =>
 					onList?.inCart &&
 					onList.recipes.length === 1 &&
 					// A food the catalog doesn't know goes by its amount alone.

@@ -238,7 +238,7 @@ describe('pantry and groceries', () => {
 				.getByRole('heading', { level: 2 })
 				.elements()
 				.map((heading) => heading.textContent),
-		).toEqual(['use up first', 'get more', 'staples'])
+		).toEqual(['use up first', 'get more', 'dry goods', 'spices'])
 
 		const names = (label: string) =>
 			screen
@@ -248,14 +248,14 @@ describe('pantry and groceries', () => {
 				.map((link) => link.getAttribute('aria-label'))
 
 		expect(names('use up first')).toEqual([
-			'spinach, enough, tomorrow',
-			'salmon, enough, 3 days',
-			'milk, enough, 10 days',
+			'spinach, tomorrow',
+			'salmon, 3 days',
+			'milk, 10 days',
 		])
 		// Out first.
-		expect(names('get more')).toEqual(['eggs, out', 'garlic, running low'])
+		expect(names('get more')).toEqual(['eggs, out', 'garlic, low'])
 		// What keeps says it's low on its own shelf.
-		expect(names('staples')).toEqual(['rice', 'oregano, low'])
+		expect(names('spices')).toEqual(['oregano, low'])
 		await expectPageScreenshot(screen.container, 'kitchen-first')
 	})
 
@@ -396,7 +396,7 @@ describe('pantry and groceries', () => {
 
 		const { screen } = await renderRoute({ path: '/pantry', session })
 
-		await screen.getByRole('link', { name: /^carrots, enough/ }).click()
+		await screen.getByRole('link', { name: /^carrots, / }).click()
 		// Opened by its row: what's short, buying more, and its dates.
 		await expectIsolatedScreenshot(page.getByRole('dialog'), 'kitchen-details')
 		await page.getByRole('button', { name: 'low', exact: true }).click()
@@ -408,7 +408,8 @@ describe('pantry and groceries', () => {
 			.element(page.getByRole('button', { name: 'one more' }))
 			.not.toBeInTheDocument()
 		// Removed at once, from the pantry too, and back as it was with undo.
-		await page.getByRole('button', { name: 'delete' }).click()
+		await page.getByRole('button', { name: 'more for carrots' }).click()
+		await page.getByRole('menuitem', { name: 'remove' }).click()
 		await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
 		await expect
 			.poll(() => state.items.map((entry) => entry.id))
@@ -419,7 +420,7 @@ describe('pantry and groceries', () => {
 			.element(
 				screen
 					.getByRole('region', { name: 'get more' })
-					.getByRole('link', { name: 'carrots, running low' }),
+					.getByRole('link', { name: 'carrots, low' }),
 			)
 			.toBeVisible()
 		expect(state.items.find((entry) => entry.id === 'carrots')).toMatchObject({
@@ -430,13 +431,14 @@ describe('pantry and groceries', () => {
 	test('counts eggs, a pack at a time', async () => {
 		await renderRoute({ path: '/pantry?item=eggs', session })
 
-		await page.getByRole('button', { name: 'bought 18' }).click()
+		await page.getByRole('button', { name: 'more for eggs' }).click()
+		await page.getByRole('menuitem', { name: 'bought 18 more' }).click()
 		await expect.poll(() => state.items[1]?.quantity).toBe(18)
 		await page.getByRole('button', { name: 'one fewer' }).click()
 		await expect.poll(() => state.items[1]?.quantity).toBe(17)
 		await expect
 			.element(page.getByRole('status', { name: 'count' }))
-			.toHaveTextContent('× 17')
+			.toHaveTextContent('17')
 	})
 
 	test('adds a food from its shelf at a tap', async () => {
@@ -520,7 +522,8 @@ describe('pantry and groceries', () => {
 		const fridge = screen.getByRole('region', { name: 'fridge', exact: true })
 
 		await fridge.getByRole('button', { name: /^carrots, / }).click()
-		await page.getByRole('button', { name: 'delete' }).click()
+		await page.getByRole('button', { name: 'more for carrots' }).click()
+		await page.getByRole('menuitem', { name: 'remove' }).click()
 		await expect
 			.element(fridge.getByRole('button', { name: /^carrots, / }))
 			.not.toBeInTheDocument()

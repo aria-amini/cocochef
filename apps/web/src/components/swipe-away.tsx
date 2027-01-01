@@ -1,7 +1,8 @@
-import { TrashIcon } from '@phosphor-icons/react'
+import { TrashIcon, XIcon } from '@phosphor-icons/react'
 import { motion } from 'framer-motion'
 import { useRef, useState } from 'react'
 
+import { Button } from '@/components/ui/button'
 import { swipedAway } from '@/lib/swipe'
 import { cn } from '@/lib/utils/ui'
 
@@ -70,5 +71,31 @@ export function SwipeAway({
 				{children}
 			</motion.div>
 		</>
+	)
+}
+
+// The same for a mouse or trackpad, which has no swipe: at a row's end, or
+// smaller in a picture's corner.
+export function AwayButton({
+	label,
+	onAway,
+	size = 'icon',
+	className,
+}: {
+	label: string
+	onAway: () => void
+	size?: 'icon' | 'icon-sm'
+	className?: string
+}) {
+	return (
+		<Button
+			variant="ghost"
+			size={size}
+			className={cn('pointer-coarse:hidden', className)}
+			aria-label={label}
+			onClick={onAway}
+		>
+			<XIcon weight="bold" aria-hidden />
+		</Button>
 	)
 }

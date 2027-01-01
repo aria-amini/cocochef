@@ -43,7 +43,8 @@ function InProgressRow({
 	planned: Planned
 	foods: readonly KitchenFood[]
 }) {
-	const { stage, skipping, askedSince, keep, drop } = useInProgressRow(planned)
+	const { stage, listed, skipping, askedSince, keep, drop } =
+		useInProgressRow(planned)
 
 	const router = useRouter()
 
@@ -77,7 +78,9 @@ function InProgressRow({
 							{planned.title}
 						</span>
 						<SiteName url={planned.sourceUrl} name={planned.siteName} />
-						{stage && stage.at !== 'buy' ? <StageBadge stage={stage} /> : null}
+						{stage && !(stage.at === 'buy' && listed) ? (
+							<StageBadge stage={stage} />
+						) : null}
 						{skipping ? (
 							<span className="text-muted-foreground text-xs font-semibold">
 								{skipping}
@@ -118,9 +121,7 @@ function InProgressRow({
 				<CookBy ingredients={planned.ingredients} foods={foods} />
 			) : null}
 			{stage ? (
-				<div className="mt-auto grid">
-					<NextStep recipeId={planned.recipeId} stage={stage} />
-				</div>
+				<NextStep recipeId={planned.recipeId} stage={stage} listed={listed} />
 			) : null}
 		</li>
 	)

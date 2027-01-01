@@ -350,6 +350,30 @@ describe('source ingredient sections', () => {
 		}
 	})
 
+	test.each([
+		[
+			"America's Test Kitchen",
+			'<div class="Zz1_ingredientList"><div><h3>Epis</h3><span class="Zz1_ingredient"><span>1 onion</span></span></div><div><h3>Soup</h3><span class="Zz1_ingredient"><span>5 cups water</span></span></div></div>',
+		],
+		[
+			'Bon Appétit',
+			'<section class="PrintRecipeIngredients-a b"><h2>Ingredients</h2><section><h3>Epis</h3><div class="PrintRecipeIngredient-c d"><span>1</span><span>onion</span></div></section><section><h3>Soup</h3><div class="PrintRecipeIngredient-c d"><span>5</span><span>cups water</span></div></section></section>',
+		],
+		[
+			'Epicurious',
+			'<div class="Wrapper-a" data-testid="IngredientList"><h2>Ingredients</h2><div class="List-b"><h3>Epis</h3><div class="BaseText-c Description-d">1 onion</div><h3>Soup</h3><div class="BaseText-c Description-d">5 cups water</div></div></div>',
+		],
+	])('recovers the sections %s shows', (_, html) => {
+		expect(
+			parseRecipe(page(['1 onion', '5 cups water'], html))?.ingredients,
+		).toEqual([
+			{ raw: '## Epis' },
+			{ raw: '1 onion' },
+			{ raw: '## Soup' },
+			{ raw: '5 cups water' },
+		])
+	})
+
 	test('recovers Tasty headings and preserves repeated ingredients in source order', () => {
 		const html =
 			'<div class="tasty-recipes-ingredients"><h3>dough</h3><ul><li>1 cup flour</li></ul><h3>to dust</h3><ul><li>1 cup flour</li></ul></div>'
