@@ -22,6 +22,32 @@
 	padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
 }
 
+/* Shrinks to this many percent while pressed. Meanwhile an unseen box holds its
+   full size, or letting go near an edge would miss it. */
+@utility press-* {
+	&:active {
+		scale: calc(--value(integer) * 1%);
+
+		&::after {
+			position: absolute;
+			inset: -5%;
+			content: '';
+		}
+	}
+}
+
+/* A tab's reach goes on past it to the edges of the bar it is in, down to the
+   bottom of the screen: a thumb often lands under the name. */
+@utility reach-bar {
+	position: relative;
+
+	&::before {
+		position: absolute;
+		inset: -0.25rem -0.125rem calc(-1 * env(safe-area-inset-bottom));
+		content: '';
+	}
+}
+
 /* A round floating action sits one gap above the tab bar. */
 @utility bottom-fab {
 	bottom: calc(4.5rem + env(safe-area-inset-bottom));
