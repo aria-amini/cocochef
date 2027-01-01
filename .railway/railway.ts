@@ -87,7 +87,12 @@ export default defineRailway((ctx) => {
 					}
 				: { sleepApplication: !beta }),
 		},
-		domains: production ? ['cocochef.ariaamini.com'] : [],
+		// Register a new address with `railway domain` first: applying can't.
+		domains: production
+			? ['cocochef.ariaamini.com']
+			: beta
+				? ['cocochef.beta.ariaamini.com']
+				: [],
 		networking: { privateNetworkEndpoint: 'dutch-oven' },
 	})
 
