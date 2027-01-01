@@ -7,6 +7,7 @@ import {
 	createRootRouteWithContext,
 } from '@tanstack/react-router'
 import { Toaster } from 'sonner'
+import { ENV } from 'varlock/env'
 
 import { useTabBarVisible } from '@/components/app-nav'
 
@@ -20,6 +21,12 @@ const tabBarOffset = 'calc(5rem + env(safe-area-inset-bottom))'
 export const Route = createRootRouteWithContext<{
 	queryClient: QueryClient
 }>()({
+	// Beta shows the same public pages as the real site, so it and the previews
+	// stay out of search engines.
+	headers: () =>
+		ENV.APP_ENV === 'preview'
+			? { 'X-Robots-Tag': 'noindex, nofollow' }
+			: undefined,
 	head: () => ({
 		meta: [
 			{ charSet: 'utf-8' },

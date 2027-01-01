@@ -20,6 +20,8 @@
 		"db:migrate": "vp run @cocochef/web#db:migrate",
 		"dead-code": "fallow dead-code",
 		"recipes:seed": "vp run @cocochef/web#recipes:seed",
+		"backup": "mise-tasks/backup.sh",
+		"beta:refresh": "mise-tasks/beta-refresh.sh",
 		"bench": "vp run @cocochef/web#bench",
 		"bench:seed": "docker compose --env-file .env.workspace.local exec -T postgres sh -c 'psql -q -v ON_ERROR_STOP=1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\"' < apps/web/scripts/bench-seed.sql",
 		"compose:up": "docker compose --env-file .env.workspace.local up -d --wait --remove-orphans postgres minio",
@@ -36,6 +38,7 @@
 		"@shadcn/lint": "^0.2.1",
 		"fallow": "^3.6.0",
 		"oxlint-plugin-eslint": "^1.73.0",
+		"railway": "^3.26.0",
 		"typescript": "6.0.3",
 		"vite": "catalog:",
 		"vite-plus": "catalog:"
