@@ -82,5 +82,6 @@ export function useCookDone(recipeId: string, shop: RecipeShop) {
 		}
 	}
 
-	return { cooked }
+	// Until the plan is read, what was left out would count as used up.
+	return { cooked, reading: shop.signedIn && plan.isPending }
 }

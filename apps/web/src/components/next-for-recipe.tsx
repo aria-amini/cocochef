@@ -96,9 +96,8 @@ function NextStep({ recipeId, shop, steps, finishing, touched, bar }: Props) {
 							add {missing} more to groceries
 						</button>
 					</p>
-				) : (
-					<OrCook onClick={start} />
-				)}
+				) : null}
+				<OrCook onClick={start} />
 				<LookOver sheet={sheet} />
 			</>
 		)

@@ -51,7 +51,7 @@ export function DoneCooking({
 			quiet={left > 0}
 			className="mt-6"
 			// What's home says which food it used up.
-			disabled={finishing || shop.reading}
+			disabled={finishing || shop.reading || cook.reading}
 			onPress={left ? ask : () => void finish()}
 		>
 			done cooking

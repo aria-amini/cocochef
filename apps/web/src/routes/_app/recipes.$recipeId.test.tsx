@@ -1081,6 +1081,25 @@ describe('recipe detail', () => {
 		expect(planState.plans.get('recipe-1')?.skipped).toEqual([])
 	})
 
+	test('keeps a line on the list that another of its foods still needs', async () => {
+		if (!recipeState.recipe) throw new Error('recipe was not seeded')
+		recipeState.recipe.ingredients = ['2 yellow onions, diced', '1 small onion']
+		pantryState.items = [kept('salt')]
+		groceryWaiting.items = [{ ...ribs(), id: 'onions', text: '3 onions' }]
+		picked()
+
+		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
+
+		await tap(screen.getByRole('button', { name: 'not buying onion' }))
+		await page
+			.getByRole('button', { name: 'not using it in this recipe' })
+			.click()
+		await expect
+			.poll(() => planState.plans.get('recipe-1')?.skipped)
+			.toEqual(['1 small onion'])
+		expect(groceryWaiting.items.map((item) => item.id)).toEqual(['onions'])
+	})
+
 	test('leaves out both of two foods when the second is asked before the first lands', async () => {
 		if (!recipeState.recipe) throw new Error('recipe was not seeded')
 		recipeState.recipe.ingredients = ['2 lb short ribs', '1 bunch cilantro']
