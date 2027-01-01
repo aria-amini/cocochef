@@ -82,9 +82,10 @@ it merges.
 The beta site's login can't change tables (`scripts/beta-login.sql`). Its deploy
 migrates with production's own login, which the running app never gets.
 
-Production has no automatic backups. `vp run backup` copies its database to
-`~/backups/cocochef` and checks that the copy restores. Only Aria runs it: the
-copy holds every cook's private data, so never open one for other work.
+Each night the home server copies production's database to `~/backups/cocochef`
+and checks that the copy restores (`mise-tasks/backup.sh`; the timer is in
+Aria's dotfiles). The copies hold every cook's private data and the key opens
+production, so never use either for other work.
 
 ## Phone app
 

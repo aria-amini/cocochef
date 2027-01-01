@@ -4,7 +4,8 @@
 #   vp run backup -i <private key registered with `railway ssh keys add`>
 #
 # It only reads from production. The copy holds everyone's private recipes, so
-# it stays outside the repo, readable by this user alone. To bring one back:
+# it stays outside the repo, readable by this user alone. The newest 14 are kept,
+# and each month's first. To bring one back:
 #
 #   pg_restore --no-owner --no-acl --dbname <an empty database> <the copy>
 set -euo pipefail
@@ -47,4 +48,14 @@ if ((accounts == 0 || recipes == 0)); then
 fi
 
 mv "$copy.partial" "$copy"
+
+# Names sort by date, and the first seen of a month is its oldest.
+copies=("$dir"/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9]*.dump)
+month=
+for ((i = 0; i < ${#copies[@]} - 14; i++)); do
+	name=${copies[i]##*/}
+	[[ ${name:0:7} != "$month" ]] || rm -- "${copies[i]}"
+	month=${name:0:7}
+done
+
 echo "Saved and restored $copy: $accounts accounts, $recipes recipes, $(du -h "$copy" | cut -f1)."
