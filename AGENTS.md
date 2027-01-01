@@ -12,9 +12,9 @@ to Sentry.
 - The root holds what belongs to the machine and the repo: Docker, bootstrap,
   daemons, linting and the deploy.
 
-Paths below without a folder are in `apps/web`. Run `vp check` and the scripts
-in the root `package.json` from the root, and other `vp` commands, such as
-`vp test run`, from `apps/web`.
+Paths below that aren't in the root are in `apps/web`. Run `vp check` and the
+scripts in the root `package.json` from the root, and other `vp` commands, such
+as `vp test run`, from `apps/web`.
 
 ## Environment
 
@@ -28,16 +28,11 @@ doesn't build. Tests and CI never load the development env.
 `.railway/railway.ts` declares the whole Railway project, but deploys don't read
 it. After changing it, run `railway config plan --environment <name>` and then
 `railway config apply` with the same flag, for `staging` and `production`. Never
-apply a plan that deletes something you meant to keep. New PR environments copy
-staging, so one that is already open keeps its old settings. CLI 5.62.1 is too
-old for that flag; 5.91.2 works.
+apply a plan that deletes something you meant to keep.
 
 Some recipe sites refuse datacenter addresses, so link imports fall back to a
-relay on a home connection (`src/lib/import/relay.ts`, reached through
-`IMPORT_RELAY_URL` and `IMPORT_RELAY_TOKEN`). `pitchfork start relay` runs it
-from one checkout, and
-`tailscale funnel --bg --https=10000 http://127.0.0.1:8790` exposes it. Never
-route `recipes:seed` through it.
+relay on a home connection (`src/lib/import/relay.ts`; `pitchfork.toml` says how
+to run it). Never route `recipes:seed` through it.
 
 ## Local development
 
@@ -54,8 +49,7 @@ older worktree is missing. Tests, CI and previews never use it.
 Use pnpm through Vite+ (`vp i`, `vp run <script>`). Add packages to `apps/web`,
 and to `packages/shared` too when shared code imports them, as devDependencies:
 Nitro bundles the app into `.output`, and Railway prunes devDependencies after
-the build. `dependencies` holds only what runs outside the bundle: Varlock,
-`drizzle-orm` and `pg` for migrations, and `sharp`.
+the build. `dependencies` holds only what runs outside the bundle.
 
 Pushes run `vp check` through `.vite-hooks/pre-push`; no hook runs tests. `vp i`
 installs the hook only when it installs packages, so in a worktree that already
@@ -114,8 +108,7 @@ production unless `apps/mobile/.env.local` sets `EXPO_PUBLIC_API_URL`.
 
 ## Tests
 
-Use the smallest scope that covers the behavior. Test regressions and meaningful
-behavior changes; skip trivial edits.
+Test regressions and meaningful behavior changes; skip trivial edits.
 
 - **Unit** (`*.unit.test.ts`): pure logic.
 - **Server** (`*.server.test.ts`, `*.db.test.ts`): server logic and the
