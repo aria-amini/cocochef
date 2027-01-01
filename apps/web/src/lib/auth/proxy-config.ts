@@ -1,5 +1,5 @@
 type ProxyEnvironment = {
-	appEnv: 'development' | 'preview' | 'production' | 'test' | undefined
+	appEnv: 'development' | 'preview' | 'beta' | 'production' | 'test' | undefined
 	appOrigin: string
 	brokerUrl?: string | undefined
 	workspaceUrl?: string | undefined

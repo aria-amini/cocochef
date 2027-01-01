@@ -1,3 +1,6 @@
+import { ENV } from 'varlock/env'
+
+import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils/ui'
 
 // The app's name beside Aria's drawing of Minne, whose lines are white: it
@@ -12,6 +15,11 @@ export function AppName({ big = false }: { big?: boolean }) {
 			/>
 			{/* A tablet's header has room for the tabs or the word, not both. */}
 			<span className={cn(!big && 'md:hidden lg:inline')}>cocochef</span>
+			{ENV.APP_ENV === 'beta' ? (
+				<Badge size="small" tone="beta">
+					beta
+				</Badge>
+			) : null}
 		</span>
 	)
 }
