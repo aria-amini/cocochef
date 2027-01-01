@@ -74,7 +74,7 @@ function FoodFace({ food, timed }: { food: KitchenFood; timed: boolean }) {
 }
 
 const faceClassName =
-	'flex w-full flex-col items-center gap-1 text-center transition motion-safe:active:scale-95'
+	'flex w-full flex-col items-center gap-1 text-center transition motion-safe:press-95'
 
 const named = (food: KitchenFood, timed: boolean) =>
 	timed ? `${food.name}, ${daysWord(food.daysLeft)}` : food.name

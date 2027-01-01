@@ -10,6 +10,7 @@ import { homeNow } from '@/lib/home/server'
 import { AccountButton } from '~/components/account-button'
 import { Finder } from '~/components/finder'
 import { InProgress } from '~/components/in-progress'
+import { ProgressPips } from '~/components/progress-pips'
 import { RecipePicture } from '~/components/recipe-picture'
 import { Text } from '~/components/ui'
 import { useRefresh } from '~/lib/kitchen'
@@ -86,7 +87,7 @@ function Lead() {
 			) : shopping ? (
 				<Shopping shopping={shopping} />
 			) : null}
-			<InProgress />
+			<InProgress foods={now?.foods ?? []} cooking={now?.cooking?.recipeId} />
 		</View>
 	)
 }
@@ -118,7 +119,7 @@ function StillCooking({ cooking }: { cooking: NonNullable<Now['cooking']> }) {
 					<RecipePicture
 						id={cooking.recipeId}
 						title={cooking.title}
-						imageUrl={null}
+						imageUrl={cooking.imageUrl}
 						glyph={28}
 						className="size-14"
 					/>
@@ -134,12 +135,10 @@ function StillCooking({ cooking }: { cooking: NonNullable<Now['cooking']> }) {
 						</Text>
 					</View>
 				</View>
-				<View className="flex-row">
-					<Progress
-						done={cooking.step === null ? cooking.steps : cooking.on - 1}
-						of={cooking.steps}
-					/>
-				</View>
+				<ProgressPips
+					done={cooking.step === null ? cooking.steps : cooking.on - 1}
+					all={cooking.steps}
+				/>
 				{cooking.step ? (
 					<Text numberOfLines={3}>
 						<Text className="font-bold">{cooking.on} </Text>

@@ -28,8 +28,8 @@ export default function TabsLayout() {
 	return (
 		<Tabs
 			screenOptions={{
-				headerStyle: { backgroundColor: color.background },
-				headerTintColor: color.ink,
+				headerStyle: { backgroundColor: color.frame },
+				headerTintColor: color.frameInk,
 				headerShadowVisible: false,
 				headerTitleStyle: { fontSize: 18, fontWeight: '700' },
 				sceneStyle: { backgroundColor: color.background },

@@ -1,0 +1,39 @@
+import { plansSettled } from '@cocochef/shared/cooking/use-plans'
+import { groceriesSettled } from '@cocochef/shared/groceries/in-turn'
+import * as z from 'zod/mini'
+
+import { signInFirst } from '@/lib/auth/functions'
+import { listGroceries } from '@/lib/groceries/server'
+
+import { listPantry } from './server'
+
+// What the two kitchen routes need before their page. Every page loads every
+// route's file, so what is imported here is in the app's first download: the
+// page itself (kitchen-page.tsx) must not be.
+
+// A kitchen page's place: the item whose details are open.
+export const kitchenSearch = z.object({
+	item: z.optional(z.string()),
+})
+
+export type KitchenSearch = z.infer<typeof kitchenSearch>
+
+// The kitchen's two pages, each a tab: the grocery list, and what is on hand.
+export type KitchenView = 'groceries' | 'pantry'
+
+// What both pages read: what is in the kitchen, and the list of what it
+// needs. Both are kept by an account.
+export async function loadKitchen({
+	location,
+}: {
+	location: { href: string }
+}) {
+	// What was just changed on another page is in what's read.
+	await Promise.all([groceriesSettled(), plansSettled()])
+
+	const [pantry, groceries] = await Promise.all([listPantry(), listGroceries()])
+
+	if (!pantry || !groceries) throw signInFirst(location)
+
+	return { pantry, groceries }
+}

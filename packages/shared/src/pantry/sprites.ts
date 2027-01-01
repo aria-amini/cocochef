@@ -1,5 +1,3 @@
-import { z } from 'zod'
-
 import { ingredientSubject } from '../recipes/ingredient-line'
 import { foodFamily } from './food-family'
 import { foodPhoto } from './food-photos'
@@ -15,17 +13,14 @@ import {
 	type SpriteLook,
 } from './tinted-sprites'
 
-const spriteCategory = z.enum([
-	'vegetable',
-	'fruit',
-	'dairy',
-	'grain',
-	'protein',
-	'spice',
-	'other',
-])
-
-type SpriteCategory = z.infer<typeof spriteCategory>
+type SpriteCategory =
+	| 'vegetable'
+	| 'fruit'
+	| 'dairy'
+	| 'grain'
+	| 'protein'
+	| 'spice'
+	| 'other'
 
 type SpriteEntry = {
 	key: string

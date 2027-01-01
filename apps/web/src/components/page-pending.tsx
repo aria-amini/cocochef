@@ -1,6 +1,7 @@
 import { BackBar } from '@/components/page'
 import { PageFrame } from '@/components/page-frame'
 import { Skeleton } from '@/components/ui/skeleton'
+import type { KitchenView } from '@/lib/pantry/load-kitchen'
 import { cn } from '@/lib/utils/ui'
 
 // A loading page: the column a page lays out in, said to be loading. Each
@@ -50,6 +51,19 @@ export function PagePending() {
 	)
 }
 
+// The kitchen on its way: a line for its heading over rows of food.
+export function KitchenPending({ view }: { view: KitchenView }) {
+	return (
+		<PendingPage title={view} className="gap-4">
+			<div className="flex flex-col gap-2">
+				{Array.from({ length: view === 'groceries' ? 5 : 6 }, (_, i) => (
+					<Skeleton key={i} kind="line" className="h-13 w-full" />
+				))}
+			</div>
+		</PendingPage>
+	)
+}
+
 // A recipe on its way, drawn like the reader: the way back, the photo beside
 // the name, then ingredients beside the steps.
 export function RecipePending() {
@@ -92,6 +106,21 @@ export function RecipePending() {
 				</div>
 			</div>
 		</PendingPage>
+	)
+}
+
+// The editor on its way: the photo beside the name, over its fields.
+export function EditorPending() {
+	return (
+		<output className="flex flex-col gap-6">
+			<span className="sr-only">loading…</span>
+			<div className="flex items-center gap-4">
+				<Skeleton className="size-24 shrink-0" />
+				<Skeleton kind="line" className="h-10 flex-1" />
+			</div>
+			<Skeleton className="h-48 w-full" />
+			<Skeleton className="h-48 w-full" />
+		</output>
 	)
 }
 

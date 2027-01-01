@@ -8,9 +8,11 @@ import {
 import {
 	pantryBrand,
 	pantryCount,
+	type PantryItemInput,
+} from '@cocochef/shared/pantry/input'
+import {
 	pantryQuantityMax,
 	type PantryCategory,
-	type PantryItemInput,
 	type PantryLevel,
 } from '@cocochef/shared/pantry/model'
 import { and, asc, eq, inArray, isNotNull, sql } from 'drizzle-orm'

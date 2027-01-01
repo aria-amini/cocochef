@@ -1,10 +1,6 @@
-import { shoppedDinners } from '@cocochef/shared/cooking/shopped-dinners'
 import { useDinnerFood } from '@cocochef/shared/cooking/use-dinner-food'
-import { plansSettled, useInProgress } from '@cocochef/shared/cooking/use-plans'
-import {
-	groceriesSettled,
-	whenKitchenChanges,
-} from '@cocochef/shared/groceries/in-turn'
+import { useInProgress } from '@cocochef/shared/cooking/use-plans'
+import { whenKitchenChanges } from '@cocochef/shared/groceries/in-turn'
 import {
 	type GroceryItem,
 	useGroceryList,
@@ -20,13 +16,12 @@ import {
 	type Kitchen,
 	type PantryItem,
 } from '@cocochef/shared/pantry/use-kitchen'
-import { toLines, usePantry } from '@cocochef/shared/pantry/use-pantry'
 import {
 	boughtAgo,
 	byShortness,
 	datesOf,
-	daysWord,
 	getsMore,
+	tileNote,
 	timelineOf,
 } from '@cocochef/shared/pantry/words'
 import {
@@ -41,66 +36,25 @@ import {
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
-import { z } from 'zod'
 
 import { BrandField, WithBrand } from '@/components/brand-field'
 import { FoodPicture } from '@/components/food-picture'
 import { GroceryPage } from '@/components/grocery-list'
 import { ItemSheet, ItemSheetDone } from '@/components/item-sheet'
 import { PageFrame } from '@/components/page-frame'
-import { PendingPage } from '@/components/page-pending'
 import { PantryNeed } from '@/components/pantry-need'
 import { PantrySprite } from '@/components/pantry-sprite'
 import { RecipeMenu, type RecipeMenuItem } from '@/components/recipe-menu'
 import { AwayButton, SwipeAway } from '@/components/swipe-away'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
-import { signInFirst } from '@/lib/auth/functions'
-import { listGroceries } from '@/lib/groceries/server'
-import { listPantry } from '@/lib/pantry/server'
+import type {
+	KitchenSearch,
+	KitchenView,
+	loadKitchen,
+} from '@/lib/pantry/load-kitchen'
 import { cn } from '@/lib/utils/ui'
 
-// A kitchen page's place: the item whose details are open.
-export const kitchenSearch = z.object({
-	item: z.string().optional(),
-})
-
-export type KitchenSearch = z.infer<typeof kitchenSearch>
-
-// The kitchen's two pages, each a tab: the grocery list, and what is on hand.
-export type KitchenView = 'groceries' | 'pantry'
-
 const pathOf = { groceries: '/groceries', pantry: '/pantry' } as const
-
-// What both pages read: what is in the kitchen, and the list of what it
-// needs. Both are kept by an account.
-export async function loadKitchen({
-	location,
-}: {
-	location: { href: string }
-}) {
-	// What was just changed on another page is in what's read.
-	await Promise.all([groceriesSettled(), plansSettled()])
-
-	const [pantry, groceries] = await Promise.all([listPantry(), listGroceries()])
-
-	if (!pantry || !groceries) throw signInFirst(location)
-
-	return { pantry, groceries }
-}
-
-// The kitchen on its way: a line for its heading over rows of food.
-export function KitchenPending({ view }: { view: KitchenView }) {
-	return (
-		<PendingPage title={view} className="gap-4">
-			<div className="flex flex-col gap-2">
-				{Array.from({ length: view === 'groceries' ? 5 : 6 }, (_, i) => (
-					<Skeleton key={i} kind="line" className="h-13 w-full" />
-				))}
-			</div>
-		</PendingPage>
-	)
-}
 
 export function KitchenPage({
 	view,
@@ -273,7 +227,6 @@ function Need({
 
 	const plans = useInProgress(true).data ?? []
 	const missing = useDinnerFood(plans, groceries)
-	const atHome = usePantry(true).data
 
 	// Not offered twice, when a dinner needs it too.
 	const low = short.filter(
@@ -287,9 +240,6 @@ function Need({
 			list={groceries}
 			missing={missing}
 			plans={plans}
-			readyAfter={() =>
-				atHome ? shoppedDinners(plans, toLines(groceries.items), atHome) : []
-			}
 			// With nothing left to buy or to cook, home says what's next.
 			onCleared={() => void navigate({ to: '/' })}
 		>
@@ -446,24 +396,8 @@ function AddFood() {
 // corner what's worth saying: low, out, or how long it has when that isn't long. Its details
 // take it away too, for a finger.
 function FoodTile({ item, kitchen }: { item: PantryItem; kitchen: Kitchen }) {
-	const out = item.level === 'out'
+	const { out, note, short, tone } = tileNote(item)
 	const listed = !!kitchen.lineOf(item)
-
-	const note = getsMore(item)
-		? out
-			? 'out'
-			: 'low'
-		: keepsAWhile(item)
-			? undefined
-			: daysWord(item.daysLeft)
-
-	// Red for today, tomorrow and out; yolk for low and the next few days.
-	const tint =
-		out || (!getsMore(item) && item.daysLeft <= 1)
-			? 'bg-kitchen-tomato/25'
-			: getsMore(item) || item.daysLeft <= 3
-				? 'bg-kitchen-yolk/45'
-				: 'bg-muted'
 
 	return (
 		<li className="relative">
@@ -482,18 +416,16 @@ function FoodTile({ item, kitchen }: { item: PantryItem; kitchen: Kitchen }) {
 						item={item}
 						className={cn('size-15', out && 'opacity-40 grayscale')}
 					/>
-					{note ? (
+					{short ? (
 						// Paper under its tint, so the picture doesn't show through.
 						<span className="bg-background absolute -top-1 -left-3 rounded-full">
 							<span
 								className={cn(
 									'block min-w-6 rounded-full px-1.5 text-xs leading-5 font-bold whitespace-nowrap',
-									tint,
+									tones[tone],
 								)}
 							>
-								{getsMore(item) || item.daysLeft <= 0
-									? note
-									: `${item.daysLeft}d`}
+								{short}
 							</span>
 						</span>
 					) : null}
@@ -516,6 +448,12 @@ function FoodTile({ item, kitchen }: { item: PantryItem; kitchen: Kitchen }) {
 			/>
 		</li>
 	)
+}
+
+const tones = {
+	now: 'bg-kitchen-tomato/25',
+	soon: 'bg-kitchen-yolk/45',
+	later: 'bg-muted',
 }
 
 // Some of the kitchen's food, by name: rows in one box, a hairline between.

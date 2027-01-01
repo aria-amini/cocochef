@@ -7,41 +7,31 @@ import {
 
 import { type Database, getDb } from '@/db/connection'
 import { mealTags as mealTagsTable } from '@/db/schema'
+import { kept } from '@/lib/utils/kept'
 
 // Saved tags by page (or `recipe:<id>`); undefined for what isn't a meal.
 type Saved = ReadonlyMap<string, MealTags | undefined>
 
-const savedForMs = 60_000
-
-let saved: { at: number; tags: Saved } | undefined
-
 // The parts a classifier saved for each recipe (scripts/tag-eval.ts), re-read
 // at most once a minute.
-async function savedTags(database: Database) {
-	if (saved && Date.now() - saved.at < savedForMs) return saved.tags
-
+const savedTags = kept(60_000, async (database: Database): Promise<Saved> => {
 	const rows = await database.select().from(mealTagsTable)
 
-	saved = {
-		at: Date.now(),
-		tags: new Map(
-			rows.map((row) => [
-				row.key,
-				row.meal
-					? {
-							// Older tags name a country without its region.
-							cuisines: placeCuisines(row.cuisines),
-							flavors: row.flavors,
-							proteins: groupProteins(row.proteins),
-							forms: row.forms,
-						}
-					: undefined,
-			]),
-		),
-	}
-
-	return saved.tags
-}
+	return new Map(
+		rows.map((row) => [
+			row.key,
+			row.meal
+				? {
+						// Older tags name a country without its region.
+						cuisines: placeCuisines(row.cuisines),
+						flavors: row.flavors,
+						proteins: groupProteins(row.proteins),
+						forms: row.forms,
+					}
+				: undefined,
+		]),
+	)
+})
 
 // A recipe's saved tags, or what its title's words name until it has some.
 const tagsFor = (tags: Saved, key: string, title: string) =>

@@ -10,6 +10,7 @@ import { Toaster } from 'sonner'
 import { ENV } from 'varlock/env'
 
 import { useTabBarVisible } from '@/components/app-nav'
+import { keepEarlyTap } from '@/lib/early-tap'
 
 import appCss from '../styles.css?url'
 
@@ -57,6 +58,7 @@ export const Route = createRootRouteWithContext<{
 			},
 			{ rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
 		],
+		scripts: [{ children: keepEarlyTap }],
 	}),
 	component: RootComponent,
 })

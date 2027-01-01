@@ -27,6 +27,7 @@ import { rowsFromSteps, storedSteps } from '@cocochef/shared/recipes/step-rows'
 import { useMutation } from '@tanstack/react-query'
 import { Stack, useRouter } from 'expo-router'
 import { useHeaderHeight, usePreventRemove } from 'expo-router/react-navigation'
+import { StatusBar } from 'expo-status-bar'
 import { TrashIcon } from 'phosphor-react-native'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -259,6 +260,7 @@ export function RecipeEditor({
 			keyboardVerticalOffset={headerHeight}
 			className="bg-background flex-1"
 		>
+			<StatusBar style="dark" />
 			<Stack.Screen
 				options={{
 					title: recipe ? 'edit recipe' : 'new recipe',

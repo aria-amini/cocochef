@@ -101,12 +101,7 @@ function Shelves({ saved }: { saved: PantryItem[] }) {
 				options={{
 					title: 'all your food',
 					headerRight: () => (
-						<Button
-							quiet
-							small
-							className="border-transparent"
-							onPress={() => setEditing((now) => !now)}
-						>
+						<Button small onPress={() => setEditing((now) => !now)}>
 							{editing ? 'done' : 'edit'}
 						</Button>
 					),

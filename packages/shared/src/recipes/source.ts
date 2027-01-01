@@ -1,7 +1,3 @@
-import { z } from 'zod'
-
-const webUrl = z.url({ protocol: /^https?$/ }).max(2000)
-
 // A link typed or pasted by hand. Empty clears it (null). No scheme means
 // https, so "youtube.com/watch?v=…" works. Anything that is not a web address
 // is undefined, which the editor treats as "not a link yet" and leaves alone.
@@ -17,9 +13,17 @@ export function parseSourceInput(raw: string): string | null | undefined {
 	// A bare word is not an address, even with a scheme in front of it.
 	if (!/^https?:\/\/[^\s/]+\.[^\s/]{2,}/i.test(candidate)) return undefined
 
-	const parsed = webUrl.safeParse(candidate)
+	// As long as the server takes (recipes/input.ts).
+	if (candidate.length > 2000) return undefined
 
-	return parsed.success ? parsed.data : undefined
+	// Safari before 17 has no URL.canParse.
+	try {
+		new URL(candidate)
+
+		return candidate
+	} catch {
+		return undefined
+	}
 }
 
 export function hostOf(url: string) {

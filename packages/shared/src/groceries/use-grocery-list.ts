@@ -27,7 +27,8 @@ import { ingredientCategory } from '../recipes/ingredient-groups'
 import { undoToast } from '../utils/undo-toast'
 import { clearedWords, groceryCountKey } from './added'
 import { inTurn } from './in-turn'
-import { sameItem, type GroceryInput } from './model'
+import type { GroceryInput } from './input'
+import { sameItem } from './model'
 
 export type GroceryItem = NonNullable<
 	Awaited<ReturnType<typeof listGroceries>>

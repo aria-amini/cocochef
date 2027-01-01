@@ -60,8 +60,8 @@ if (command === 'seed') {
 
 	const { parseRecipe } = await import('../src/lib/import/parse')
 
-	const { clampRecipeTitle, recipeInput } =
-		await import('@cocochef/shared/recipes/model')
+	const { recipeInput } = await import('@cocochef/shared/recipes/input')
+	const { clampRecipeTitle } = await import('@cocochef/shared/recipes/model')
 
 	const { createSharedRecipe, findSharedRecipeByUrl } =
 		await import('../src/lib/recipes/repository')

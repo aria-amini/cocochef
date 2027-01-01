@@ -32,15 +32,19 @@ export function Button({
 	quiet = false,
 	danger = false,
 	small = false,
+	label = children,
 	className,
 }: {
 	children: string
+	// What it does, when its words leave some of it out.
+	label?: string
 	onPress: () => void
 	icon?: Icon
 	busy?: boolean
 	disabled?: boolean
 	// Outlined: beside the one solid button a screen has, or in its place.
 	quiet?: boolean
+	// Loud, or only tinted when it's quiet too.
 	danger?: boolean
 	small?: boolean
 	className?: string
@@ -51,7 +55,7 @@ export function Button({
 	return (
 		<Pressable
 			accessibilityRole="button"
-			accessibilityLabel={children}
+			accessibilityLabel={label}
 			accessibilityState={{ disabled: off, busy }}
 			disabled={off}
 			onPress={onPress}
@@ -60,7 +64,9 @@ export function Button({
 				'min-h-12 flex-row items-center justify-center gap-2 rounded-md px-4 active:opacity-60 disabled:opacity-50',
 				small && 'min-h-9 px-3',
 				quiet
-					? 'border-input border'
+					? danger
+						? 'bg-kitchen-tomato/20'
+						: 'border-input border'
 					: danger
 						? 'bg-destructive'
 						: 'bg-primary',

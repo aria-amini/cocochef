@@ -1,16 +1,16 @@
-import { useDinner } from '@cocochef/shared/cooking/use-dinner'
-import { useTicks } from '@cocochef/shared/cooking/use-ticks'
 import { foodOf } from '@cocochef/shared/pantry/foods'
 import { ingredientItemLook } from '@cocochef/shared/pantry/sprites'
-import { checkableStepIndexes } from '@cocochef/shared/recipes/step-groups'
-import { useReadiness } from '@cocochef/shared/recipes/use-readiness'
+import {
+	type Next,
+	progressWords,
+	useNext,
+} from '@cocochef/shared/recipes/use-next'
 import type { RecipeShop } from '@cocochef/shared/recipes/use-recipe-shop'
 import {
 	CookingPotIcon,
 	ShoppingCartIcon,
 	StopIcon,
 } from '@phosphor-icons/react'
-import { motion, useReducedMotion } from 'framer-motion'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -55,66 +55,35 @@ type Props = {
 // from the start for a cook who needn't shop. While either is underway, it says
 // how far along, and can be stopped.
 export function NextForRecipe(props: Props) {
-	return props.shop.signedOut ? <SignInFirst /> : <Next {...props} />
+	return props.shop.signedOut ? <SignInFirst /> : <NextStep {...props} />
 }
 
-function Next({ recipeId, shop, steps, finishing, touched, bar }: Props) {
-	const sheet = useReadiness(recipeId, shop)
-	const { cooking, reading, checked } = useTicks(recipeId, shop.signedIn)
-	const dinner = useDinner(recipeId, shop.signedIn)
+function NextStep({ recipeId, shop, steps, finishing, touched, bar }: Props) {
+	const next = useNext(recipeId, steps, shop)
+	const { sheet, now, missing, start } = next
 
-	useHoldSteps(cooking)
+	useHoldSteps(next.cooking)
 	// Lit for as long as it's cooking, since hands are full.
-	useStayAwake(cooking)
+	useStayAwake(next.cooking)
 
-	if (!sheet.known || reading) return null
+	if (!now) return null
 
-	const toDo = checkableStepIndexes(steps)
-
-	if (cooking) {
-		const underway = {
-			mark: <RattlingPot />,
-			doing: 'cooking',
-			done: toDo.filter((index) => checked.has(`s${index}`)).length,
-			all: toDo.length,
-			said: 'done',
-			disabled: finishing,
-			onStop: () => void dinner.stop(),
-		} as const
-
+	if (now.at === 'cooking')
 		return (
 			<>
-				<Underway {...underway} />
+				<Underway now={now} disabled={finishing} />
 				<Bar spot={bar}>
-					<Underway {...underway} />
+					<Underway now={now} disabled={finishing} />
 				</Bar>
 			</>
 		)
-	}
 
-	const missing = sheet.missing.length
-
-	// With what was just sent there, until the list is read again.
-	const waiting =
-		shop.waiting + sheet.listed.filter((row) => !row.onList).length
-
-	const start = () => void sheet.start()
-
-	if (waiting && dinner.planned) {
-		const underway = {
-			mark: <ShoppingCartIcon weight="fill" className="size-5" />,
-			doing: 'shopping',
-			done: sheet.listed.filter((row) => row.onList?.inCart).length,
-			all: sheet.listed.length,
-			said: 'got',
-			onStop: () => void dinner.remove(),
-		} as const
-
+	if (now.at === 'shopping')
 		return (
 			<>
-				<Underway {...underway} />
+				<Underway now={now} />
 				<Bar spot={bar}>
-					<Underway {...underway} note="in your dinners" />
+					<Underway now={now} note="in your dinners" />
 				</Bar>
 				{/* Food said to be out since, which the list hasn't got. */}
 				{missing ? (
@@ -133,12 +102,11 @@ function Next({ recipeId, shop, steps, finishing, touched, bar }: Props) {
 				<LookOver sheet={sheet} />
 			</>
 		)
-	}
 
 	// Offered as the page scrolls only to a cook who's making it.
-	const spot = touched || dinner.planned ? bar : null
+	const spot = touched || next.planned ? bar : null
 
-	if (!missing)
+	if (now.at === 'ready')
 		return (
 			<>
 				<Button size="xl" className="w-full" onClick={start}>
@@ -237,27 +205,15 @@ const OrCook = ({ onClick }: { onClick: () => void }) => (
 )
 
 // A shop or a cook underway: how far along it is, and the way to stop, small, as
-// it's seldom wanted. Stopping a shop takes its groceries off the list and it off
-// the dinners; stopping a cook keeps both, and what's ticked.
+// it's seldom wanted.
 const Underway = ({
-	mark,
-	doing,
-	done,
-	all,
-	said,
+	now,
 	note,
 	disabled = false,
-	onStop,
 }: {
-	mark: React.ReactNode
-	doing: 'shopping' | 'cooking'
-	done: number
-	all: number
-	// What each one done is.
-	said: 'got' | 'done'
+	now: Extract<NonNullable<Next['now']>, { stop: () => void }>
 	note?: string
 	disabled?: boolean
-	onStop: () => void
 }) => (
 	<div className="flex w-full flex-col gap-3">
 		<div className="flex items-center gap-2.5">
@@ -265,13 +221,14 @@ const Underway = ({
 				aria-hidden
 				className="bg-kitchen-yolk grid size-9 shrink-0 place-items-center rounded-full"
 			>
-				{mark}
+				{now.at === 'cooking' ? (
+					<RattlingPot />
+				) : (
+					<ShoppingCartIcon weight="fill" className="size-5" />
+				)}
 			</span>
 			<p className="min-w-0 flex-1 font-semibold">
-				{doing}
-				{all
-					? ` · ${done === all ? `all ${said}` : `${done} of ${all} ${said}`}`
-					: null}
+				{progressWords(now)}
 				{note ? (
 					<span className="text-muted-foreground block text-sm font-normal">
 						{note}
@@ -281,22 +238,22 @@ const Underway = ({
 			<Button
 				size="lg"
 				variant="destructive"
-				aria-label={`stop ${doing}`}
+				aria-label={`stop ${now.at}`}
 				disabled={disabled}
-				onClick={onStop}
+				onClick={now.stop}
 			>
 				<StopIcon weight="fill" aria-hidden className="size-4" />
 				stop
 			</Button>
 		</div>
-		{all ? (
+		{now.all ? (
 			<div aria-hidden className="flex gap-1">
-				{Array.from({ length: all }, (_, at) => (
+				{Array.from({ length: now.all }, (_, at) => (
 					<span
 						key={at}
 						className={cn(
 							'h-1.5 flex-1 rounded-full transition-colors',
-							at < done ? 'bg-frame' : 'bg-secondary',
+							at < now.done ? 'bg-frame' : 'bg-secondary',
 						)}
 					/>
 				))}
@@ -307,20 +264,10 @@ const Underway = ({
 
 // A pot that stirs now and then.
 function RattlingPot() {
-	const still = useReducedMotion()
-
 	return (
-		<motion.span
-			className="grid"
-			animate={
-				still
-					? { rotate: 0, y: 0 }
-					: { rotate: [0, -9, 8, -6, 4, 0], y: [0, -1, 0, -1, 0, 0] }
-			}
-			transition={{ duration: 0.7, repeat: Infinity, repeatDelay: 2.5 }}
-		>
+		<span className="motion-safe:animate-simmer grid">
 			<CookingPotIcon weight="fill" className="size-5" />
-		</motion.span>
+		</span>
 	)
 }
 
@@ -330,7 +277,7 @@ const nameOf = (row: RecipeShop['rows'][number]) =>
 
 // The foods about to go on the list: how much of each, any to leave off, and
 // any thought to be home that isn't.
-function LookOver({ sheet }: { sheet: ReturnType<typeof useReadiness> }) {
+function LookOver({ sheet }: { sheet: Next['sheet'] }) {
 	const adding = sheet.buying.length
 
 	return (

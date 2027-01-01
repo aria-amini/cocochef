@@ -27,20 +27,20 @@ export const plansKey = ['plans'] as const
 
 export const planKey = (recipeId: string) => [...plansKey, 'recipe', recipeId]
 
+export const planQuery = (recipeId: string) => ({
+	queryKey: planKey(recipeId),
+	// Read before a change lands, it would show without it, and the next
+	// change would be made on top of that.
+	queryFn: async () => {
+		await last
+
+		return getPlan({ data: { recipeId } })
+	},
+})
+
 // Whether a recipe is in progress, and what's skipped for it while it is.
 export function usePlan(recipeId: string, enabled: boolean) {
-	return useQuery({
-		queryKey: planKey(recipeId),
-		// Read before a change lands, it would show without it, and the next
-		// change would be made on top of that.
-		queryFn: async () => {
-			await last
-
-			return getPlan({ data: { recipeId } })
-		},
-		enabled,
-		staleTime: 0,
-	})
+	return useQuery({ ...planQuery(recipeId), enabled, staleTime: 0 })
 }
 
 // Every recipe in progress, for home, which may have read them with its page.

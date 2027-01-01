@@ -1,11 +1,13 @@
-import { catalogSectionId } from '@cocochef/shared/pantry/catalog'
+import { catalogSectionIds } from '@cocochef/shared/pantry/catalog'
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { z } from 'zod'
+import * as z from 'zod/mini'
+
+import { ifValid } from '@/lib/utils/search'
 
 // Stocking up lives under the pantry now; old links still reach it.
 export const Route = createFileRoute('/_app/ingredients/bulk')({
 	validateSearch: z.object({
-		cat: catalogSectionId.optional().catch(undefined),
+		cat: ifValid(z.enum(catalogSectionIds)),
 	}),
 	beforeLoad: ({ search }) => {
 		throw redirect({ to: '/pantry/bulk', search })

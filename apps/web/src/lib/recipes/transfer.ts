@@ -1,11 +1,13 @@
 import { pantryCategories } from '@cocochef/shared/pantry/model'
 import {
-	clampRecipeTitle,
 	recipeImageUrl,
 	recipeInput,
-	recipeNotesMax,
 	recipePhotoPath,
 	recipeSourceNotes,
+} from '@cocochef/shared/recipes/input'
+import {
+	clampRecipeTitle,
+	recipeNotesMax,
 	type IngredientCategories,
 } from '@cocochef/shared/recipes/model'
 import { z } from 'zod'
