@@ -20,6 +20,7 @@
 		"db:migrate": "vp run @cocochef/web#db:migrate",
 		"dead-code": "fallow dead-code",
 		"recipes:seed": "vp run @cocochef/web#recipes:seed",
+		"account:load": "vp run @cocochef/web#account:load",
 		"backup": "mise-tasks/backup.sh",
 		"beta:refresh": "mise-tasks/beta-refresh.sh",
 		"bench": "vp run @cocochef/web#bench",
