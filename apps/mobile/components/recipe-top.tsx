@@ -6,7 +6,9 @@ import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { twMerge } from 'tailwind-merge'
 
+import { AccountButton } from '~/components/account-button'
 import { IconButton } from '~/components/ui'
+import { color } from '~/lib/theme'
 
 // How much of the page the buttons at its top cover, under the notch.
 export const recipeTopHeight = 56
@@ -45,11 +47,10 @@ export function RecipeTop({
 						}
 					/>
 				</View>
-				{children ? (
-					<View className={twMerge('flex-row items-center', chip)}>
-						{children}
-					</View>
-				) : null}
+				<View className={twMerge('flex-row items-center', chip)}>
+					{children}
+					<AccountButton tint={color.ink} className="" />
+				</View>
 			</View>
 		</>
 	)
