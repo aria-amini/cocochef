@@ -11,6 +11,25 @@ import {
 } from './foods'
 
 describe('foodOf', () => {
+	test('tells mushrooms and onions apart, so having one is not having another', () => {
+		const named = (line: string) => foodOf(line)?.name
+
+		expect(named('1 ounce dried porcini mushrooms, rinsed')).toBe(
+			'dried porcini mushrooms',
+		)
+		expect(named('1 1/4 pounds cremini mushrooms')).toBe('cremini mushrooms')
+		expect(named('8 ounces white mushrooms')).toBe('mushrooms')
+		expect(named('1 lb crimini or button mushrooms')).toBe('mushrooms')
+		expect(named('2 tbsp oyster sauce')).toBe('oyster sauce')
+		expect(named('2 green onions (white part only)')).toBe('scallions')
+		expect(named('1 cup frozen pearl onions')).toBe('pearl onions')
+		expect(named('1 yellow onion')).toBe('onions')
+
+		// The name a tick gives the pantry is read back as the same food.
+		for (const name of ['dried porcini mushrooms', 'pearl onions'])
+			expect(named(name)).toBe(name)
+	})
+
 	test('finds the food a recipe line names', () => {
 		expect(foodOf('2 cloves garlic, minced')?.name).toBe('garlic')
 		expect(foodOf('1 tsp kosher salt')?.name).toBe('salt')

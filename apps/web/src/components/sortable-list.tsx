@@ -10,8 +10,10 @@ import {
 	useSensors,
 	type Announcements,
 	type DragEndEvent,
+	type DragMoveEvent,
 	type DragStartEvent,
 	type DropAnimation,
+	type KeyboardCoordinateGetter,
 	type UniqueIdentifier,
 	useDndContext,
 } from '@dnd-kit/core'
@@ -47,9 +49,28 @@ const dropAnimation: DropAnimation = {
 	}),
 }
 
+// Placed rows leave the gap to the list.
+const stayPut = () => null
+
 const reducedMotion = () =>
 	typeof window !== 'undefined' &&
 	window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+// Rows set out in several cards can't shift to make way for one another, since
+// a card's name would leave its card. The list opens a gap of its own for them
+// instead, and says where it is.
+export type Placing = {
+	// Whether this row is placed so, or sorts among its neighbors as usual.
+	applies: (id: string) => boolean
+	// The row in hand is over this height on the screen.
+	over: (id: string, middle: number) => void
+	// Set down where the gap is.
+	drop: (id: string) => void
+	// The height that moves the gap one place up or down, for the arrow keys.
+	stop: (id: string, by: -1 | 1) => number | undefined
+	// Where the gap is, for screen readers ("under garlic").
+	says: (id: string) => string
+}
 
 // Rows in an order the cook sets, by drag or by keyboard. `describe` names a
 // row for screen readers ("ingredient 2, garlic"), never by its id. The row
@@ -63,6 +84,7 @@ export function SortableList({
 	overlay,
 	onPickUp,
 	onPutDown,
+	placing,
 	children,
 }: {
 	items: string[]
@@ -71,16 +93,38 @@ export function SortableList({
 	overlay: (id: string) => React.ReactNode
 	onPickUp?: (id: string) => void
 	onPutDown?: () => void
+	placing?: Placing
 	children: React.ReactNode
 }) {
 	// A stable id keeps dnd-kit's own ids the same on the server and the client.
 	const id = useId()
 	const [carried, setCarried] = useState<string>()
 
+	const placed = (target: UniqueIdentifier) =>
+		placing?.applies(String(target)) ? placing : undefined
+
+	const coordinateGetter: KeyboardCoordinateGetter = (event, args) => {
+		const place = placed(args.active)
+		const rect = args.context.collisionRect
+
+		if (!place || !rect) return sortableKeyboardCoordinates(event, args)
+
+		const by =
+			event.code === 'ArrowDown' ? 1 : event.code === 'ArrowUp' ? -1 : undefined
+
+		if (!by) return undefined
+		event.preventDefault()
+		const middle = place.stop(String(args.active), by)
+
+		return middle === undefined
+			? undefined
+			: { ...args.currentCoordinates, y: middle - rect.height / 2 }
+	}
+
 	const sensors = useSensors(
 		useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
 		useSensor(KeyboardSensor, {
-			coordinateGetter: sortableKeyboardCoordinates,
+			coordinateGetter,
 		}),
 	)
 
@@ -91,12 +135,23 @@ export function SortableList({
 
 	const announcements: Announcements = {
 		onDragStart: ({ active }) => `picked up ${name(active.id)}`,
+		onDragMove: ({ active }) => {
+			const place = placed(active.id)
+
+			return place
+				? `${name(active.id)}, ${place.says(String(active.id))}`
+				: undefined
+		},
 		onDragOver: ({ active, over }) =>
-			over ? `${name(active.id)} moved to ${position(over.id)}` : undefined,
+			over && !placed(active.id)
+				? `${name(active.id)} moved to ${position(over.id)}`
+				: undefined,
 		onDragEnd: ({ active, over }) =>
-			over
-				? `${name(active.id)} dropped at ${position(over.id)}`
-				: `${name(active.id)} put back`,
+			placed(active.id)
+				? `${name(active.id)} dropped`
+				: over
+					? `${name(active.id)} dropped at ${position(over.id)}`
+					: `${name(active.id)} put back`,
 		onDragCancel: ({ active }) => `${name(active.id)} put back`,
 	}
 
@@ -108,10 +163,19 @@ export function SortableList({
 		if ('vibrate' in navigator) navigator.vibrate(8)
 	}
 
+	function move({ active }: DragMoveEvent) {
+		const rect = active.rect.current.translated
+
+		if (rect)
+			placed(active.id)?.over(String(active.id), rect.top + rect.height / 2)
+	}
+
 	function end({ active, over }: DragEndEvent) {
 		setCarried(undefined)
+		const place = placed(active.id)
 
-		if (over && active.id !== over.id) {
+		if (place) place.drop(String(active.id))
+		else if (over && active.id !== over.id) {
 			const from = items.indexOf(String(active.id))
 			const to = items.indexOf(String(over.id))
 
@@ -130,14 +194,23 @@ export function SortableList({
 			measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
 			modifiers={[restrictToVerticalAxis]}
 			accessibility={{ announcements, screenReaderInstructions }}
+			// Opening a gap moves the lifted row's own place, which dnd-kit would
+			// otherwise scroll the page to make up for.
+			autoScroll={{ layoutShiftCompensation: !(carried && placed(carried)) }}
 			onDragStart={start}
+			onDragMove={move}
 			onDragEnd={end}
 			onDragCancel={() => {
 				setCarried(undefined)
 				onPutDown?.()
 			}}
 		>
-			<SortableContext items={items} strategy={verticalListSortingStrategy}>
+			<SortableContext
+				items={items}
+				strategy={
+					carried && placed(carried) ? stayPut : verticalListSortingStrategy
+				}
+			>
 				{children}
 			</SortableContext>
 			<MeasureAgain items={items} />
@@ -161,6 +234,7 @@ export function SortableRow({
 	grip,
 	className,
 	handleClassName,
+	lifted,
 	children,
 }: {
 	id: string
@@ -168,6 +242,10 @@ export function SortableRow({
 	grip?: React.ReactNode
 	className?: string
 	handleClassName?: string
+	// The height the row gives up while carried, for the gap the list opens. It
+	// stays in the page, unseen where it was, since a phone ends a touch whose
+	// row is gone and dnd-kit measures the drag from it.
+	lifted?: number | undefined
 	children: (handle: React.ReactNode) => React.ReactNode
 }) {
 	const {
@@ -189,12 +267,16 @@ export function SortableRow({
 				transform: CSS.Translate.toString(transform),
 				// oxlint-disable-next-line shadcn/no-inline-styles
 				transition,
+				// oxlint-disable-next-line shadcn/no-inline-styles
+				marginBottom: lifted === undefined ? undefined : -lifted,
 			}}
 			data-dragging={isDragging}
+			data-sortable-id={id}
 			className={cn(
 				'group flex items-center',
 				isDragging && 'bg-kitchen-eggplant/5 *:opacity-0',
 				className,
+				lifted !== undefined && 'pointer-events-none opacity-0',
 			)}
 		>
 			{children(

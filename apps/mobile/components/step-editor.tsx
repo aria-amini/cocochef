@@ -1,13 +1,20 @@
 import { pastedStepLines } from '@cocochef/shared/recipes/paste'
 import {
+	addStepSection,
 	dropStep,
+	type EditedSteps,
+	isStep,
 	isSub,
+	joinStep,
+	leaveStep,
+	splitStep,
 	stepLabels,
 	toStepRows,
 	type StepRow,
 } from '@cocochef/shared/recipes/step-rows'
+import { typedBreak } from '@cocochef/shared/recipes/typed-break'
 import { TextIndentIcon, TextOutdentIcon, XIcon } from 'phosphor-react-native'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { TextInput, View } from 'react-native'
 import type Animated from 'react-native-reanimated'
 import type { AnimatedRef } from 'react-native-reanimated'
@@ -20,10 +27,10 @@ import { IconButton, Text } from '~/components/ui'
 import { useRowFocus } from '~/lib/row-focus'
 import { color } from '~/lib/theme'
 
-// One step per row, in the order you cook. Return starts the next step, an
-// empty step backs out, and a pasted list splits into rows. A row can be
-// indented into a sub-step of the one above, and a step moved by its dots
-// takes its sub-steps along.
+// One step per row, in the order you cook. Return splits a step at the caret, so
+// at its end it starts the next one, and one ending in a colon names a section.
+// A pasted list splits into rows. A row can be indented into a sub-step of the
+// one above, and a step moved by its dots takes its sub-steps along.
 export function StepEditor({
 	rows,
 	onChange,
@@ -37,7 +44,19 @@ export function StepEditor({
 }) {
 	const [inUse, setInUse] = useState<string>()
 	const { moveTo, isNext, focus, field } = useRowFocus()
+	// The step being written, and where the caret stands in it.
+	const writing = useRef<string>(undefined)
+	const at = useRef({ start: 0, end: 0 })
 	const numbered = stepLabels(rows)
+
+	const edit = (edited: EditedSteps | undefined) => {
+		if (!edited) return
+		const { caret } = edited
+		moveTo(caret)
+		at.current = { start: caret.at, end: caret.at }
+		// The caret may only move, with no rows to change.
+		onChange(() => [...edited.rows])
+	}
 
 	const update = (id: string, patch: Partial<StepRow>) =>
 		onChange((current) =>
@@ -67,6 +86,9 @@ export function StepEditor({
 		const label = numbered[index]
 		const blank = !row.text.trim()
 
+		// A blank step with one under it is a section waiting for its name.
+		const naming = blank && isStep(row, index) && !!rows[index + 1]?.nested
+
 		return (
 			<View
 				className={twMerge(
@@ -82,12 +104,14 @@ export function StepEditor({
 					ref={field(row.id)}
 					accessibilityLabel={`step ${label}`}
 					placeholder={
-						// Only the first and last say what goes there.
-						index === 0
-							? 'boil the pasta'
-							: index === rows.length - 1
-								? 'what comes next'
-								: ''
+						// Only the first and last say what goes there, and a new section.
+						naming
+							? 'name it, like the sauce'
+							: index === 0
+								? 'boil the pasta'
+								: index === rows.length - 1
+									? 'what comes next'
+									: ''
 					}
 					placeholderTextColor={color.muted}
 					value={row.text}
@@ -96,6 +120,23 @@ export function StepEditor({
 					submitBehavior="submit"
 					returnKeyType="next"
 					onChangeText={(text) => {
+						const caret = at.current.start + text.length - row.text.length
+						const broken = typedBreak(row.text, text, caret)
+
+						// Return that came as a break in the text, not as a submit.
+						if (broken) {
+							const typed = { ...row, text: broken.text }
+							const next = rows.map((each) => (each === row ? typed : each))
+							edit(
+								splitStep(next, typed, broken.at, broken.at) ?? {
+									rows: next,
+									caret: { id: row.id, at: broken.at },
+								},
+							)
+
+							return
+						}
+
 						if (!text.includes('\n')) {
 							update(row.id, { text })
 
@@ -109,30 +150,38 @@ export function StepEditor({
 						if (rest.length) insertAfter(index, toStepRows(rest))
 					}}
 					onKeyPress={({ nativeEvent }) => {
-						if (nativeEvent.key !== 'Backspace' || row.text || !index) return
-						const above = rows[index - 1]
+						const { start, end } = at.current
 
-						if (above) moveTo({ id: above.id, at: above.text.length })
-						remove(row.id)
+						if (nativeEvent.key === 'Backspace' && !start && !end)
+							edit(joinStep(rows, row))
 					}}
-					onSubmitEditing={() => {
-						if (!blank)
-							insertAfter(index, toStepRows([{ text: '', nested: row.nested }]))
+					onSelectionChange={({ nativeEvent }) => {
+						at.current = nativeEvent.selection
 					}}
+					onSubmitEditing={() =>
+						edit(splitStep(rows, row, at.current.start, at.current.end))
+					}
 					onFocus={() => {
+						writing.current = row.id
 						setInUse(row.id)
 						onFocus()
 					}}
 					onBlur={() => {
 						setInUse((current) => (current === row.id ? undefined : current))
 
-						// A step left blank goes when the cook moves on.
-						onChange((current) =>
-							current.length > 1 &&
-							!isNext(row.id) &&
-							current.some((each) => each.id === row.id && !each.text.trim())
-								? current.filter((each) => each.id !== row.id)
-								: current,
+						if (writing.current === row.id) writing.current = undefined
+
+						// Once the focus has settled on what the cook went to.
+						setTimeout(
+							() =>
+								onChange((current) =>
+									leaveStep(
+										current,
+										row.id,
+										(id) => writing.current === id || isNext(id),
+									),
+								),
+							100,
 						)
 					}}
 					className="text-foreground min-h-12 flex-1 px-1 pt-3 pb-3 text-base"
@@ -180,17 +229,26 @@ export function StepEditor({
 						onChange((current) => dropStep(current, data, key))
 					}
 				/>
-				<AddButton
-					onPress={() => {
-						const last = rows.at(-1)
+				<View className="flex-row">
+					<AddButton
+						onPress={() => {
+							const last = rows.at(-1)
 
-						// Types into a blank last step rather than stacking another.
-						if (last && !last.text.trim()) focus(last.id)
-						else insertAfter(rows.length - 1, toStepRows([]))
-					}}
-				>
-					step
-				</AddButton>
+							// Types into a blank last step rather than stacking another.
+							if (last && !last.text.trim()) focus(last.id)
+							else insertAfter(rows.length - 1, toStepRows([]))
+						}}
+					>
+						step
+					</AddButton>
+					<View className="bg-border w-px" />
+					<AddButton
+						label="add section of steps"
+						onPress={() => edit(addStepSection(rows))}
+					>
+						section
+					</AddButton>
+				</View>
 			</View>
 		</View>
 	)
