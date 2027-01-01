@@ -12,6 +12,9 @@ describe('migrations two versions of the app can share', () => {
 		'ALTER TABLE "b" ADD COLUMN "a_id" text;\nALTER TABLE "b" ADD CONSTRAINT "b_fk" FOREIGN KEY ("a_id") REFERENCES "a"("id") ON DELETE SET NULL;',
 		'CREATE TABLE "a" ("id" text PRIMARY KEY);\nCREATE TABLE "c" ("a_id" text REFERENCES "a"("id"));',
 		`ALTER TABLE "b" ADD COLUMN "note" text DEFAULT 'a; b -- it''s, c' NOT NULL;`,
+		'CREATE TABLE "c" ("id" text PRIMARY KEY, "price" numeric(10, 2) NOT NULL, "b_id" text);\nALTER TABLE "c" ADD CONSTRAINT "c_fk" FOREIGN KEY ("b_id") REFERENCES "b"("id") ON DELETE SET NULL;',
+		'CREATE TABLE "c" ("id" text NOT NULL, "b_id" text REFERENCES "b"("id") ON DELETE SET NULL);',
+		'CREATE TABLE "c" ("b_id" text NOT NULL REFERENCES "b"("id") ON DELETE CASCADE);',
 		'-- allow-breaking: nothing has read it since #200\nALTER TABLE "b" DROP COLUMN "old";',
 	])('lets through %s', (sql) => {
 		expect(breakingStatements(sql)).toEqual([])
@@ -29,6 +32,11 @@ describe('migrations two versions of the app can share', () => {
 		'DROP TABLE "b";',
 		'UPDATE "b" SET "note" = null;',
 		'-- allow-breaking:\nDROP TABLE "b";',
+		'CREATE TABLE "c" ("b_id" text NOT NULL REFERENCES "b"("id") ON DELETE SET NULL);',
+		'CREATE TABLE "c" ("id" text, "b_id" text NOT NULL);\nALTER TABLE "c" ADD CONSTRAINT "c_fk" FOREIGN KEY ("b_id") REFERENCES "b"("id") ON DELETE SET NULL;',
+		'CREATE TABLE "c" ("id" text, "b_id" text, CONSTRAINT "c_pk" PRIMARY KEY("id","b_id"));\nALTER TABLE "c" ADD CONSTRAINT "c_fk" FOREIGN KEY ("b_id") REFERENCES "b"("id") ON DELETE SET NULL;',
+		'CREATE TABLE "c" ("b_id" text);\nALTER TABLE "c" ADD CONSTRAINT "c_fk" FOREIGN KEY ("b_id") REFERENCES "b"("id") ON DELETE SET NULL;\nALTER TABLE "c" ALTER COLUMN "b_id" SET NOT NULL;',
+		'ALTER TABLE "c" ADD COLUMN "b_id" text DEFAULT \'x\' NOT NULL;\nALTER TABLE "c" ADD CONSTRAINT "c_fk" FOREIGN KEY ("b_id") REFERENCES "b"("id") ON DELETE SET NULL;',
 		`CREATE INDEX "b_i" ON "b" ((coalesce("note", '--'))); DROP TABLE "b";`,
 		`CREATE INDEX "b_i" ON "b" ((coalesce("note", E'\\''))); DROP TABLE "b"; --'`,
 		'CREATE INDEX "b_i" ON "b" ((coalesce("note", $$--$$))); DROP TABLE "b";',

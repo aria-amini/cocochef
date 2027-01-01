@@ -62,21 +62,88 @@ function bare(sql: string) {
 	return followed ? text : undefined
 }
 
-// A comma outside brackets starts a second change, which goes unread.
-const hasSecondChange = (change: string) =>
-	change.replace(/\([^()]*\)/g, '').includes(',')
+// Splits at the commas outside brackets.
+function parts(text: string) {
+	const found = ['']
+
+	let depth = 0
+
+	for (const char of text) {
+		if (char === '(') depth++
+
+		if (char === ')') depth--
+
+		if (char === ',' && !depth) found.push('')
+		else found[found.length - 1] += char
+	}
+
+	return found.map((part) => part.trim())
+}
+
+// The table a statement makes or changes, and each column, rule or change in it.
+function read(statement: string) {
+	const [, , created] = createTable.exec(statement) ?? []
+
+	const [, altered, change = ''] = alterTable.exec(statement) ?? []
+
+	const body = created
+		? statement.slice(statement.indexOf('(') + 1, statement.lastIndexOf(')'))
+		: change
+
+	return { table: created ?? altered ?? '', items: parts(body) }
+}
+
+const words = (text: string) => text.toLowerCase().match(/\w+/g) ?? []
+
+const columnKey = (table: string, column: string) =>
+	[...words(table), column].join('.')
+
+// The columns that can't be empty. It takes every word of a part that says so,
+// which at worst refuses a migration that was fine.
+function requiredColumns(statements: string[]) {
+	return new Set(
+		statements.flatMap((statement) => {
+			const { table, items } = read(statement)
+
+			return items
+				.filter((item) => /\b(not null|primary key)\b/i.test(item))
+				.flatMap(words)
+				.map((word) => columnKey(table, word))
+		}),
+	)
+}
 
 // Older code deletes rows without knowing what now points at them, so the
-// database has to clear the new rows or references itself.
-function blocksDeletes(statement: string, added: Set<string>) {
-	return statement
-		.split(/\breferences\b/i)
-		.slice(1)
-		.some((target) => {
-			const [, table = '', clears] = reference.exec(target) ?? []
+// database has to delete the new rows or empty their reference itself.
+function blocksDeletes(
+	statement: string,
+	added: Set<string>,
+	required: Set<string>,
+) {
+	const { table, items } = read(statement)
 
-			return !clears && !added.has(table)
+	return items.some((item) => {
+		const [source = '', ...targets] = item.split(/\breferences\b/i)
+
+		return targets.some((target) => {
+			const [, parent = '', clears] = reference.exec(target) ?? []
+
+			if (added.has(parent)) return false
+
+			if (!clears) return true
+
+			if (/cascade/i.test(clears)) return false
+
+			const columns =
+				/\bforeign key ?\(([^()]*)\)/i.exec(source)?.[1] ??
+				/^(?:add (?:column )?(?:if not exists )?)?("?\w+)/i.exec(source)?.[1] ??
+				''
+
+			return words(columns).some((column) =>
+				required.has(columnKey(table, column)),
+			)
 		})
+	})
 }
 
 // A new column older code doesn't fill has to do without a value.
@@ -105,13 +172,15 @@ export function breakingStatements(sql: string) {
 	// only `if not exists` may be older, so it doesn't count.
 	const added = new Set<string>()
 
+	const required = requiredColumns(statements)
+
 	return statements.filter((statement) => {
 		const [, maybeOlder, created] = createTable.exec(statement) ?? []
 
 		if (created) {
 			if (!maybeOlder) added.add(created)
 
-			return blocksDeletes(statement, added)
+			return blocksDeletes(statement, added, required)
 		}
 
 		if (alwaysSafe.test(statement)) return false
@@ -125,11 +194,11 @@ export function breakingStatements(sql: string) {
 
 		if (!table || !change) return true
 
-		if (blocksDeletes(change, added)) return true
+		if (blocksDeletes(statement, added, required)) return true
 
 		if (added.has(table)) return false
 
-		if (hasSecondChange(change)) return true
+		if (parts(change).length > 1) return true
 
 		// Older code leaves a new column empty, which any reference allows.
 		const linked = foreignKey.exec(change)?.[1]
