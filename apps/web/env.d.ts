@@ -19,6 +19,13 @@ export type CoercedEnvSchema = {
   RAILWAY_ENVIRONMENT_NAME?: string;
   
   /**
+   * **RAILWAY_PUBLIC_DOMAIN**  
+   * Set automatically by Railway: the host this deployment is reached at.  
+   * ![icon](data:image/svg+xml;utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2220%22%20height%3D%2220%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cpath%20fill%3D%22%23808080%22%20d%3D%22M29%2022h-5a2.003%202.003%200%200%201-2-2v-6a2%202%200%200%201%202-2h5v2h-5v6h5ZM18%2012h-4V8h-2v14h6a2.003%202.003%200%200%200%202-2v-6a2%202%200%200%200-2-2m-4%208v-6h4v6Zm-6-8H3v2h5v2H4a2%202%200%200%200-2%202v2a2%202%200%200%200%202%202h6v-8a2%202%200%200%200-2-2m0%208H4v-2h4Z%22%2F%3E%3C%2Fsvg%3E)   
+   */
+  RAILWAY_PUBLIC_DOMAIN?: string;
+  
+  /**
    * **APP_ENV**  
    * ![icon](data:image/svg+xml;utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2220%22%20height%3D%2220%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22%23808080%22%20d%3D%22M7.885%2010.23L12%203.463l4.116%206.769zm9.606%2011q-1.558%200-2.64-1.081t-1.082-2.64t1.082-2.649t2.64-1.09t2.649%201.09t1.09%202.649t-1.09%202.64t-2.649%201.082m-13.722-.5v-6.462h6.462v6.462z%22%2F%3E%3C%2Fsvg%3E)   
    */
@@ -40,6 +47,9 @@ export type CoercedEnvSchema = {
   
   /**
    * **BETTER_AUTH_URL**  
+   * This deployment's own address, which agents are told to sign in at and their  
+   * tokens are made for (src/lib/auth/agents.ts). It has no default, so a site  
+   * can't pass itself off as another.  
    * ![icon](data:image/svg+xml;utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2220%22%20height%3D%2220%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cpath%20fill%3D%22%23808080%22%20d%3D%22M24%2021V9h-2v14h8v-2zm-4-6v-4c0-1.103-.897-2-2-2h-6v14h2v-6h1.48l2.335%206h2.145l-2.333-6H18c1.103%200%202-.897%202-2m-6-4h4v4h-4zM8%2023H4c-1.103%200-2-.897-2-2V9h2v12h4V9h2v12c0%201.103-.897%202-2%202%22%2F%3E%3C%2Fsvg%3E)   
    */
   BETTER_AUTH_URL: string;
@@ -192,11 +202,11 @@ export type CoercedEnvSchema = {
   
 };
 
-type _CoercedEnvSchema_ac90a870 = CoercedEnvSchema;
+type _CoercedEnvSchema_565e5d1d = CoercedEnvSchema;
 
 declare module 'varlock/env' {
-  export interface TypedEnvSchema extends Readonly<_CoercedEnvSchema_ac90a870> {}
-  export interface PublicTypedEnvSchema extends Readonly<Pick<_CoercedEnvSchema_ac90a870, 'RAILWAY_ENVIRONMENT_NAME' | 'APP_ENV' | 'APP_PORT' | 'BASE_URL' | 'BETTER_AUTH_URL' | 'OAUTH_BROKER_URL' | 'OAUTH_BROKER_GOOGLE_CLIENT_ID' | 'ADMIN_USER_ID' | 'GOOGLE_CLIENT_ID' | 'AWS_S3_BUCKET_NAME' | 'AWS_REGION' | 'AWS_ENDPOINT_URL' | 'AWS_ACCESS_KEY_ID' | 'VITE_PUBLIC_SENTRY_DSN'>> {}
+  export interface TypedEnvSchema extends Readonly<_CoercedEnvSchema_565e5d1d> {}
+  export interface PublicTypedEnvSchema extends Readonly<Pick<_CoercedEnvSchema_565e5d1d, 'RAILWAY_ENVIRONMENT_NAME' | 'RAILWAY_PUBLIC_DOMAIN' | 'APP_ENV' | 'APP_PORT' | 'BASE_URL' | 'BETTER_AUTH_URL' | 'OAUTH_BROKER_URL' | 'OAUTH_BROKER_GOOGLE_CLIENT_ID' | 'ADMIN_USER_ID' | 'GOOGLE_CLIENT_ID' | 'AWS_S3_BUCKET_NAME' | 'AWS_REGION' | 'AWS_ENDPOINT_URL' | 'AWS_ACCESS_KEY_ID' | 'VITE_PUBLIC_SENTRY_DSN'>> {}
 }
 
 
@@ -206,11 +216,11 @@ export type EnvSchemaAsStrings = {
       : (NonNullable<CoercedEnvSchema[Property]> extends boolean ? ('true' | 'false') : string)
 };
 
-type _EnvSchemaAsStrings_ac90a870 = EnvSchemaAsStrings;
+type _EnvSchemaAsStrings_565e5d1d = EnvSchemaAsStrings;
 declare global {
 
   // add types for global process.env
   namespace NodeJS {
-    interface ProcessEnv extends _EnvSchemaAsStrings_ac90a870 {}
+    interface ProcessEnv extends _EnvSchemaAsStrings_565e5d1d {}
   }
 }
