@@ -46,6 +46,13 @@ From `apps/web`, `vp run recipes:snapshot save` refreshes the snapshot from this
 worktree's database, after seeding or tagging recipes, and `load` adds what an
 older worktree is missing. Tests, CI and previews never use it.
 
+On the home server a new database also gets Aria's own account and photos, as of
+last night's backup (`src/db/account.ts`), so signing in with Google there opens
+their real kitchen. `vp run account:load` adds it to an older worktree or
+refreshes it, undoing what was done to that account there. It is real private
+data: never put it in a test, screenshot, commit or PR. Tests, CI and previews
+never load it.
+
 Use pnpm through Vite+ (`vp i`, `vp run <script>`). Add packages to `apps/web`,
 and to `packages/shared` too when shared code imports them, as devDependencies:
 Nitro bundles the app into `.output`, and Railway prunes devDependencies after
@@ -59,8 +66,8 @@ had them, run `vp config`, or git skips the hook silently.
 
 `main` is the beta site and `production` is the real one. Beta is a Railway
 environment of its own, with a copy of the real site's data that
-`vp run beta:refresh` replaces with the latest backup, so nothing done there
-lasts or reaches the real site.
+`vp run beta:refresh` replaces with the latest backup, adding the photos it
+lacks, so nothing done there lasts or reaches the real site.
 
 - A pull request merges to `main` on green CI, without CodeRabbit.
 - To cut a release, freeze `main` as one commit on top of `production`, then
@@ -81,7 +88,9 @@ lasts or reaches the real site.
 Each night the home server copies production's database to `~/backups/cocochef`
 and checks that the copy restores (`mise-tasks/backup.sh`; the timer is in
 Aria's dotfiles). The copies hold every cook's private data and the key opens
-production, so use them only for this and `vp run beta:refresh`.
+production, so use them only for this, `vp run beta:refresh`, and the copy of
+Aria's own account that the backup saves for development. That copy must never
+hold anything of another cook's.
 
 ## Phone app
 

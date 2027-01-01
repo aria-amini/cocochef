@@ -15,12 +15,16 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
 
-import type { Pool } from 'pg'
+import type { Pool, PoolClient } from 'pg'
 
-export const snapshotFile = join(
-	homedir(),
-	'.local/share/cocochef/recipe-snapshot.jsonl.gz',
-)
+const savedFolder = join(homedir(), '.local/share/cocochef')
+
+export const snapshotFile = join(savedFolder, 'recipe-snapshot.jsonl.gz')
+
+// Aria's own account (account.ts).
+export const accountFolder = join(savedFolder, 'account')
+
+export const accountFile = join(accountFolder, 'account.jsonl.gz')
 
 const catalogueSites =
 	'^https?://(www\\.)?(americastestkitchen|bonappetit|epicurious|bbcgoodfood)\\.com/'
@@ -35,7 +39,17 @@ const tables = [
 	{ name: 'meal_tags', recipe: null },
 ] as const
 
-type Chunk = { table: string; rows: object[] }
+// A row as the database has it. Only the columns read here are named.
+type Row = {
+	id?: string
+	user_id?: string | null
+	email?: string
+	recipe_id?: string | null
+	forked_from_id?: string | null
+	source_url?: string | null
+}
+
+export type Chunk = { table: string; rows: Row[] }
 
 const chunkSize = 5000
 
@@ -52,7 +66,7 @@ export async function saveRecipeSnapshot(pool: Pool, file = snapshotFile) {
 		)
 
 		for (const { name, recipe } of tables) {
-			const { rows } = await client.query<{ row: object }>(
+			const { rows } = await client.query<{ row: Chunk['rows'][number] }>(
 				`select to_jsonb(t) as row from ${name} t
 				where ${recipe ? `t.${recipe}` : 't.key'} in (
 					select ${recipe ? 'id' : 'source_url'} from recipes
@@ -87,15 +101,42 @@ export async function saveRecipeSnapshot(pool: Pool, file = snapshotFile) {
 	return saved
 }
 
-// Adds the snapshot's recipes that the database doesn't have yet, all or none.
-// The branch's schema can differ from the snapshot's: only columns both have
-// are filled, and the rest are returned as skipped.
-export async function loadRecipeSnapshot(pool: Pool, file = snapshotFile) {
-	const chunks = gunzipSync(await readFile(file))
+export async function readChunks(file: string) {
+	return gunzipSync(await readFile(file))
 		.toString()
 		.split('\n')
 		.filter(Boolean)
 		.map((line): Chunk => JSON.parse(line))
+}
+
+// The columns to fill from saved rows: those the branch's table has too. The
+// rest are added to `skipped`.
+export async function sharedColumns(
+	client: PoolClient,
+	{ table, rows }: Chunk,
+	skipped: Set<string>,
+) {
+	const { rows: known } = await client.query<{ column: string }>(
+		`select column_name as column from information_schema.columns
+		where table_schema = 'public' and table_name = $1`,
+		[table],
+	)
+
+	const branch = new Set(known.map(({ column }) => column))
+
+	const saved = Object.keys(rows[0] ?? {})
+
+	for (const column of saved)
+		if (!branch.has(column)) skipped.add(`${table}.${column}`)
+
+	return saved.filter((column) => branch.has(column))
+}
+
+// Adds the snapshot's recipes that the database doesn't have yet, all or none.
+// The branch's schema can differ from the snapshot's: only columns both have
+// are filled, and the rest are returned as skipped.
+export async function loadRecipeSnapshot(pool: Pool, file = snapshotFile) {
+	const chunks = await readChunks(file)
 
 	const client = await pool.connect()
 
@@ -112,21 +153,10 @@ export async function loadRecipeSnapshot(pool: Pool, file = snapshotFile) {
 		)
 
 		for (const { name, recipe } of tables) {
-			const { rows: known } = await client.query<{ column: string }>(
-				`select column_name as column from information_schema.columns
-				where table_schema = 'public' and table_name = $1`,
-				[name],
-			)
+			for (const chunk of chunks.filter(({ table }) => table === name)) {
+				const { rows } = chunk
 
-			const branch = new Set(known.map(({ column }) => column))
-
-			for (const { rows } of chunks.filter(({ table }) => table === name)) {
-				const saved = Object.keys(rows[0] ?? {})
-
-				const columns = saved.filter((column) => branch.has(column))
-
-				for (const column of saved)
-					if (!branch.has(column)) skipped.add(`${name}.${column}`)
+				const columns = await sharedColumns(client, chunk, skipped)
 
 				if (!columns.length) continue
 
