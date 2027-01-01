@@ -1,4 +1,5 @@
-import { pantryBulkMax, pantryFields } from '@cocochef/shared/pantry/model'
+import { pantryFields } from '@cocochef/shared/pantry/input'
+import { pantryBulkMax } from '@cocochef/shared/pantry/model'
 import { createInsertSchema } from 'drizzle-orm/zod'
 import { z } from 'zod'
 

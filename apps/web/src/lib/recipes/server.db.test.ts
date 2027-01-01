@@ -1,4 +1,4 @@
-import { recipeUpdateInput } from '@cocochef/shared/recipes/model'
+import { recipeUpdateInput } from '@cocochef/shared/recipes/input'
 import {
 	describe,
 	expect,

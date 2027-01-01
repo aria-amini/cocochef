@@ -1,12 +1,12 @@
-import { groceryLine } from '@cocochef/shared/groceries/list'
 import {
 	type GroceryInput,
 	groceryFields,
 	groceryInputs,
-	sameItem,
-} from '@cocochef/shared/groceries/model'
+} from '@cocochef/shared/groceries/input'
+import { groceryLine } from '@cocochef/shared/groceries/list'
+import { sameItem } from '@cocochef/shared/groceries/model'
 import { findInPantry, keptOnHand } from '@cocochef/shared/pantry/foods'
-import { pantryBrand } from '@cocochef/shared/pantry/model'
+import { pantryBrand } from '@cocochef/shared/pantry/input'
 import { foodsOf } from '@cocochef/shared/pantry/readiness'
 import { lineStatus } from '@cocochef/shared/pantry/status'
 import { ingredientCategory } from '@cocochef/shared/recipes/ingredient-groups'

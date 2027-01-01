@@ -1,4 +1,4 @@
-import { pantryItemInput } from '@cocochef/shared/pantry/model'
+import { pantryItemInput } from '@cocochef/shared/pantry/input'
 import { describe, expect, test } from 'vite-plus/test'
 
 import { insertPantryItem } from './schema'

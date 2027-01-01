@@ -82,6 +82,40 @@
 	}
 }
 
+/* The groceries tab's cart, as food is put in it. */
+@keyframes tip {
+	33% {
+		transform: translateY(-3px) rotate(-16deg);
+	}
+
+	66% {
+		transform: rotate(8deg);
+	}
+}
+
+/* A pot with its lid rattling, then still for a while. */
+@keyframes simmer {
+	4% {
+		transform: translateY(-1px) rotate(-9deg);
+	}
+
+	9% {
+		transform: rotate(8deg);
+	}
+
+	13% {
+		transform: translateY(-1px) rotate(-6deg);
+	}
+
+	18% {
+		transform: rotate(4deg);
+	}
+
+	22% {
+		transform: none;
+	}
+}
+
 @keyframes progress-slide {
 	from {
 		transform: translateX(-100%);

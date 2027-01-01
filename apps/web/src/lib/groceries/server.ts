@@ -1,11 +1,12 @@
-import { groceryFields, groceryInputs } from '@cocochef/shared/groceries/model'
-import { pantryBrand, pantryLevels } from '@cocochef/shared/pantry/model'
+import { groceryFields, groceryInputs } from '@cocochef/shared/groceries/input'
+import { pantryBrand } from '@cocochef/shared/pantry/input'
+import { pantryLevels } from '@cocochef/shared/pantry/model'
 import { createServerFn } from '@tanstack/react-start'
 import { setResponseHeader } from '@tanstack/react-start/server'
 import { z } from 'zod'
 
 import { getAccountId, requireAccountId } from '@/lib/auth/session'
-import { sharedGroceriesInput } from '@/lib/sharing/schema'
+import { sharedGroceriesInput } from '@/lib/sharing/list-address'
 
 import {
 	addGroceriesForUser,

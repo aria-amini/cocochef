@@ -1,4 +1,4 @@
-import { recipeIdInput } from '@cocochef/shared/recipes/model'
+import { recipeIdInput } from '@cocochef/shared/recipes/input'
 import { createServerFn } from '@tanstack/react-start'
 import { setResponseHeader } from '@tanstack/react-start/server'
 import { z } from 'zod'

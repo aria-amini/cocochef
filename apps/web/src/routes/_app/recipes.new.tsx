@@ -4,7 +4,7 @@ import {
 	useRouterState,
 } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
-import { z } from 'zod'
+import * as z from 'zod/mini'
 
 import { AuthDialog } from '@/components/auth-dialog'
 import { BackLink } from '@/components/page'
@@ -12,10 +12,11 @@ import { useRecipeActions } from '@/components/recipe-actions'
 import { RecipeEditor } from '@/components/recipe-editor'
 import { buttonVariants } from '@/components/ui/button'
 import { authClient } from '@/lib/auth/client'
+import { ifValid } from '@/lib/utils/search'
 
 const newRecipeSearch = z.object({
 	// A name carried over from the shelf search.
-	title: z.string().max(2000).optional().catch(undefined),
+	title: ifValid(z.string().check(z.maxLength(2000))),
 })
 
 export const Route = createFileRoute('/_app/recipes/new')({

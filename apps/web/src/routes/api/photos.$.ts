@@ -1,4 +1,4 @@
-import { recipePhotoPath } from '@cocochef/shared/recipes/model'
+import { recipePhotoPath } from '@cocochef/shared/recipes/input'
 import { createFileRoute } from '@tanstack/react-router'
 
 import { missingPhoto, photoResponse } from '@/lib/photos/response'
