@@ -3,8 +3,10 @@ import {
 	type Block,
 	blocksOf,
 	gatherBlock,
+	moveAfter,
 	moveBlock,
 	moveBlockTo,
+	moveIntoBlock,
 } from '@cocochef/shared/recipes/blocks'
 import {
 	settledAmount,
@@ -37,12 +39,12 @@ import {
 	useSectionLines,
 	useSectionName,
 } from '@cocochef/shared/recipes/use-ingredient-help'
-import { arrayMove } from '@dnd-kit/sortable'
 import {
 	ArrowDownIcon,
 	ArrowUpIcon,
 	ArrowUUpLeftIcon,
 	CheckIcon,
+	FolderSimpleIcon,
 	Plus,
 	SparkleIcon,
 	TrashIcon,
@@ -54,6 +56,8 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AmountBar } from '@/components/amount-bar'
 import {
 	foldSummary,
+	handleClassName,
+	handleSlotClassName,
 	ListAddRow,
 	ListHeader,
 	listRowClassName,
@@ -63,7 +67,13 @@ import { IngredientCombobox } from '@/components/ingredient-combobox'
 import { IngredientLineView } from '@/components/ingredient-line-view'
 import { IngredientSuggestions } from '@/components/ingredient-suggestions'
 import { PantrySprite } from '@/components/pantry-sprite'
-import { SortableList, SortableRow } from '@/components/sortable-list'
+import { RecipeMenu } from '@/components/recipe-menu'
+import {
+	type Placing,
+	SortableList,
+	SortableRow,
+} from '@/components/sortable-list'
+import { Button } from '@/components/ui/button'
 import { placeholderClassName } from '@/components/ui/input'
 import { cn } from '@/lib/utils/ui'
 
@@ -121,6 +131,9 @@ function glide(
 		.querySelectorAll<HTMLElement>('[data-row-id]')
 		.entries()) {
 		const was = from.get(row.dataset.rowId ?? '')
+
+		// Motion still running would be measured as the row's place.
+		for (const animation of row.getAnimations()) animation.cancel()
 
 		if (was === undefined) {
 			row.animate(
@@ -214,7 +227,13 @@ export function IngredientListField({
 	const anchor = useRef<{ id: string; top: number }>(undefined)
 	// The line being worked on, whose amount bar shows under it.
 	const [inUse, setInUse] = useState<string>()
-	// Lines picked by their pictures, to gather into a section or remove.
+	// A line picked up, and the row its gap is under: the top of the first
+	// card when under none. The gap is as tall as the line was.
+	const [gap, setGap] = useState<Gap>()
+	const gapNow = useRef<Gap>(undefined)
+	// Lines are being picked, from the header or by their pictures.
+	const [selecting, setSelecting] = useState(false)
+	// Lines picked to move to a section together, or remove.
 	const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set())
 	// Sections named here, which suggest their lines.
 	const [named, setNamed] = useState<ReadonlySet<string>>(() => new Set())
@@ -277,7 +296,7 @@ export function IngredientListField({
 		if (!from || !sheet.current) return
 		glideFrom.current = undefined
 		glide(sheet.current, from.tops, from.glow, from.quick)
-	}, [rows, carrying])
+	}, [rows, carrying, gap])
 
 	function hold(id: string) {
 		const band = sheet.current?.querySelector<HTMLElement>(
@@ -401,6 +420,19 @@ export function IngredientListField({
 		})
 	}
 
+	function stopPicking() {
+		setPicked(new Set())
+		setSelecting(false)
+	}
+
+	function movePickedTo(head: Row | undefined) {
+		const chosen = new Set(rows.filter((row) => picked.has(row.id)))
+
+		glideNext(true)
+		change((current) => moveIntoBlock(current, isHeading, chosen, head))
+		stopPicking()
+	}
+
 	// The picked lines become a section of their own, named next.
 	function makeSection() {
 		const head = newHeading()
@@ -409,12 +441,12 @@ export function IngredientListField({
 		caret.current = { id: head.id, at: 0 }
 		setNamed((current) => new Set(current).add(head.id))
 		change((current) => gatherBlock(current, isHeading, chosen, head))
-		setPicked(new Set())
+		stopPicking()
 	}
 
 	function removePicked() {
 		change((current) => current.filter((row) => !picked.has(row.id)))
-		setPicked(new Set())
+		stopPicking()
 	}
 
 	// Shows an edit's rows, with the caret where it left it.
@@ -576,17 +608,29 @@ export function IngredientListField({
 				onChange={(text) => write(row, text)}
 				inputRef={fieldRef(row.id)}
 				onKeyDown={(event) => {
-					if (event.key === 'Escape' && picked.size) setPicked(new Set())
+					if (event.key === 'Escape' && picking) stopPicking()
 					handleKey(event, row)
 				}}
 				onPaste={(event) => paste(event, row)}
+				onBreak={(text, at) => {
+					const typed = { ...row, text }
+
+					const next = rows.map((each) => (each === row ? typed : each))
+					edit(
+						splitRow(next, typed, at, at) ?? {
+							rows: next,
+							caret: { id: row.id, at },
+						},
+					)
+				}}
 			/>
 		)
 
-	const picking = picked.size > 0
+	const picking = selecting || picked.size > 0
 
 	// The food's picture doubles as the way to pick a line: tapped, it turns
-	// into a check, and every other line shows where its check would go.
+	// into a check, and every other line shows where its check would go. From
+	// then on a tap anywhere on a line picks it.
 	const pickButton = (row: Row) => {
 		const on = picked.has(row.id)
 		const look = ingredientItemLook(row.text)
@@ -598,7 +642,10 @@ export function IngredientListField({
 				aria-pressed={on}
 				onPointerDown={(event) => event.preventDefault()}
 				onClick={() => pick(row.id)}
-				className="group/pick absolute top-0 left-0 z-10 grid h-11 w-12 place-items-center"
+				className={cn(
+					'group/pick absolute top-0 left-0 z-10 flex h-11 w-12 items-center justify-center',
+					picking && 'h-full w-full items-start justify-start pt-2.5 pl-3',
+				)}
 			>
 				{picking ? (
 					<span
@@ -653,8 +700,7 @@ export function IngredientListField({
 							'ring-kitchen-tomato ring-2 ring-inset',
 					)}
 				>
-					{/* The gutter holds the handle, rows while the row is in use. */}
-					<span className="relative flex w-7 shrink-0 items-center justify-center pointer-coarse:w-9">
+					<span className={cn(handleSlotClassName, picking && 'invisible')}>
 						{handle}
 					</span>
 					<div className="relative flex min-w-0 flex-1">
@@ -665,7 +711,11 @@ export function IngredientListField({
 							<RowFace
 								row={row}
 								guess={guessFor(row)}
-								className="group-focus-within/row:hidden"
+								className={cn(
+									'group-focus-within/row:hidden',
+									// The check stands where the food's picture was.
+									picking && !row.heading && '*:first:invisible',
+								)}
 							/>
 						)}
 						{row.heading || blank ? null : pickButton(row)}
@@ -706,31 +756,14 @@ export function IngredientListField({
 							onUse={(name) => update(row.id, { text: name })}
 						/>
 					) : null}
-					{row.heading && (sections.length > 1 || loose) ? (
-						<>
-							<RowAction
-								label={`Move section ${sectionName(row)} up`}
-								disabled={sections[0] === row && !loose}
-								onClick={() => step(row, -1)}
-							>
-								<ArrowUpIcon size={14} weight="bold" aria-hidden />
-							</RowAction>
-							<RowAction
-								label={`Move section ${sectionName(row)} down`}
-								disabled={sections.at(-1) === row}
-								onClick={() => step(row, 1)}
-							>
-								<ArrowDownIcon size={14} weight="bold" aria-hidden />
-							</RowAction>
-						</>
-					) : null}
 					{row.heading ? (
-						<RowAction
-							label={`Remove section ${row.text.trim() || index + 1}`}
-							onClick={() => remove(row.id)}
-						>
-							<X size={14} weight="bold" aria-hidden />
-						</RowAction>
+						<SectionMenu
+							name={sectionName(row)}
+							first={sections[0] === row && !loose}
+							last={sections.at(-1) === row}
+							onStep={(by) => step(row, by)}
+							onRemove={() => remove(row.id)}
+						/>
 					) : blank ? null : (
 						<RowAction
 							label={`Remove ingredient ${index + 1}`}
@@ -760,6 +793,95 @@ export function IngredientListField({
 		...(loose ? [looseId] : []),
 		...sortable.map((row) => row.id),
 	]
+
+	// The row the gap is drawn under. Where the line came from, that is the line
+	// itself, which keeps its place on the screen as it is picked up.
+	const gapUnder =
+		gap &&
+		rows[rows.findIndex((row) => row.id === gap.id) - 1]?.id === gap.after
+			? gap.id
+			: gap?.after
+
+	const gapIn = (block: Block<Row>) =>
+		gap?.after === undefined
+			? !block.head
+			: block.head?.id === gap.after ||
+				block.rows.some((row) => row.id === gap.after)
+
+	// The rows a line can be set down among: all but itself, with their middles
+	// on the screen, and how many of them its gap is under now.
+	function around(id: string) {
+		const others = rows.filter((row) => row.id !== id)
+
+		return {
+			others,
+			at: others.findIndex((row) => row.id === gapNow.current?.after) + 1,
+			// Nothing goes above the first section, where no card is.
+			top: others[0]?.heading ? 1 : 0,
+			middle: (index: number) => {
+				const box = sheet.current
+					?.querySelector(`[data-sortable-id="${others[index]?.id}"]`)
+					?.getBoundingClientRect()
+
+				return box ? box.top + box.height / 2 : undefined
+			},
+		}
+	}
+
+	function openGap(next: Gap | undefined) {
+		gapNow.current = next
+		setGap(next)
+	}
+
+	// A line in hand opens a gap where it would land, in whichever card that
+	// is, and the rows around it make way.
+	const placing: Placing = {
+		applies: (id) => rows.some((row) => row.id === id && !row.heading),
+		over: (id, middle) => {
+			const now = gapNow.current
+
+			if (!now) return
+			const { others, at, top, middle: middleOf } = around(id)
+			let to = at
+
+			while (to < others.length && middle > (middleOf(to) ?? Infinity)) to++
+
+			if (to === at)
+				while (to > top && middle < (middleOf(to - 1) ?? -Infinity)) to--
+
+			if (to === at) return
+			glideNext(false, true)
+			openGap({ ...now, after: others[to - 1]?.id })
+		},
+		drop: (id) => {
+			const now = gapNow.current
+			const row = rows.find((candidate) => candidate.id === id)
+
+			if (!now || !row) return
+			const after = rows.find((candidate) => candidate.id === now.after)
+
+			// Put back where it was, nothing changed.
+			if (rows[rows.indexOf(row) - 1] !== after)
+				change((current) => moveAfter(current, row, after))
+		},
+		stop: (id, by) => {
+			const { at, top, middle } = around(id)
+
+			if (by < 0 && at <= top) return undefined
+			const next = middle(by > 0 ? at : at - 1)
+
+			return next === undefined ? undefined : next + by
+		},
+		says: () => {
+			const after = rows.find((row) => row.id === gapNow.current?.after)
+
+			if (!after) return `first in ${mainSection}`
+
+			return after.heading
+				? `first in ${sectionName(after)}`
+				: `under ${after.text.trim()}`
+		},
+	}
 
 	// Gives the first card its default name, so it can stand anywhere.
 	function nameFirst(): [Row[], Row] {
@@ -822,6 +944,53 @@ export function IngredientListField({
 		})
 	}
 
+	// The band of the card with no name, which reads as the main one, faintly,
+	// until the cook names it or takes a guess.
+	const looseBand = (block: Block<Row>, handle?: React.ReactNode) => {
+		const written = block.rows.map((row) => row.text.trim()).filter(Boolean)
+
+		return (
+			<div
+				data-row-id={handle ? looseId : undefined}
+				className="flex min-w-0 flex-1 items-center"
+			>
+				<span className={cn(handleSlotClassName, picking && 'invisible')}>
+					{handle}
+				</span>
+				<input
+					aria-label="Section name"
+					placeholder={mainSection}
+					maxLength={500}
+					value=""
+					onChange={(event) => nameLoose(block, event.target.value)}
+					className="placeholder:text-muted-foreground w-full min-w-0 flex-1 bg-transparent px-3 py-2.5 text-base font-bold outline-none"
+				/>
+				{written.length ? (
+					<NameGuess
+						title={title ?? ''}
+						lines={written}
+						onUse={(name) => nameLoose(block, name)}
+					/>
+				) : null}
+				{holding(undefined)}
+				{handle ? (
+					<SectionMenu
+						name={mainSection}
+						first
+						last={false}
+						onStep={() => {
+							const next = sections[0]
+
+							if (!next) return
+							const [named, own] = nameFirst()
+							change(() => moveBlock(named, isHeading, own, next))
+						}}
+					/>
+				) : null}
+			</div>
+		)
+	}
+
 	// A section is named by its heading, or by where it stands until it has one.
 	const sectionName = (head: Row) =>
 		head.text.trim() || `section ${rows.filter(isHeading).indexOf(head) + 1}`
@@ -861,7 +1030,18 @@ export function IngredientListField({
 						</span>
 					),
 				}}
-			></ListHeader>
+			>
+				{lines.length > 1 && !picking ? (
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						onClick={() => setSelecting(true)}
+					>
+						select
+					</Button>
+				) : null}
+			</ListHeader>
 			{/* Folded on a phone, the list stays in the form, out of sight. */}
 			<div className={cn('contents', folded && 'max-md:hidden')}>
 				<RegroupOffer
@@ -874,9 +1054,17 @@ export function IngredientListField({
 				{picking ? (
 					<PickBar
 						count={picked.size}
+						sections={[
+							...(loose ? [undefined] : []),
+							...sections.filter((head) => head.text.trim()),
+						].map((head) => ({
+							key: head?.id ?? looseId,
+							label: head?.text.trim() ?? mainSection,
+							onSelect: () => movePickedTo(head),
+						}))}
 						onMakeSection={makeSection}
 						onRemove={removePicked}
-						onClear={() => setPicked(new Set())}
+						onClear={stopPicking}
 					/>
 				) : null}
 				{rows.map((row) => (
@@ -905,13 +1093,30 @@ export function IngredientListField({
 							return
 						}
 
-						if (!rows.find((row) => row.id === id)?.heading) return
+						if (placing.applies(id)) {
+							// Whatever was being written lets go, or its bar would hold
+							// the rows apart.
+							if (document.activeElement instanceof HTMLTextAreaElement)
+								document.activeElement.blur()
+							openGap({
+								id,
+								after: rows[rows.findIndex((row) => row.id === id) - 1]?.id,
+								height:
+									sheet.current
+										?.querySelector(`[data-sortable-id="${id}"]`)
+										?.getBoundingClientRect().height ?? 44,
+							})
+
+							return
+						}
+
 						glideNext(false, true)
 						hold(id)
 						setCarrying(id)
 					}}
 					onPutDown={() => {
 						glideNext(false, true)
+						openGap(undefined)
 
 						const unmoved = beforeNaming.current
 						beforeNaming.current = undefined
@@ -924,32 +1129,27 @@ export function IngredientListField({
 						if (carrying) hold(carrying)
 						setCarrying(undefined)
 					}}
+					placing={placing}
+					// Only sections come here: lines are placed.
 					onMove={(from, to) => {
 						beforeNaming.current = undefined
 						let list = rows
 						let target = rows.find((row) => row.id === sortableIds[to])
 						const moving = rows.find((row) => row.id === sortableIds[from])
 
-						if (!moving) return
+						if (!moving?.heading) return
 
-						// Onto the first card's band: a line goes to the top of that
-						// card, and a section goes above it, which names the card.
-						if (!target && sortableIds[to] === looseId) {
-							if (moving.heading) [list, target] = nameFirst()
-							else target = blocks[0]?.rows[0]
-						}
+						// Onto the first card's band: it goes above, which names the card.
+						if (!target && sortableIds[to] === looseId)
+							[list, target] = nameFirst()
 
 						if (!target) return
 						const next = list
 						const onto = target
 
-						change(() =>
-							// A section's name carries its whole card, to wherever the
-							// card it is dropped in stands.
-							moving.heading
-								? moveBlockTo(next, isHeading, moving, onto)
-								: arrayMove(next, next.indexOf(moving), next.indexOf(onto)),
-						)
+						// A section's name carries its whole card, to wherever the card
+						// it is dropped in stands.
+						change(() => moveBlockTo(next, isHeading, moving, onto))
 					}}
 					overlay={(id) => {
 						const row = rows.find((candidate) => candidate.id === id)
@@ -962,7 +1162,7 @@ export function IngredientListField({
 							: 0
 
 						return row ? (
-							<div className="flex pl-7">
+							<div className="flex pl-7 pointer-coarse:pl-0">
 								<RowFace row={row}>
 									{row.heading ? (
 										<span className="text-muted-foreground text-sm font-semibold">
@@ -991,10 +1191,6 @@ export function IngredientListField({
 							const head = block.head
 							const empty = !block.rows.some((row) => !isBlank(row))
 
-							const written = block.rows
-								.map((row) => row.text.trim())
-								.filter(Boolean)
-
 							return (
 								<div key={head?.id ?? looseId} className="relative">
 									<ul
@@ -1006,6 +1202,10 @@ export function IngredientListField({
 												: head && empty && !head.text.trim()
 													? 'border-foreground/30 rounded-xl border border-dashed'
 													: 'bg-card border-input rounded-xl border',
+											// The card the line in hand would land in.
+											gap &&
+												gapIn(block) &&
+												'border-kitchen-eggplant border-solid',
 										)}
 									>
 										{/* A card with no name is the main one: its band reads so,
@@ -1021,70 +1221,9 @@ export function IngredientListField({
 													listRowClassName,
 													'group/row bg-secondary flex items-center',
 												)}
-												handleClassName="absolute inset-0 size-auto opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-45"
+												handleClassName={handleClassName}
 											>
-												{(handle) => (
-													<div
-														data-row-id={looseId}
-														className="flex min-w-0 flex-1 items-center"
-													>
-														<span className="relative w-7 shrink-0 self-stretch pointer-coarse:w-9">
-															{handle}
-														</span>
-														<>
-															<input
-																aria-label="Section name"
-																placeholder={mainSection}
-																maxLength={500}
-																value=""
-																onChange={(event) =>
-																	nameLoose(block, event.target.value)
-																}
-																className={cn(
-																	'w-full min-w-0 flex-1 bg-transparent px-3 py-2.5 text-base font-bold outline-none',
-																	'placeholder:text-muted-foreground',
-																)}
-															/>
-															{written.length ? (
-																<NameGuess
-																	title={title ?? ''}
-																	lines={written}
-																	onUse={(name) => nameLoose(block, name)}
-																/>
-															) : null}
-														</>
-														{holding(undefined)}
-														<RowAction
-															label={`Move section ${mainSection} up`}
-															disabled
-															onClick={() => {}}
-														>
-															<ArrowUpIcon
-																size={14}
-																weight="bold"
-																aria-hidden
-															/>
-														</RowAction>
-														<RowAction
-															label={`Move section ${mainSection} down`}
-															onClick={() => {
-																const next = sections[0]
-
-																if (!next) return
-																const [named, own] = nameFirst()
-																change(() =>
-																	moveBlock(named, isHeading, own, next),
-																)
-															}}
-														>
-															<ArrowDownIcon
-																size={14}
-																weight="bold"
-																aria-hidden
-															/>
-														</RowAction>
-													</div>
-												)}
+												{(handle) => looseBand(block, handle)}
 											</SortableRow>
 										) : (
 											<li
@@ -1093,57 +1232,42 @@ export function IngredientListField({
 													'bg-secondary flex items-center',
 												)}
 											>
-												<span
-													aria-hidden
-													className="w-7 shrink-0 pointer-coarse:w-9"
-												/>
-												<>
-													<input
-														aria-label="Section name"
-														placeholder={mainSection}
-														maxLength={500}
-														value=""
-														onChange={(event) =>
-															nameLoose(block, event.target.value)
-														}
-														className={cn(
-															'w-full min-w-0 flex-1 bg-transparent px-3 py-2.5 text-base font-bold outline-none',
-															'placeholder:text-muted-foreground',
-														)}
-													/>
-													{written.length ? (
-														<NameGuess
-															title={title ?? ''}
-															lines={written}
-															onUse={(name) => nameLoose(block, name)}
-														/>
-													) : null}
-												</>
+												{looseBand(block)}
 											</li>
 										)}
+										{gap && !head && gapUnder === undefined ? (
+											<GapRow height={gap.height} />
+										) : null}
 										{[
 											...(head ? [head] : []),
 											...(carrying ? [] : block.rows),
 										].map((row) => (
-											<SortableRow
-												key={row.id}
-												id={row.id}
-												label={`Move ${describe(row.id)}`}
-												className={cn(
-													listRowClassName,
-													'block',
-													// A section's name is its card's title: a tinted band
-													// across the top, not another line.
-													row.heading && 'bg-secondary',
-												)}
-												handleClassName={cn(
-													'absolute inset-0 size-auto opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-45',
-													// A blank line has nothing to carry.
-													isBlank(row) && 'hidden',
-												)}
-											>
-												{(handle) => sheetRow(row, handle)}
-											</SortableRow>
+											<Fragment key={row.id}>
+												<SortableRow
+													lifted={gap?.id === row.id ? gap.height : undefined}
+													id={row.id}
+													label={`Move ${describe(row.id)}`}
+													className={cn(
+														listRowClassName,
+														'block',
+														// A section's name is its card's title: a tinted band
+														// across the top, not another line.
+														row.heading && 'bg-secondary',
+													)}
+													handleClassName={cn(
+														handleClassName,
+														// A blank line has nothing to carry.
+														isBlank(row) && 'hidden',
+													)}
+												>
+													{(handle) => sheetRow(row, handle)}
+												</SortableRow>
+												{/* A gap is new wherever it opens, so no row is taken
+											    out of the page to make room for it. */}
+												{gap && gapUnder === row.id ? (
+													<GapRow height={gap.height} />
+												) : null}
+											</Fragment>
 										))}
 										{head && !carrying ? (
 											<SectionLines
@@ -1214,46 +1338,138 @@ export function IngredientListField({
 	)
 }
 
-// What to do with the lines picked by their pictures.
+type Gap = { id: string; after: string | undefined; height: number }
+
+// The room made for a line in hand, as tall as the line.
+function GapRow({ height }: { height: number }) {
+	return (
+		<li
+			aria-hidden
+			className="bg-kitchen-eggplant/10"
+			// oxlint-disable-next-line shadcn/no-inline-styles
+			style={{ height }}
+		/>
+	)
+}
+
+// What can be done to a whole section, behind one mark, so its name keeps the
+// room.
+function SectionMenu({
+	name,
+	first,
+	last,
+	onStep,
+	onRemove,
+}: {
+	name: string
+	first: boolean
+	last: boolean
+	onStep: (by: -1 | 1) => void
+	onRemove?: () => void
+}) {
+	return (
+		<RecipeMenu
+			label={`options for section ${name}`}
+			items={[
+				...(first
+					? []
+					: [
+							{
+								key: 'up',
+								label: 'move up',
+								icon: ArrowUpIcon,
+								onSelect: () => onStep(-1),
+							},
+						]),
+				...(last
+					? []
+					: [
+							{
+								key: 'down',
+								label: 'move down',
+								icon: ArrowDownIcon,
+								onSelect: () => onStep(1),
+							},
+						]),
+				...(onRemove
+					? [
+							{
+								key: 'remove',
+								label: 'ungroup, keep lines',
+								icon: X,
+								onSelect: onRemove,
+							},
+						]
+					: []),
+			]}
+		/>
+	)
+}
+
+// What to do with the lines picked: move them to a section together, or remove
+// them.
 function PickBar({
 	count,
+	sections,
 	onMakeSection,
 	onRemove,
 	onClear,
 }: {
 	count: number
+	sections: { key: string; label: string; onSelect: () => void }[]
 	onMakeSection: () => void
 	onRemove: () => void
 	onClear: () => void
 }) {
 	return (
-		<output className="bg-kitchen-eggplant/10 animate-in fade-in slide-in-from-top-1 sticky top-2 z-20 flex min-h-12 items-center gap-1 rounded-xl py-1 pr-1 pl-1 duration-200">
-			<button
+		<output className="floating bg-card animate-in fade-in slide-in-from-top-1 sticky top-2 z-20 flex min-h-12 items-center gap-1 px-1 py-1 duration-200">
+			<Button
 				type="button"
+				variant="ghost"
+				size="icon"
 				aria-label="stop picking"
 				onClick={onClear}
-				className="text-muted-foreground hover:text-foreground grid size-10 shrink-0 place-items-center rounded-md"
 			>
-				<X size={16} weight="bold" aria-hidden />
-			</button>
-			<span className="text-kitchen-eggplant min-w-0 flex-1 text-sm font-bold">
-				{count} picked
+				<X weight="bold" aria-hidden />
+			</Button>
+			<span className="min-w-0 flex-1 text-sm font-bold">
+				{count ? `${count} picked` : 'tap lines to pick them'}
 			</span>
-			<button
-				type="button"
-				onClick={onRemove}
-				className="hover:bg-kitchen-tomato/10 inline-flex min-h-10 items-center gap-1.5 rounded-md px-3 text-sm font-bold transition-colors"
-			>
-				<TrashIcon size={16} className="text-kitchen-tomato" aria-hidden />
-				remove
-			</button>
-			<button
-				type="button"
-				onClick={onMakeSection}
-				className="bg-kitchen-eggplant text-accent-foreground min-h-10 rounded-md px-4 text-sm font-bold transition-opacity hover:opacity-90"
-			>
-				make section
-			</button>
+			{count ? (
+				<>
+					<Button
+						type="button"
+						variant="ghost"
+						size="icon"
+						aria-label="remove picked"
+						onClick={onRemove}
+					>
+						<TrashIcon aria-hidden />
+					</Button>
+					{sections.length ? (
+						<RecipeMenu
+							trigger="move to"
+							label="move to"
+							items={[
+								...sections.map((section) => ({
+									...section,
+									icon: FolderSimpleIcon,
+								})),
+								{
+									key: 'new',
+									label: 'new section',
+									icon: Plus,
+									onSelect: onMakeSection,
+								},
+							]}
+						/>
+					) : (
+						<Button type="button" size="sm" onClick={onMakeSection}>
+							make section
+						</Button>
+					)}
+				</>
+			) : null}
 		</output>
 	)
 }

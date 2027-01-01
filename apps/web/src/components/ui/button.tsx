@@ -42,6 +42,8 @@ const buttonStyles = cva(
 				xl: 'min-h-14 px-5 py-2 text-lg',
 				icon: 'size-10',
 				'icon-sm': 'size-8',
+				// A full finger's reach, for a mark that stands on its own.
+				'icon-lg': 'size-11',
 			},
 			// In the round dock that floats over a page, round like it.
 			docked: {

@@ -1,6 +1,6 @@
 import { useCookDone } from '@cocochef/shared/cooking/use-cook-done'
+import { useMake } from '@cocochef/shared/cooking/use-make'
 import { useTicks } from '@cocochef/shared/cooking/use-ticks'
-import { foodKey } from '@cocochef/shared/pantry/readiness'
 import { ingredientItemLook } from '@cocochef/shared/pantry/sprites'
 import { ingredientViewRows } from '@cocochef/shared/recipes/ingredient-groups'
 import type { IngredientCategories } from '@cocochef/shared/recipes/model'
@@ -8,11 +8,12 @@ import {
 	checkableStepIndexes,
 	stepRows,
 } from '@cocochef/shared/recipes/step-groups'
-import { useFoodTicks } from '@cocochef/shared/recipes/use-readiness'
+import { useFoodMarks } from '@cocochef/shared/recipes/use-readiness'
 import type { RecipeShop } from '@cocochef/shared/recipes/use-recipe-shop'
 import { useRouter } from '@tanstack/react-router'
 import { useId, useState } from 'react'
 
+import { FoodStatus } from '@/components/food-status'
 import { IngredientText } from '@/components/ingredient-text'
 import { PantrySprite } from '@/components/pantry-sprite'
 import { TickBox } from '@/components/tick-box'
@@ -30,8 +31,9 @@ import { cn } from '@/lib/utils/ui'
 
 const sectionLabelClassName = 'text-xl'
 
-// A recipe to read: its ingredients, each ticked once it's here, and its
-// steps, which can be ticked while it's cooked.
+// A recipe to read: its ingredients, each saying whether it's here, and its
+// steps. Once it's cooking, both are ticked off as they're done, which changes
+// nothing in the pantry or on the grocery list.
 export function RecipeBody({
 	recipe,
 	shop,
@@ -54,30 +56,22 @@ export function RecipeBody({
 	ingredientsView?: React.ReactNode
 	ingredientsAction?: React.ReactNode
 }) {
-	// What's here is ticked, unless another view of the ingredients takes their
+	// What's here is said, unless another view of the ingredients takes their
 	// place.
 	const tracked = shop && !ingredientsView
 	const ingredientsId = useId()
 
-	const ticks = useFoodTicks(recipe.id)
+	const kitchen = useFoodMarks(recipe.id, shopFor)
 	const [finishing, setFinishing] = useState(false)
 
-	// What is known of each line's food. Nothing is, with no account to know it.
-	const known = tracked && shopFor.known
+	const signedIn = tracked && shopFor.signedIn
+	const ticks = useTicks(recipe.id, signedIn)
+	const cooking = signedIn && ticks.cooking
+	const { making, known: planKnown, make } = useMake(recipe.id, shopFor)
 
-	// The ticks' room is kept while that is being read.
-	const marked = tracked && shopFor.signedIn
-
-	// Two lines of one food are each their own, but a line the shop left out as a
-	// repeat goes by the food's.
-	const foods = new Map(
-		known
-			? [
-					...shopFor.rows.map((row) => [foodKey(row.line), row] as const),
-					...shopFor.rows.map((row) => [row.line, row] as const),
-				]
-			: [],
-	)
+	// Asked once a visit, after the first food put right on a recipe not picked
+	// yet: a cook checking their shelves may be about to make it.
+	const [offer, setOffer] = useState<'unasked' | 'asking' | 'asked'>('unasked')
 
 	const rows = ingredientViewRows(
 		recipe.ingredients,
@@ -88,7 +82,7 @@ export function RecipeBody({
 	// All of a step is a target for a floury finger: ticked, it steps back, so the
 	// eye finds the next one.
 	const stepText = (text: string, label: string, index: number) =>
-		marked ? (
+		cooking ? (
 			<CookStep
 				recipeId={recipe.id}
 				text={text}
@@ -143,8 +137,11 @@ export function RecipeBody({
 											if (row.kind !== 'ingredient') return null
 											const look = ingredientItemLook(row.text)
 
-											const food =
-												foods.get(row.text) ?? foods.get(foodKey(row.text))
+											const food = tracked ? kitchen.find(row.text) : undefined
+
+											const Row = cooking ? 'label' : 'div'
+											const tick = `i${row.index}`
+											const done = cooking && ticks.checked.has(tick)
 
 											return (
 												<tr
@@ -152,21 +149,27 @@ export function RecipeBody({
 													className="border-border border-b align-top"
 												>
 													<td>
-														<div className="flex min-h-11 items-start gap-3 py-2.5">
-															{marked ? (
-																// Wider than the tick, for a finger.
-																<label className="-my-1.5 -ml-2.5 grid size-11 shrink-0 place-items-center">
-																	{food ? (
-																		<TickBox
-																			aria-label={`have ${food.name}`}
-																			checked={ticks.here(food)}
-																			onChange={() => void ticks.toggle(food)}
-																		/>
-																	) : null}
-																</label>
+														{/* All of the row ticks it, for a floury finger. */}
+														<Row
+															className={cn(
+																'flex min-h-11 items-start gap-3 py-2.5',
+																cooking && 'cursor-pointer',
+															)}
+														>
+															{cooking ? (
+																<TickBox
+																	className="mt-0.5"
+																	aria-label={`prepped ${row.text}`}
+																	checked={done}
+																	disabled={finishing}
+																	onChange={() => ticks.toggle(tick)}
+																/>
 															) : null}
 															<span
-																className="-my-0.5 flex size-9 shrink-0 items-center justify-center"
+																className={cn(
+																	'-my-0.5 flex size-9 shrink-0 items-center justify-center transition-opacity',
+																	done && 'opacity-45',
+																)}
 																aria-hidden
 															>
 																{look ? (
@@ -176,8 +179,31 @@ export function RecipeBody({
 																	/>
 																) : null}
 															</span>
-															<IngredientText text={row.text} />
-														</div>
+															<span
+																className={cn(
+																	'min-w-0 flex-1 transition-opacity',
+																	done && 'opacity-45',
+																)}
+															>
+																<IngredientText text={row.text} />
+															</span>
+															{food && !cooking ? (
+																<FoodStatus
+																	name={food.name}
+																	standing={kitchen.standing(food)}
+																	onMark={(have) => {
+																		void kitchen.mark(food, have)
+
+																		if (
+																			planKnown &&
+																			!making &&
+																			offer === 'unasked'
+																		)
+																			setOffer('asking')
+																	}}
+																/>
+															) : null}
+														</Row>
 													</td>
 												</tr>
 											)
@@ -200,7 +226,7 @@ export function RecipeBody({
 				<section id="steps" className="scroll-mt-6 md:scroll-mt-24">
 					<div className="flex min-h-11 items-center justify-between">
 						<h2 className={sectionLabelClassName}>steps</h2>
-						{marked ? (
+						{cooking ? (
 							<button
 								type="button"
 								onClick={() =>
@@ -221,9 +247,12 @@ export function RecipeBody({
 										className="border-border border-b"
 									>
 										<p className="flex items-start gap-3 pt-3 pb-1">
-											<span className="text-muted-foreground mt-1 w-5 shrink-0 text-sm font-semibold tabular-nums">
-												{row.label}
-											</span>
+											{/* Its steps have ticks, not numbers, so it has none either. */}
+											{cooking ? null : (
+												<span className="text-muted-foreground mt-1 w-5 shrink-0 text-sm font-semibold tabular-nums">
+													{row.label}
+												</span>
+											)}
 											<span className="text-base leading-relaxed font-bold">
 												{row.text}
 											</span>
@@ -251,7 +280,7 @@ export function RecipeBody({
 							</li>
 						)}
 					</ol>
-					{marked ? (
+					{cooking ? (
 						<Cooked
 							recipeId={recipe.id}
 							shop={shopFor}
@@ -262,6 +291,35 @@ export function RecipeBody({
 					) : null}
 				</section>
 			</div>
+			<Dialog
+				open={offer === 'asking'}
+				onOpenChange={(open) => {
+					if (!open) setOffer('asked')
+				}}
+			>
+				<DialogContent showCloseButton={false}>
+					<DialogHeader>
+						<DialogTitle>making this?</DialogTitle>
+						<DialogDescription>
+							it goes on home with your dinners, and you can add what&apos;s
+							missing to your groceries.
+						</DialogDescription>
+					</DialogHeader>
+					<DialogFooter>
+						<Button variant="outline" onClick={() => setOffer('asked')}>
+							not now
+						</Button>
+						<Button
+							onClick={() => {
+								setOffer('asked')
+								void make()
+							}}
+						>
+							make this
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
 		</div>
 	)
 }
@@ -286,7 +344,6 @@ function CookStep({
 		<label className="flex min-h-11 cursor-pointer items-start gap-3 py-3">
 			<TickBox
 				className="mt-0.5"
-				mark={label}
 				aria-label={`step ${label}: ${text}`}
 				checked={done}
 				disabled={disabled}
@@ -302,13 +359,6 @@ function CookStep({
 			</span>
 		</label>
 	)
-}
-
-// The screen stays lit once a step is ticked, since hands are full.
-function StayAwake() {
-	useStayAwake()
-
-	return null
 }
 
 // The end of a cook, after its last step. Grey until every step is ticked, and
@@ -331,6 +381,9 @@ function Cooked({
 	const { checked, settled } = useTicks(recipeId)
 	const cook = useCookDone(recipeId, shop)
 	const [asking, setAsking] = useState(false)
+
+	// Lit for as long as it's cooking, since hands are full.
+	useStayAwake()
 
 	const left = checkableStepIndexes(steps).filter(
 		(index) => !checked.has(`s${index}`),
@@ -355,7 +408,6 @@ function Cooked({
 
 	return (
 		<div className="mt-6 grid @2xl:justify-start">
-			{checked.size ? <StayAwake /> : null}
 			<Button
 				size="lg"
 				variant={left ? 'early' : 'default'}

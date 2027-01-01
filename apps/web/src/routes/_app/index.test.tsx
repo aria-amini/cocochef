@@ -305,7 +305,7 @@ describe('home', () => {
 		expect(bar(finished.screen)).toEqual(Array(6).fill(done))
 	})
 
-	test('leads to the list while a planned recipe needs it, then to its steps', async () => {
+	test('leads to the list while a planned recipe needs it, then to its page', async () => {
 		const onion = line('1 onion', {
 			recipes: [{ id: 'chili', title: 'green chili', made: true }],
 		})
@@ -333,7 +333,7 @@ describe('home', () => {
 			.not.toBeInTheDocument()
 		await expect
 			.element(screen.getByRole('link', { name: 'cook', exact: true }))
-			.toHaveAttribute('href', '/recipes/chili#steps')
+			.toHaveAttribute('href', '/recipes/chili')
 	})
 
 	test('removes a recipe once however often it is asked, so undo has its groceries', async () => {

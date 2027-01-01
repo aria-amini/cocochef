@@ -21,6 +21,7 @@ export function RecipeMenu({
 	mark: Mark = DotsThreeIcon,
 	size = 'size-11',
 	onFrame = false,
+	trigger,
 }: {
 	items: readonly RecipeMenuItem[]
 	label?: string
@@ -29,6 +30,8 @@ export function RecipeMenu({
 	size?: 'size-11' | 'size-10'
 	// On the blue at the top of a page.
 	onFrame?: boolean
+	// Words in place of the mark, when choosing from the menu is the action.
+	trigger?: string
 }) {
 	if (!items.length) return null
 
@@ -37,17 +40,21 @@ export function RecipeMenu({
 			<Menu.Trigger
 				aria-label={label}
 				className={cn(
-					onFrame
-						? buttonVariants({ variant: 'frame', size: 'icon' })
-						: 'text-muted-foreground hover:bg-muted/60 hover:text-foreground data-popup-open:bg-muted/60 grid shrink-0 place-items-center rounded-md transition-colors',
-					size,
+					trigger
+						? buttonVariants({ size: 'sm' })
+						: onFrame
+							? buttonVariants({ variant: 'frame', size: 'icon' })
+							: 'text-muted-foreground hover:bg-muted/60 hover:text-foreground data-popup-open:bg-muted/60 grid shrink-0 place-items-center rounded-md transition-colors',
+					!trigger && size,
 				)}
 			>
-				<Mark
-					size={Mark === DotsThreeIcon ? 22 : 16}
-					weight="bold"
-					aria-hidden
-				/>
+				{trigger ?? (
+					<Mark
+						size={Mark === DotsThreeIcon ? 22 : 16}
+						weight="bold"
+						aria-hidden
+					/>
+				)}
 			</Menu.Trigger>
 			<Menu.Portal>
 				<Menu.Positioner className="z-50" align="end" sideOffset={6}>
@@ -60,7 +67,7 @@ export function RecipeMenu({
 								className="data-highlighted:bg-kitchen-yolk/40 flex min-h-11 w-full cursor-default items-center gap-2.5 px-3 text-sm font-semibold outline-none select-none data-disabled:opacity-50"
 							>
 								<ItemMark size={16} weight="bold" aria-hidden />
-								{label}
+								<span className="min-w-0 truncate">{label}</span>
 							</Menu.Item>
 						))}
 					</Menu.Popup>

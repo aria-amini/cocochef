@@ -1,3 +1,5 @@
+import { useMake } from '@cocochef/shared/cooking/use-make'
+import { useTicks } from '@cocochef/shared/cooking/use-ticks'
 import { amountApart, stepShopping } from '@cocochef/shared/groceries/amounts'
 import type { Readiness } from '@cocochef/shared/pantry/readiness'
 import { ingredientItemLook } from '@cocochef/shared/pantry/sprites'
@@ -15,6 +17,7 @@ import {
 	CaretDownIcon,
 	CaretRightIcon,
 	CheckIcon,
+	CookingPotIcon,
 	MinusIcon,
 	PlusIcon,
 	ShoppingCartIcon,
@@ -101,9 +104,9 @@ export function ReadyBar({
 	)
 }
 
-// The ingredients' heading, with where the recipe stands beside it and the
-// sheet that changes that.
-export function IngredientsHeading({
+// What's next for a recipe, one thing at a time, as on the website: to pick it, to
+// buy what's missing, then to cook it.
+export function NextForRecipe({
 	recipeId,
 	shop,
 }: {
@@ -111,7 +114,8 @@ export function IngredientsHeading({
 	shop: RecipeShop
 }) {
 	const sheet = useReadiness(recipeId, shop)
-	const { state, label, ready } = sheet
+	const { making, make } = useMake(recipeId, shop)
+	const { cooking, reading } = useTicks(recipeId, shop.signedIn)
 	const router = useRouter()
 
 	const close = (then?: () => void) => {
@@ -146,32 +150,80 @@ export function IngredientsHeading({
 			],
 		)
 
-	return (
-		<View className="gap-2">
-			<View className="min-h-11 flex-row items-center justify-between gap-3">
-				<Text accessibilityRole="header" className="text-lg font-semibold">
-					ingredients
+	if (!sheet.known || reading) return null
+
+	if (cooking)
+		return (
+			<View className="bg-kitchen-yolk/40 border-kitchen-yolk min-h-14 flex-row items-center gap-2 rounded-md border pr-2 pl-4">
+				<CookingPotIcon size={22} weight="fill" color={color.ink} />
+				<Text className="flex-1 text-lg font-semibold">cooking</Text>
+				<Text
+					accessibilityRole="button"
+					onPress={() =>
+						Alert.alert(
+							'stop cooking this?',
+							'it comes off home, its groceries off your list, and what you ticked is cleared.',
+							[
+								{ text: 'keep going', style: 'cancel' },
+								{
+									text: 'stop',
+									style: 'destructive',
+									onPress: () => void sheet.stop(),
+								},
+							],
+						)
+					}
+					className="text-muted-foreground px-3 py-3 text-sm font-semibold"
+				>
+					stop
 				</Text>
-				{sheet.shown ? (
-					<Pressable
-						accessibilityRole="button"
-						accessibilityHint="shows what's home and what to buy"
-						hitSlop={6}
-						onPress={sheet.openSheet}
-						className={twMerge(
-							'min-h-9 flex-row items-center gap-1.5 rounded-md px-3 active:opacity-60',
-							looks[state],
-						)}
-					>
-						<StateIcon state={state} />
-						<Text className="text-sm font-bold">{label}</Text>
-					</Pressable>
-				) : null}
 			</View>
-			{ready ? <ReadyBar ready={ready} /> : null}
+		)
+
+	const missing = sheet.missing.length
+	const start = () => void sheet.start()
+
+	if (!making)
+		return (
+			<Button
+				icon={CookingPotIcon}
+				className="min-h-14"
+				onPress={() => void make()}
+			>
+				{missing ? `make this · ${missing} to buy` : 'make this'}
+			</Button>
+		)
+
+	if (!missing && !shop.waiting)
+		return (
+			<Button icon={CookingPotIcon} className="min-h-14" onPress={start}>
+				start cooking
+			</Button>
+		)
+
+	return (
+		<View className="gap-1">
+			<Button
+				icon={ShoppingCartIcon}
+				className="min-h-14"
+				onPress={
+					missing ? sheet.openSheet : () => router.navigate('/groceries')
+				}
+			>
+				{missing
+					? `add ${missing} ${shop.waiting ? 'more ' : ''}to groceries`
+					: `${shop.waiting} left to buy`}
+			</Button>
+			<Text
+				accessibilityRole="button"
+				onPress={start}
+				className="text-muted-foreground py-3 text-center text-sm font-semibold"
+			>
+				cook it now
+			</Text>
 			{sheet.open ? (
 				<Sheet
-					title={label}
+					title="add to groceries"
 					onClose={() => close()}
 					foot={
 						sheet.buying.length || sheet.changed ? (

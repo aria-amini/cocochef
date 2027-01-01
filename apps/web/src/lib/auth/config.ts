@@ -43,6 +43,7 @@ export const allowedHosts = [
 	'*.lvh.ariaamini.com',
 	'*.dev.ariaamini.com',
 	'cocochef.ariaamini.com',
+	'cocochef.beta.ariaamini.com',
 	'cocochef-*.up.railway.app',
 	// The domains the service generated while it was called dutch-oven. They
 	// stay in service for production, staging and existing previews.

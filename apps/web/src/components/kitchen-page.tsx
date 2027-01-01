@@ -40,8 +40,7 @@ import {
 } from '@phosphor-icons/react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { motion } from 'framer-motion'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect } from 'react'
 import { z } from 'zod'
 
 import { BrandField, WithBrand } from '@/components/brand-field'
@@ -53,12 +52,12 @@ import { PageFrame } from '@/components/page-frame'
 import { PendingPage } from '@/components/page-pending'
 import { PantryNeed } from '@/components/pantry-need'
 import { PantrySprite } from '@/components/pantry-sprite'
+import { SwipeAway } from '@/components/swipe-away'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { signInFirst } from '@/lib/auth/functions'
 import { listGroceries } from '@/lib/groceries/server'
 import { listPantry } from '@/lib/pantry/server'
-import { swipedAway } from '@/lib/swipe'
 import { cn } from '@/lib/utils/ui'
 
 // A kitchen page's place: the item whose details are open.
@@ -278,7 +277,9 @@ function Need({
 
 	// Not offered twice, when a dinner needs it too.
 	const low = short.filter(
-		(item) => !missing.some((food) => findInPantry(food.text, [item])),
+		(item) =>
+			!missing.some((food) => findInPantry(food.text, [item])) &&
+			!groceries.toFind.some((line) => findInPantry(line.text, [item])),
 	)
 
 	return (
@@ -296,51 +297,91 @@ function Need({
 					<h2 id="running-low" className="text-lg">
 						running low at home
 					</h2>
-					<ToAdd items={low} kitchen={kitchen} />
+					<ToAdd
+						items={low}
+						// Shown on the list at the tap, not once the server has it.
+						onAdd={(item) => groceries.add(item.name)}
+						onRemove={kitchen.remove}
+					/>
 				</section>
 			) : null}
 		</GroceryPage>
 	)
 }
 
-// Food that's low or out, as what the list could hold: dashed until a tap puts
-// it there, or the cross says it isn't kept any more.
-function ToAdd({ items, kitchen }: { items: PantryItem[]; kitchen: Kitchen }) {
+// Food that's low or out, as what the list could hold: a tap anywhere on it
+// puts it there, and swiped left it isn't kept any more. A mouse has a cross for
+// that.
+function ToAdd({
+	items,
+	onAdd,
+	onRemove,
+}: {
+	items: PantryItem[]
+	onAdd: (item: PantryItem) => void
+	onRemove: (item: PantryItem) => void
+}) {
 	return (
-		<ul className="flex flex-wrap gap-2">
+		<ul className="bg-card border-border divide-border divide-y overflow-hidden rounded-xl border">
 			{items.map((item) => (
-				<li key={item.id} className="flex max-w-full items-center">
-					<Button
-						variant="ghosted"
-						size="lg"
-						docked
-						className="max-w-full"
-						aria-label={`add ${item.name} to your list`}
-						disabled={kitchen.isListing(item)}
-						onClick={() => kitchen.list(item)}
+				<li key={item.id} className="relative overflow-hidden">
+					<SwipeAway
+						label="gone"
+						onAway={() => onRemove(item)}
+						className="bg-card flex items-center"
 					>
-						<Sprite item={item} className="size-7" />
-						<span className="truncate">{item.name}</span>
-						<Plus weight="bold" aria-hidden />
-					</Button>
-					<Button
-						variant="ghost"
-						size="icon"
-						aria-label={`stop suggesting ${item.name}`}
-						onClick={() => kitchen.remove(item)}
-					>
-						<XIcon weight="bold" aria-hidden />
-					</Button>
+						<button
+							type="button"
+							aria-label={`add ${item.name} to your list`}
+							onClick={() => onAdd(item)}
+							className="hover:bg-muted/40 flex min-h-15 min-w-0 flex-1 items-center gap-3.5 px-4 text-left transition-colors"
+						>
+							<Sprite item={item} className="size-10" />
+							<span className="min-w-0 truncate text-lg">{item.name}</span>
+							<ShortBadge item={item} />
+							<Plus
+								size={18}
+								weight="bold"
+								aria-hidden
+								className="ml-auto shrink-0"
+							/>
+						</button>
+						<Button
+							variant="ghost"
+							size="icon"
+							className="mr-2 pointer-coarse:hidden"
+							aria-label={`stop suggesting ${item.name}`}
+							onClick={() => onRemove(item)}
+						>
+							<XIcon weight="bold" aria-hidden />
+						</Button>
+					</SwipeAway>
 				</li>
 			))}
 		</ul>
 	)
 }
 
+// Whether it's running low or out.
+function ShortBadge({ item }: { item: PantryItem }) {
+	const out = item.level === 'out'
+
+	return (
+		<span
+			className={cn(
+				'shrink-0 rounded-md px-1.5 text-xs leading-5 font-bold',
+				out ? 'bg-kitchen-tomato/15' : 'bg-kitchen-yolk/25',
+			)}
+		>
+			{out ? 'out' : 'low'}
+		</span>
+	)
+}
+
 // Food that's low or out, as rows in one box as the list's aisles are: its
 // picture, name and which, then one control: a plus to put it on the list,
 // or how much once it's there. The row opens the food's details, which hold
-// the other answers.
+// the other answers; swiped left, the food is gone.
 function ShortList({
 	items,
 	kitchen,
@@ -358,48 +399,48 @@ function ShortList({
 					<>
 						<Sprite item={item} className="size-10" />
 						<span className="min-w-0 truncate text-lg">{item.name}</span>
-						<span
-							className={cn(
-								'shrink-0 rounded-md px-1.5 text-xs leading-5 font-bold',
-								out ? 'bg-kitchen-tomato/15' : 'bg-kitchen-yolk/25',
-							)}
-						>
-							{out ? 'out' : 'low'}
-						</span>
+						<ShortBadge item={item} />
 					</>
 				)
 
 				return (
-					<li key={item.id} className="flex min-h-15 items-center gap-1 pr-2">
-						<Link
-							to="/pantry"
-							search={{ item: item.id }}
-							resetScroll={false}
-							data-pantry={item.id}
-							aria-label={`${item.name}, ${out ? 'out' : 'running low'}`}
-							className="hover:bg-muted/40 flex min-h-15 min-w-0 flex-1 items-center gap-3.5 self-stretch pl-4 transition-colors"
+					<li key={item.id} className="relative overflow-hidden">
+						<SwipeAway
+							label="gone"
+							onAway={() => kitchen.remove(item)}
+							className="bg-card flex min-h-15 items-center gap-1 pr-2"
 						>
-							{body}
-						</Link>
-						{line ? (
-							<CartStepper
-								name={item.name}
-								text={line.text}
-								disabled={kitchen.changing}
-								onStep={(by) => kitchen.step(line, by)}
-								onTakeOff={() => kitchen.unlist(line)}
-							/>
-						) : (
-							<button
-								type="button"
-								aria-label={`add ${item.name} to your list`}
-								disabled={kitchen.isListing(item)}
-								onClick={() => kitchen.list(item)}
-								className="bg-secondary text-secondary-foreground hover:bg-secondary/70 grid size-10 shrink-0 place-items-center rounded-md transition-colors disabled:opacity-50"
+							<Link
+								to="/pantry"
+								search={{ item: item.id }}
+								resetScroll={false}
+								data-pantry={item.id}
+								draggable={false}
+								aria-label={`${item.name}, ${out ? 'out' : 'running low'}`}
+								className="hover:bg-muted/40 flex min-h-15 min-w-0 flex-1 items-center gap-3.5 self-stretch pl-4 transition-colors"
 							>
-								<Plus size={18} weight="bold" aria-hidden />
-							</button>
-						)}
+								{body}
+							</Link>
+							{line ? (
+								<CartStepper
+									name={item.name}
+									text={line.text}
+									disabled={kitchen.changing}
+									onStep={(by) => kitchen.step(line, by)}
+									onTakeOff={() => kitchen.unlist(line)}
+								/>
+							) : (
+								<button
+									type="button"
+									aria-label={`add ${item.name} to your list`}
+									disabled={kitchen.isListing(item)}
+									onClick={() => kitchen.list(item)}
+									className="bg-secondary text-secondary-foreground hover:bg-secondary/70 grid size-10 shrink-0 place-items-center rounded-md transition-colors disabled:opacity-50"
+								>
+									<Plus size={18} weight="bold" aria-hidden />
+								</button>
+							)}
+						</SwipeAway>
 					</li>
 				)
 			})}
@@ -586,10 +627,6 @@ function FoodRow({
 	days?: boolean
 	onRemove: (item: PantryItem) => void
 }) {
-	const [swiping, setSwiping] = useState(false)
-	// A swipe ends on the row it started on, which would open it too.
-	const swiped = useRef(false)
-
 	const note =
 		item.quantity !== null && !getsMore(item)
 			? `${item.quantity} left`
@@ -597,41 +634,7 @@ function FoodRow({
 
 	return (
 		<li className="relative overflow-hidden">
-			{/* What letting go does, under the row as it slides. */}
-			{swiping ? (
-				<span
-					aria-hidden
-					className="bg-kitchen-tomato text-background absolute inset-0 flex items-center justify-end gap-2 pr-5 text-sm font-bold"
-				>
-					<TrashIcon size={18} weight="bold" />
-					gone
-				</span>
-			) : null}
-			<motion.div
-				drag="x"
-				dragDirectionLock
-				dragConstraints={{ left: 0, right: 0 }}
-				dragElastic={{ left: 0.8, right: 0 }}
-				dragSnapToOrigin
-				onDragStart={() => {
-					swiped.current = true
-					setSwiping(true)
-				}}
-				onDragEnd={(_, info) => {
-					setSwiping(false)
-
-					if (swipedAway(info)) onRemove(item)
-				}}
-				onClickCapture={(event) => {
-					if (!swiped.current) return
-
-					swiped.current = false
-					event.preventDefault()
-					event.stopPropagation()
-				}}
-				// Up and down still scrolls the page.
-				className="bg-card relative touch-pan-y"
-			>
+			<SwipeAway label="gone" onAway={() => onRemove(item)} className="bg-card">
 				<Link
 					to="/pantry"
 					search={{ item: item.id }}
@@ -660,7 +663,7 @@ function FoodRow({
 					) : null}
 					{days ? <DaysLeft days={item.daysLeft} /> : null}
 				</Link>
-			</motion.div>
+			</SwipeAway>
 		</li>
 	)
 }
