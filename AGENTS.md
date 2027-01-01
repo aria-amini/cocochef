@@ -54,6 +54,27 @@ Pushes run `vp check` through `.vite-hooks/pre-push`; no hook runs tests. `vp i`
 installs the hook only when it installs packages, so in a worktree that already
 had them, run `vp config`, or git skips the hook silently.
 
+## Releases
+
+`main` is the beta site, https://cocochef.beta.ariaamini.com, and `production`
+is the real one. Both use production's database, so a bug on beta reaches real
+kitchens: put a change to how data is saved or deleted through a review before
+it merges.
+
+- A pull request merges to `main` on green CI, without CodeRabbit. One with a
+  migration needs its approval too, and may only add what the real site can
+  ignore (`src/db/additive.ts`). Drop a column once neither site reads it.
+- `vp run release:cut` freezes `main` as `release/<date>` and asks CodeRabbit to
+  review it against `production`. Later merges wait for the next one.
+- Fix what it finds on `main` first, then `git cherry-pick -x` the squashed
+  commit onto the release branch. To leave a feature out, `git revert` it there.
+- `vp run release:live` puts an approved release on the real site. Never merge a
+  release with GitHub's button: a squash would part the two branches. Only run
+  it when Aria says to.
+
+The beta site's login can't change tables (`scripts/beta-login.sql`). Its deploy
+migrates with production's own login, which the running app never gets.
+
 ## Phone app
 
 `apps/mobile` is an Expo app for iOS, run in Expo Go, whose App Store version
