@@ -32,9 +32,9 @@ import { ItemSheet, ItemSheetDone } from '@/components/item-sheet'
 import { PageFrame } from '@/components/page-frame'
 import { PantrySprite } from '@/components/pantry-sprite'
 import { SortSwitch } from '@/components/sort-switch'
+import { SwipeAway } from '@/components/swipe-away'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { swipedAway } from '@/lib/swipe'
 import { useStayAwake } from '@/lib/use-stay-awake'
 import { cn } from '@/lib/utils/ui'
 
@@ -459,9 +459,6 @@ function GroceryRow({
 	onRemove: () => void
 }) {
 	const reduceMotion = useReducedMotion()
-	const [swiping, setSwiping] = useState(false)
-	// A swipe ends on the row it started on, which would tick it too.
-	const swiped = useRef(false)
 
 	return (
 		<motion.li
@@ -474,42 +471,13 @@ function GroceryRow({
 			transition={{ duration: reduceMotion ? 0 : 0.3, ease: 'easeInOut' }}
 			className="relative scroll-my-6 overflow-hidden"
 		>
-			{/* What letting go does, under the row as it slides. */}
-			{swiping ? (
-				<span
-					aria-hidden
-					className="bg-kitchen-tomato text-background absolute inset-0 flex items-center justify-end gap-2 pr-5 text-sm font-bold"
-				>
-					<TrashIcon size={18} weight="bold" />
-					remove
-				</span>
-			) : null}
-			<motion.div
+			<SwipeAway
+				label="remove"
 				// Being typed in, a slide picks out words.
-				drag={editing ? false : 'x'}
-				dragDirectionLock
-				dragConstraints={{ left: 0, right: 0 }}
-				dragElastic={{ left: 0.8, right: 0 }}
-				dragSnapToOrigin
-				onDragStart={() => {
-					swiped.current = true
-					setSwiping(true)
-				}}
-				onDragEnd={(_, info) => {
-					setSwiping(false)
-
-					if (swipedAway(info)) onRemove()
-				}}
-				onClickCapture={(event) => {
-					if (!swiped.current) return
-
-					swiped.current = false
-					event.preventDefault()
-					event.stopPropagation()
-				}}
+				disabled={editing}
+				onAway={onRemove}
 				className={cn(
-					// Up and down still scrolls the page.
-					'bg-background relative touch-pan-y transition-colors duration-700',
+					'bg-background transition-colors duration-700',
 					fresh && 'bg-kitchen-yolk/30',
 				)}
 			>
@@ -533,7 +501,7 @@ function GroceryRow({
 						onEdit={onEdit}
 					/>
 				)}
-			</motion.div>
+			</SwipeAway>
 		</motion.li>
 	)
 }
