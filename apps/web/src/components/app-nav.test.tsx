@@ -51,6 +51,7 @@ vi.mock('@/lib/groceries/server', () => ({
 	renameGrocery: vi.fn(),
 	deleteGrocery: vi.fn(),
 	clearCheckedGroceries: vi.fn(),
+	clearGroceries: vi.fn(),
 	restoreCart: vi.fn(),
 	leaveGrocery: vi.fn(),
 }))
