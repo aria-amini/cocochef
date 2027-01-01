@@ -115,3 +115,27 @@ export function timelineOf<
 		{ label: 'next week', items: between(weekDays, horizonDays) },
 	].filter((stretch) => stretch.items.length)
 }
+
+// What's worth saying of a food on its picture: low, out, or how long it has when
+// that isn't long; in full, and short enough for the corner.
+export function tileNote(
+	item: Parameters<typeof keepsAWhile>[0] & Parameters<typeof getsMore>[0],
+) {
+	const out = item.level === 'out'
+	const more = getsMore(item)
+	const days = keepsAWhile(item) ? undefined : daysWord(item.daysLeft)
+	const note = more ? (out ? 'out' : 'low') : days
+
+	return {
+		out,
+		note,
+		short: note && (more || item.daysLeft <= 0 ? note : `${item.daysLeft}d`),
+		// Today, tomorrow and out; then low and the next few days.
+		tone:
+			out || (!more && item.daysLeft <= 1)
+				? ('now' as const)
+				: more || item.daysLeft <= 3
+					? ('soon' as const)
+					: ('later' as const),
+	}
+}

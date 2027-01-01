@@ -4,12 +4,15 @@ import { RecipePending } from '@/components/page-pending'
 import { RecipeAccessDenied } from '@/components/recipe-access-denied'
 import { RecipeDetail } from '@/components/recipe-detail'
 import { recipeHandoff } from '@/lib/recipes/handoff'
+import { readAhead } from '@/lib/recipes/read-ahead'
 import { getRecipe } from '@/lib/recipes/server'
 
 export const Route = createFileRoute('/_app/recipes/$recipeId')({
 	staticData: { header: 'none' },
 	pendingComponent: RecipePending,
-	loader: async ({ params, location, cause }) => {
+	loader: async ({ params, location, cause, context }) => {
+		readAhead(context.queryClient, params.recipeId)
+
 		// A touch preloads this route, and the tap a moment later runs it again.
 		const recipe =
 			recipeHandoff.get(params.recipeId, cause) ??

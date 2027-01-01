@@ -14,9 +14,16 @@ export function parseSourceInput(raw: string): string | null | undefined {
 	if (!/^https?:\/\/[^\s/]+\.[^\s/]{2,}/i.test(candidate)) return undefined
 
 	// As long as the server takes (recipes/input.ts).
-	return candidate.length <= 2000 && URL.canParse(candidate)
-		? candidate
-		: undefined
+	if (candidate.length > 2000) return undefined
+
+	// Safari before 17 has no URL.canParse.
+	try {
+		new URL(candidate)
+
+		return candidate
+	} catch {
+		return undefined
+	}
 }
 
 export function hostOf(url: string) {

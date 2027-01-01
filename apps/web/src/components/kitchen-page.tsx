@@ -1,4 +1,3 @@
-import { shoppedDinners } from '@cocochef/shared/cooking/shopped-dinners'
 import { useDinnerFood } from '@cocochef/shared/cooking/use-dinner-food'
 import { useInProgress } from '@cocochef/shared/cooking/use-plans'
 import { whenKitchenChanges } from '@cocochef/shared/groceries/in-turn'
@@ -17,13 +16,12 @@ import {
 	type Kitchen,
 	type PantryItem,
 } from '@cocochef/shared/pantry/use-kitchen'
-import { toLines, usePantry } from '@cocochef/shared/pantry/use-pantry'
 import {
 	boughtAgo,
 	byShortness,
 	datesOf,
-	daysWord,
 	getsMore,
+	tileNote,
 	timelineOf,
 } from '@cocochef/shared/pantry/words'
 import {
@@ -229,7 +227,6 @@ function Need({
 
 	const plans = useInProgress(true).data ?? []
 	const missing = useDinnerFood(plans, groceries)
-	const atHome = usePantry(true).data
 
 	// Not offered twice, when a dinner needs it too.
 	const low = short.filter(
@@ -243,9 +240,6 @@ function Need({
 			list={groceries}
 			missing={missing}
 			plans={plans}
-			readyAfter={() =>
-				atHome ? shoppedDinners(plans, toLines(groceries.items), atHome) : []
-			}
 			// With nothing left to buy or to cook, home says what's next.
 			onCleared={() => void navigate({ to: '/' })}
 		>
@@ -402,24 +396,8 @@ function AddFood() {
 // corner what's worth saying: low, out, or how long it has when that isn't long. Its details
 // take it away too, for a finger.
 function FoodTile({ item, kitchen }: { item: PantryItem; kitchen: Kitchen }) {
-	const out = item.level === 'out'
+	const { out, note, short, tone } = tileNote(item)
 	const listed = !!kitchen.lineOf(item)
-
-	const note = getsMore(item)
-		? out
-			? 'out'
-			: 'low'
-		: keepsAWhile(item)
-			? undefined
-			: daysWord(item.daysLeft)
-
-	// Red for today, tomorrow and out; yolk for low and the next few days.
-	const tint =
-		out || (!getsMore(item) && item.daysLeft <= 1)
-			? 'bg-kitchen-tomato/25'
-			: getsMore(item) || item.daysLeft <= 3
-				? 'bg-kitchen-yolk/45'
-				: 'bg-muted'
 
 	return (
 		<li className="relative">
@@ -438,18 +416,16 @@ function FoodTile({ item, kitchen }: { item: PantryItem; kitchen: Kitchen }) {
 						item={item}
 						className={cn('size-15', out && 'opacity-40 grayscale')}
 					/>
-					{note ? (
+					{short ? (
 						// Paper under its tint, so the picture doesn't show through.
 						<span className="bg-background absolute -top-1 -left-3 rounded-full">
 							<span
 								className={cn(
 									'block min-w-6 rounded-full px-1.5 text-xs leading-5 font-bold whitespace-nowrap',
-									tint,
+									tones[tone],
 								)}
 							>
-								{getsMore(item) || item.daysLeft <= 0
-									? note
-									: `${item.daysLeft}d`}
+								{short}
 							</span>
 						</span>
 					) : null}
@@ -472,6 +448,12 @@ function FoodTile({ item, kitchen }: { item: PantryItem; kitchen: Kitchen }) {
 			/>
 		</li>
 	)
+}
+
+const tones = {
+	now: 'bg-kitchen-tomato/25',
+	soon: 'bg-kitchen-yolk/45',
+	later: 'bg-muted',
 }
 
 // Some of the kitchen's food, by name: rows in one box, a hairline between.

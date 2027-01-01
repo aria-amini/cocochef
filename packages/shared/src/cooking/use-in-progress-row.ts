@@ -1,11 +1,9 @@
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 
-import { readinessOf } from '../recipes/use-readiness'
 import { useRecipeShop } from '../recipes/use-recipe-shop'
 import { undoToast } from '../utils/undo-toast'
 import { stageOf } from './stage'
-import { useCookDone } from './use-cook-done'
 import { type useInProgress, usePlanWrites } from './use-plans'
 
 export type Planned = NonNullable<
@@ -30,7 +28,6 @@ export function useInProgressRow(planned: Planned) {
 	const shop = useRecipeShop(planned.recipeId, planned.ingredients, true)
 
 	const plans = usePlanWrites()
-	const done = useCookDone(planned.recipeId, shop)
 	const skips = new Set(planned.skipped)
 
 	// The clock, read once: a day's drift doesn't matter here.
@@ -72,9 +69,6 @@ export function useInProgressRow(planned: Planned) {
 	}
 
 	return {
-		shop,
-		done,
-		readiness: shop.known ? readinessOf(shop.rows, skips) : undefined,
 		stage: shop.known
 			? stageOf(
 					shop.waiting +

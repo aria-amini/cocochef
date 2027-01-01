@@ -596,40 +596,14 @@ export function useFoodMarks(recipeId: string, shop: RecipeShop) {
 	return { find, standing, mark, isSkipped, leaveOut, useAfterAll }
 }
 
-// Add is the pill's alone, before the pantry knows anything.
-export type ReadinessState = 'add' | 'missing' | 'listed' | 'ready'
-
-// Where a recipe stands, from what's home and on the list and what's
-// skipped for it, as its pill says it.
-export function readinessOf(
-	rows: RecipeShop['rows'],
-	skips: ReadonlySet<string>,
-) {
-	const listed = rows.filter((row) => row.onList)
-
-	const buying = rows.filter(
-		(row) => !row.onList && !row.home && !row.carted && !skips.has(row.line),
-	)
-
-	if (buying.length)
-		return { state: 'missing' as const, label: `missing ${buying.length}` }
-
-	if (listed.length)
-		return { state: 'listed' as const, label: `${listed.length} on your list` }
-
-	return { state: 'ready' as const, label: 'ready' }
-}
-
 const noSkips: ReadonlySet<string> = new Set()
 
 // What the cook has changed in the sheet, none of it kept until they save:
-// how much to buy, the foods stepped down to none, those said to be out,
-// and staples said to be home after all.
+// how much to buy, the foods stepped down to none, and those said to be out.
 type Draft = {
 	amounts: Readonly<Record<string, string>>
 	none: ReadonlySet<string>
 	outs: ReadonlySet<string>
-	homes: ReadonlySet<string>
 	// What was skipped when the sheet opened, to tell what's new.
 	skipped: ReadonlySet<string>
 }
@@ -638,7 +612,6 @@ const noDraft: Draft = {
 	amounts: {},
 	none: new Set(),
 	outs: new Set(),
-	homes: new Set(),
 	skipped: new Set(),
 }
 
@@ -650,7 +623,6 @@ const sameLines = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
 // kept until they save. The page and the phone app each draw it their way.
 export function useReadiness(recipeId: string, shop: RecipeShop) {
 	const [open, setOpen] = useState(false)
-	const [pantryOpen, setPantryOpen] = useState(false)
 	const [draft, setDraft] = useState(noDraft)
 	const taps = useShopTaps(recipeId)
 	const plan = usePlan(recipeId, shop.signedIn)
@@ -662,19 +634,14 @@ export function useReadiness(recipeId: string, shop: RecipeShop) {
 	)
 
 	const out = (row: Row) => open && draft.outs.has(row.line)
-	const homed = (row: Row) => open && draft.homes.has(row.line)
 	const listed = shop.rows.filter(taps.listed)
 
-	// What was just said to be home leads, so the cook sees where it went.
-	const inPantry = [
-		...shop.rows.filter(homed),
-		...shop.rows.filter(
-			(row) => taps.home(row) && !row.carted && !out(row) && !homed(row),
-		),
-	]
+	const inPantry = shop.rows.filter(
+		(row) => taps.home(row) && !row.carted && !out(row),
+	)
 
 	const toBuy = shop.rows.filter(
-		(row) => !taps.listed(row) && (!taps.home(row) || out(row)) && !homed(row),
+		(row) => !taps.listed(row) && (!taps.home(row) || out(row)),
 	)
 
 	// Down to none, a food is skipped: in the sheet, as the cook has it so
@@ -690,24 +657,7 @@ export function useReadiness(recipeId: string, shop: RecipeShop) {
 		(row) => !taps.listed(row) && !taps.home(row) && !skips.has(row.line),
 	)
 
-	// With an empty pantry nothing is known to be home, so nothing is said
-	// to be missing: the pill only offers to shop for it, in the same sheet.
-	// Signed out, the pill still offers to shop, and asks for an account
-	// first, since the list is kept by one.
-	const asking = shop.signedOut && shop.rows.length > 0
-
-	const state: ReadinessState = asking
-		? 'add'
-		: missing.length
-			? shop.stocked
-				? 'missing'
-				: 'add'
-			: listed.length
-				? 'listed'
-				: 'ready'
-
 	const known = shop.known && plan.isSuccess
-	const shown = known && shop.rows.length > 0
 
 	// Under the heading, the bar counts as the shelf's tiles do: each food
 	// once, and a food skipped for this recipe isn't needed, unless it's home
@@ -728,7 +678,7 @@ export function useReadiness(recipeId: string, shop: RecipeShop) {
 	})
 
 	const ready: ReadyCount | undefined =
-		shown && shop.stocked && needed.length
+		known && shop.stocked && needed.length
 			? {
 					home: needed.filter(taps.home).length,
 					listed: needed.filter(taps.listed).length,
@@ -741,7 +691,6 @@ export function useReadiness(recipeId: string, shop: RecipeShop) {
 	const changed =
 		open &&
 		(draft.outs.size > 0 ||
-			draft.homes.size > 0 ||
 			!sameLines(draft.none, draft.skipped) ||
 			toBuy.some((row) => amount(row) !== row.adds))
 
@@ -751,19 +700,8 @@ export function useReadiness(recipeId: string, shop: RecipeShop) {
 		)
 
 		setDraft({ ...noDraft, none: skipped, skipped })
-		// Ready, the pantry's foods are all there is to show.
-		setPantryOpen(state === 'ready')
 		setOpen(true)
 	}
-
-	const label =
-		state === 'add'
-			? 'add to list'
-			: state === 'missing'
-				? `missing ${missing.length}`
-				: state === 'listed'
-					? `${listed.length} on your list`
-					: 'ready'
 
 	// Less to buy, down to none, which skips it; more, from none, puts it
 	// back as it was. One just said to be out here goes home again instead:
@@ -794,29 +732,11 @@ export function useReadiness(recipeId: string, shop: RecipeShop) {
 			)
 	}
 
-	// A skipped staple said to be home after all: into the pantry group, and
-	// on save into the pantry, so recipes stop asking for it.
-	function homeAfterAll(row: Row) {
-		setDraft((now) => ({
-			...now,
-			none: withoutLines([row.line])(now.none),
-			homes: withLine(row.line)(now.homes),
-		}))
-		setPantryOpen(true)
-	}
-
-	// Out after all. One just said to be home goes back to buy: a slip, taken
-	// back.
-	function ranOut(row: Row) {
-		setDraft((now) =>
-			now.homes.has(row.line)
-				? { ...now, homes: withoutLines([row.line])(now.homes) }
-				: { ...now, outs: withLine(row.line)(now.outs) },
-		)
-	}
+	// Out after all.
+	const ranOut = (row: Row) =>
+		setDraft((now) => ({ ...now, outs: withLine(row.line)(now.outs) }))
 
 	const outs = shop.rows.filter(out)
-	const homes = shop.rows.filter(homed)
 	const skipped = toBuy.filter((row) => draft.none.has(row.line))
 
 	// Everything at once: the list, the pantry, and what's skipped for this
@@ -839,7 +759,6 @@ export function useReadiness(recipeId: string, shop: RecipeShop) {
 				})),
 			),
 			...outs.map(taps.out),
-			...homes.map(taps.keep),
 			taps.plan(
 				[
 					...[...skips].filter((line) => !toBuyLines.has(line)),
@@ -859,15 +778,11 @@ export function useReadiness(recipeId: string, shop: RecipeShop) {
 
 		const message = added
 			? `added ${count(buying.length, 'food', 'foods')} to your list`
-			: homes.length === 1
-				? `put ${homes[0]?.name ?? 'it'} in your pantry`
-				: homes.length
-					? `put ${homes.length} foods in your pantry`
-					: newlySkipped.length === 1
-						? `skipped ${newlySkipped[0]?.name ?? 'it'}`
-						: newlySkipped.length
-							? `skipped ${newlySkipped.length} foods`
-							: undefined
+			: newlySkipped.length === 1
+				? `skipped ${newlySkipped[0]?.name ?? 'it'}`
+				: newlySkipped.length
+					? `skipped ${newlySkipped.length} foods`
+					: undefined
 
 		if (!message) return
 
@@ -883,43 +798,13 @@ export function useReadiness(recipeId: string, shop: RecipeShop) {
 		}
 	}
 
-	// Not happening: off home, with its groceries and any steps ticked. Undo
-	// brings back all but the steps.
-	async function stop() {
-		const before = plan.data
-
-		try {
-			const groceries = await plans.remove(recipeId)
-
-			if (!before) return
-
-			undoToast(
-				groceries?.lines.length
-					? 'stopped, and took its groceries off'
-					: 'stopped cooking',
-				() =>
-					void plans
-						.putBack(recipeId, before, groceries)
-						.catch(() => toast.error("couldn't undo that — try again")),
-			)
-		} catch {
-			toast.error("couldn't save that — try again")
-		}
-	}
-
 	return {
 		known,
-		started: !!plan.data,
 		start,
-		stop,
 		missing,
 		open,
 		openSheet,
 		close: () => setOpen(false),
-		state,
-		label,
-		shown,
-		asking,
 		ready,
 		toBuy,
 		listed,
@@ -928,11 +813,8 @@ export function useReadiness(recipeId: string, shop: RecipeShop) {
 		amount,
 		none,
 		changed,
-		pantryOpen,
-		setPantryOpen,
 		step,
 		ranOut,
-		homeAfterAll,
 		save,
 	}
 }

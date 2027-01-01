@@ -1,3 +1,4 @@
+import { useShopDone } from '@cocochef/shared/cooking/shopped-dinners'
 import type { Missing } from '@cocochef/shared/cooking/use-dinner-food'
 import type { Planned } from '@cocochef/shared/cooking/use-in-progress-row'
 import { usePlanWrites } from '@cocochef/shared/cooking/use-plans'
@@ -64,8 +65,6 @@ type Props = {
 	// What the dinners in progress need that isn't on it.
 	missing: readonly Missing[]
 	plans: readonly Planned[]
-	// The dinners that will have all their food once what's ticked is put away.
-	readyAfter: () => string[]
 	// Nothing left to buy, the list cleared, and no dinner to offer.
 	onCleared?: () => void
 	// What the kitchen adds under the list: food running out, not yet on it.
@@ -151,7 +150,6 @@ export function GroceryList({
 	list: groceries,
 	missing,
 	plans,
-	readyAfter,
 	onCleared,
 	children,
 }: Props) {
@@ -168,44 +166,21 @@ export function GroceryList({
 		remove,
 		rename,
 		brand,
-		clearTicked,
 	} = groceries
 
 	const router = useRouter()
 
 	// The item being changed in its row.
 	const [editId, setEditId] = useState<string>()
-	const [ending, setEnding] = useState(false)
-	const [shopped, setShopped] = useState<string[]>([])
-	const left = items.length - inCart.length
+	const { finish, ending, ready } = useShopDone(plans, groceries)
 
-	async function finish() {
+	async function clear() {
 		const entry = () => router.state.location.state.__TSR_key
 		const here = entry()
 
-		const ready = readyAfter()
-
-		setEnding(true)
-
-		if (await clearTicked()) {
-			setShopped(ready)
-
-			// Left meanwhile, the cook stays where they went.
-			if (!left && !ready.length && entry() === here) onCleared?.()
-		}
-
-		setEnding(false)
+		// Left meanwhile, the cook stays where they went.
+		if ((await finish()) && entry() === here) onCleared?.()
 	}
-
-	// Put back on the list by undo, or started or dropped since, one goes.
-	const ready = plans.filter(
-		(plan) =>
-			shopped.includes(plan.recipeId) &&
-			!plan.cooking &&
-			!items.some((item) =>
-				item.recipes.some((recipe) => recipe.id === plan.recipeId),
-			),
-	)
 
 	const reduceMotion = useReducedMotion()
 	// The item whose sheet is open, for its amount in another unit.
@@ -343,7 +318,7 @@ export function GroceryList({
 						key="shop"
 						ticked={inCart.length}
 						disabled={ending}
-						onClear={() => void finish()}
+						onClear={() => void clear()}
 					/>
 				) : null}
 			</AnimatePresence>
