@@ -4,7 +4,7 @@
 #   vp run beta:refresh -i <private key registered with `railway ssh keys add`>
 #
 # Everything done on beta since the last refresh goes. Uploaded photos aren't in
-# the backup, so they don't show there.
+# the backup, so the ones beta lacks come from the real site's bucket.
 set -euo pipefail
 
 [[ ${1:-} != -- ]] || shift
@@ -40,3 +40,6 @@ base64 -w0 "$copy" | railway ssh "$@" "${beta[@]}" --service Postgres -- "$load"
 # Deploying again runs the migrations main has and the real site doesn't.
 railway redeploy --yes "${beta[@]}" --service cocochef
 echo "Beta has the data from ${copy##*/}, and is starting again."
+
+cd "$(dirname "$0")/../apps/web"
+node mise-tasks/photos.ts beta "$@"
