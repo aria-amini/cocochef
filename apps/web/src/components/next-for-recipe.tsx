@@ -1,3 +1,4 @@
+import { useMake } from '@cocochef/shared/cooking/use-make'
 import { useTicks } from '@cocochef/shared/cooking/use-ticks'
 import { foodOf } from '@cocochef/shared/pantry/foods'
 import { ingredientItemLook } from '@cocochef/shared/pantry/sprites'
@@ -5,7 +6,6 @@ import { useReadiness } from '@cocochef/shared/recipes/use-readiness'
 import type { RecipeShop } from '@cocochef/shared/recipes/use-recipe-shop'
 import {
 	CaretRightIcon,
-	CheckIcon,
 	CookingPotIcon,
 	ShoppingCartIcon,
 } from '@phosphor-icons/react'
@@ -38,137 +38,125 @@ function CartPlus() {
 	)
 }
 
-// A row of its own, until there's width for all of them in one.
-const startClassName = 'w-full @4xl:w-auto @4xl:flex-1'
+// A row of its own, until there's width for both in one.
+const nextClassName = 'w-full @4xl:w-auto @4xl:flex-1'
 
 type Props = {
 	recipeId: string
 	shop: RecipeShop
 }
 
-// What a recipe's page is for before it's cooked: to start it, which puts it on
-// home, or to shop for its missing food, looked over first, which starts it too.
-// Once started it says so, and what is left to buy leads, until a step is ticked
-// and the shop is over.
-export function AddToGroceries(props: Props) {
-	return props.shop.signedOut ? <SignInToAdd /> : <Groceries {...props} />
+// What's next for a recipe, one thing at a time: to pick it, to buy what's
+// missing, then to cook it. Once it's cooking, it says so until it's done.
+export function NextForRecipe(props: Props) {
+	return props.shop.signedOut ? <SignInFirst /> : <Next {...props} />
 }
 
-function Groceries({ recipeId, shop }: Props) {
+function Next({ recipeId, shop }: Props) {
 	const sheet = useReadiness(recipeId, shop)
-	const { checked } = useTicks(recipeId)
-	const cooking = [...checked].some((tick) => tick.startsWith('s'))
+	const { making, make } = useMake(recipeId, shop)
+	const { cooking, reading } = useTicks(recipeId, shop.signedIn)
 
 	useHoldSteps(cooking)
 
-	if (!sheet.known) return null
+	if (!sheet.known || reading) return null
 
-	const food = shop.rows.length > 0
+	if (cooking) return <Cooking onStop={sheet.stop} />
+
+	const missing = sheet.missing.length
+	const start = () => void sheet.start()
+
+	if (!making)
+		return (
+			<MakeThis onClick={() => void make()}>
+				{missing ? (
+					<span className="font-normal">· {missing} to buy</span>
+				) : null}
+			</MakeThis>
+		)
+
+	if (!missing && !shop.waiting)
+		return (
+			<Button size="xl" className={nextClassName} onClick={start}>
+				<CookingPotIcon weight="bold" aria-hidden className="size-6" />
+				start cooking
+			</Button>
+		)
 
 	return (
 		<>
-			<StartCooking
-				going={cooking ? 'cooking' : sheet.started ? 'started' : undefined}
-				onStart={sheet.start}
-				onStop={sheet.stop}
-			/>
-			{cooking ? null : sheet.missing.length ? (
-				<Button
-					size="lg"
-					className="flex-1"
-					variant={sheet.started ? 'default' : 'outline'}
-					onClick={sheet.openSheet}
-				>
+			{missing ? (
+				<Button size="xl" className={nextClassName} onClick={sheet.openSheet}>
 					<CartPlus />
-					{/* As many as have no tick below, but for those on the list. */}
-					{sheet.started ? (
-						`add ${sheet.missing.length} ${shop.waiting ? 'more ' : ''}to groceries`
-					) : (
-						<>
-							start shopping
-							<span className="text-muted-foreground">
-								· {sheet.missing.length} to buy
-							</span>
-						</>
-					)}
+					add {missing} {shop.waiting ? 'more ' : ''}to groceries
 				</Button>
-			) : shop.waiting ? (
+			) : (
 				<Link
 					to="/groceries"
-					className={buttonVariants({
-						variant: 'outline',
-						size: 'lg',
-						className: 'flex-1',
-					})}
+					className={buttonVariants({ size: 'xl', className: nextClassName })}
 				>
-					<ShoppingCartIcon weight="bold" aria-hidden />
-					on your grocery list
-					<span className="text-muted-foreground">· {shop.waiting} left</span>
+					<ShoppingCartIcon weight="bold" aria-hidden className="size-6" />
+					{shop.waiting} left to buy
 					<CaretRightIcon weight="bold" aria-hidden />
 				</Link>
-			) : food ? (
-				<p className="flex min-h-11 flex-1 items-center gap-2 text-base font-semibold">
-					<CheckIcon
-						size={18}
-						weight="bold"
-						aria-hidden
-						className="text-kitchen-basil"
-					/>
-					you have everything
-				</p>
-			) : null}
+			)}
+			<CookNow onClick={start} />
 			<LookOver sheet={sheet} />
 		</>
 	)
 }
 
-// One button from first to last: it starts the recipe, then says it's going, and
-// pressed again asks whether to stop.
-function StartCooking({
-	going,
-	onStart,
-	onStop,
+// Picks the recipe, which is all there is to do with one only being read.
+function MakeThis({
+	onClick,
+	children,
 }: {
-	going: 'started' | 'cooking' | undefined
-	onStart: () => Promise<void>
-	onStop: () => Promise<void>
+	onClick: () => void
+	children?: React.ReactNode
 }) {
-	const [asking, setAsking] = useState(false)
-	// A second tap on "start" isn't one to stop.
-	const [saving, setSaving] = useState(false)
+	return (
+		<Button size="xl" className={nextClassName} onClick={onClick}>
+			<CookingPotIcon weight="bold" aria-hidden className="size-6" />
+			make this
+			{children}
+		</Button>
+	)
+}
 
-	const save = (send: () => Promise<void>) => {
-		setSaving(true)
-		void send().finally(() => setSaving(false))
-	}
+// The way past the shop, for a cook who'll make do.
+function CookNow({ onClick }: { onClick: () => void }) {
+	return (
+		<Button
+			size="lg"
+			variant="ghost"
+			className="w-full @4xl:w-auto"
+			onClick={onClick}
+		>
+			cook it now
+		</Button>
+	)
+}
+
+// On the stove, with the way to stop, which is asked about.
+function Cooking({ onStop }: { onStop: () => Promise<void> }) {
+	const [asking, setAsking] = useState(false)
 
 	return (
 		<>
-			<Button
-				size="xl"
-				className={startClassName}
-				variant={going ? 'underway' : 'default'}
-				onClick={() => {
-					if (saving) return
-
-					if (going) setAsking(true)
-					else save(onStart)
-				}}
-			>
-				<CookingPotIcon
-					weight={going ? 'fill' : 'bold'}
-					aria-hidden
-					className="size-6"
-				/>
-				{going ?? 'start cooking'}
-			</Button>
+			<div className="bg-kitchen-yolk/40 border-kitchen-yolk flex min-h-14 w-full items-center gap-2 rounded-md border pr-2 pl-5">
+				<CookingPotIcon weight="fill" aria-hidden className="size-6" />
+				<p className="flex-1 text-lg font-semibold">cooking</p>
+				<Button variant="ghost" onClick={() => setAsking(true)}>
+					stop
+				</Button>
+			</div>
 			<Dialog open={asking} onOpenChange={setAsking}>
 				<DialogContent showCloseButton={false}>
 					<DialogHeader>
 						<DialogTitle>stop cooking this?</DialogTitle>
 						<DialogDescription>
-							it comes off home, and its groceries off your list.
-							{going === 'cooking' ? ' the steps you ticked are cleared.' : ''}
+							it comes off home, its groceries off your list, and what you
+							ticked is cleared.
 						</DialogDescription>
 					</DialogHeader>
 					<DialogFooter>
@@ -176,10 +164,10 @@ function StartCooking({
 							variant="outline"
 							onClick={() => {
 								// Tapped twice as it closes, it stops once.
-								if (saving) return
+								if (!asking) return
 
 								setAsking(false)
-								save(onStop)
+								void onStop()
 							}}
 						>
 							stop
@@ -263,7 +251,9 @@ function LookOver({ sheet }: { sheet: ReturnType<typeof useReadiness> }) {
 				{sheet.inPantry.length ? (
 					<section aria-labelledby="at-home" className="flex flex-col gap-3">
 						<h3 id="at-home" className="text-base font-bold">
-							you have these. out of any?
+							{sheet.inPantry.some((row) => row.assumed)
+								? 'you probably have these. out of any?'
+								: 'you have these. out of any?'}
 						</h3>
 						<ul className="flex flex-wrap gap-2">
 							{sheet.inPantry.map((row) => (
@@ -292,7 +282,7 @@ function LookOver({ sheet }: { sheet: ReturnType<typeof useReadiness> }) {
 				>
 					{adding || !sheet.changed ? (
 						<>
-							<PlusMark size="inline" />
+							<CartPlus />
 							add {adding} {adding === 1 ? 'food' : 'foods'}
 						</>
 					) : (
@@ -305,7 +295,7 @@ function LookOver({ sheet }: { sheet: ReturnType<typeof useReadiness> }) {
 }
 
 // A visitor's way in: the list is kept by an account.
-function SignInToAdd() {
+function SignInFirst() {
 	const router = useRouter()
 	const [open, setOpen] = useState(false)
 
@@ -315,23 +305,7 @@ function SignInToAdd() {
 
 	return (
 		<>
-			<Button
-				size="xl"
-				className={startClassName}
-				onClick={() => setOpen(true)}
-			>
-				<CookingPotIcon weight="bold" aria-hidden className="size-6" />
-				start cooking
-			</Button>
-			<Button
-				size="lg"
-				variant="outline"
-				className="flex-1"
-				onClick={() => setOpen(true)}
-			>
-				<CartPlus />
-				start shopping
-			</Button>
+			<MakeThis onClick={() => setOpen(true)} />
 			<AuthDialog
 				open={open}
 				onOpenChange={setOpen}

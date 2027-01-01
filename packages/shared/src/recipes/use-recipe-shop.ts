@@ -166,6 +166,8 @@ export function shopFor(
 				onList,
 				elsewhere,
 				home,
+				// Home only because most kitchens have it: the pantry doesn't say.
+				assumed: home && !have,
 				// The pantry's item for it, home or not, so the cook can say
 				// it isn't after all.
 				item: have,

@@ -7,12 +7,13 @@ import {
 	listCooked,
 	listInProgress,
 	planCook,
+	startCook,
 	unfinishCook,
 } from '@/lib/cooking/server'
 
 import { groceryCountKey } from '../groceries/added'
 import { groceriesSettled, kitchenChanged } from '../groceries/in-turn'
-import { cookingKey, ticksSettled } from './use-ticks'
+import { cookingKey, startAhead, ticksSettled } from './use-ticks'
 
 export type Plan = {
 	skipped: string[]
@@ -122,6 +123,30 @@ export function usePlanWrites() {
 		)
 	}
 
+	// On the stove, and in progress if it wasn't, with what was skipped for it
+	// still skipped.
+	async function start(recipeId: string) {
+		const key = [...cookingKey, recipeId]
+
+		await client.cancelQueries({ queryKey: key })
+		client.setQueryData<{ active: boolean; checked: string[] } | null>(
+			key,
+			(now) => ({ checked: [], ...now, active: true }),
+		)
+
+		await write(
+			recipeId,
+			client.getQueryData<Plan | null>(planKey(recipeId)) ?? {
+				skipped: [],
+				plannedAt: new Date(),
+			},
+			() =>
+				startAhead(recipeId, async () => {
+					await startCook({ data: { recipeId } })
+				}),
+		)
+	}
+
 	const drop = (recipeId: string) =>
 		write(recipeId, null, async () => {
 			// A step ticked just before lands first, so it's cleared too.
@@ -178,7 +203,7 @@ export function usePlanWrites() {
 		)
 	}
 
-	return { plan, drop, remove, putBack, restore, finish, unfinish }
+	return { plan, start, drop, remove, putBack, restore, finish, unfinish }
 }
 
 type LetGo = NonNullable<Awaited<ReturnType<typeof dropPlan>>>['groceries']

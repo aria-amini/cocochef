@@ -107,12 +107,29 @@ export function NextStep({
 	stage: Stage
 	size?: 'default' | 'lg'
 }) {
-	const steps = stepsFromHome(recipeId)
+	const plans = usePlanWrites()
 
-	if (stage.at !== 'buy')
+	if (stage.at === 'cooking')
 		return (
-			<Link {...steps} className={buttonVariants({ size })}>
-				{stage.at === 'cooking' ? 'keep cooking' : 'cook'}
+			<Link {...stepsFromHome(recipeId)} className={buttonVariants({ size })}>
+				keep cooking
+			</Link>
+		)
+
+	// Started as it opens, from the top, where its food is got ready.
+	const start = () =>
+		void plans.start(recipeId).catch(() => {
+			toast.error("couldn't save that — try again")
+		})
+
+	if (stage.at === 'ready')
+		return (
+			<Link
+				{...pageFromHome(recipeId)}
+				onClick={start}
+				className={buttonVariants({ size })}
+			>
+				cook
 			</Link>
 		)
 
@@ -126,7 +143,11 @@ export function NextStep({
 				shop
 				<span className="font-normal">· {stage.label}</span>
 			</Link>
-			<Link {...steps} className={buttonVariants({ variant: 'outline', size })}>
+			<Link
+				{...pageFromHome(recipeId)}
+				onClick={start}
+				className={buttonVariants({ variant: 'outline', size })}
+			>
 				cook
 			</Link>
 		</div>
