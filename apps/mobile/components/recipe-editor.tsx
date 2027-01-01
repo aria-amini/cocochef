@@ -60,9 +60,10 @@ import { useLetGo } from '~/lib/let-go'
 import { color } from '~/lib/theme'
 import { toast, Toaster } from '~/shims/toast'
 
-// Everything a recipe's leaving or changing shows up in.
+// Everything a recipe's leaving or changing shows up in. Steps are ticked by
+// where they are, so what's ticked is too.
 export const useRecipeRefresh = () =>
-	useRefresh('recipe', 'shelf', 'pantry', 'plans', 'groceries')
+	useRefresh('recipe', 'cooking', 'shelf', 'pantry', 'plans', 'groceries')
 
 // The recipe written where it will be read: its name, then ingredients, steps
 // and notes. Nothing is kept until save, so leaving with changes asks first.
