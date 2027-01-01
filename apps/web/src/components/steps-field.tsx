@@ -39,9 +39,9 @@ import { cn } from '@/lib/utils/ui'
 const numberClassName =
 	'text-muted-foreground w-9 shrink-0 text-right text-sm font-semibold tabular-nums'
 
-// One step per row, in the order you cook. Enter splits a step at the caret, so
-// at its end it starts the next one; Backspace at its start joins it back; and a
-// pasted list splits into rows. A row can be indented into a sub-step of the one
+// One step per row, in the order you cook. Enter breaks a line within a step,
+// and a second one splits it there, so at its end it starts the next one;
+// Backspace at its start joins it back; and a pasted list splits into rows. A row can be indented into a sub-step of the one
 // above. Every written row has a handle in its
 // gutter, always: a carried step folds the list to steps and takes its
 // sub-steps along, and a sub-step moves on its own. Each row submits as a
@@ -186,7 +186,7 @@ export function StepsField({
 			rows={1}
 			value={row.text}
 			aria-label={`Step ${numbered[index]}`}
-			enterKeyHint="next"
+			enterKeyHint="enter"
 			placeholder={
 				// Only the first and last say what goes there, and a new section.
 				naming(row, index)

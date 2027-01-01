@@ -930,7 +930,7 @@ describe('write a recipe', () => {
 
 		await screen.getByRole('textbox', { name: 'name' }).fill('Toast')
 		await screen.getByRole('textbox', { name: 'Step 1' }).fill('butter it')
-		await userEvent.keyboard('[Enter]')
+		await userEvent.keyboard('[Enter][Enter]')
 		await userEvent.keyboard('toast it')
 		await expect
 			.element(screen.getByRole('textbox', { name: 'Step 1' }))
@@ -953,9 +953,9 @@ describe('write a recipe', () => {
 
 		await screen.getByRole('textbox', { name: 'name' }).fill('Toast')
 		await screen.getByRole('textbox', { name: 'Step 1' }).fill('toast it')
-		await userEvent.keyboard('[Enter]')
+		await userEvent.keyboard('[Enter][Enter]')
 		await userEvent.keyboard('make the butter')
-		await userEvent.keyboard('[Enter]')
+		await userEvent.keyboard('[Enter][Enter]')
 		await userEvent.keyboard('soften it')
 		await screen.getByRole('button', { name: 'Make step 3 a sub-step' }).click()
 		await expect
@@ -993,7 +993,7 @@ describe('write a recipe', () => {
 			.toEqual(['make the butter', '- soften it', 'toast it'])
 	})
 
-	test('starts the next step on enter and skips empty ones', async () => {
+	test('starts the next step on a second enter and skips empty ones', async () => {
 		const { screen } = await renderRoute({
 			path: '/recipes/new',
 			session: testSession,
@@ -1003,9 +1003,9 @@ describe('write a recipe', () => {
 		await screen
 			.getByRole('textbox', { name: 'Step 1' })
 			.fill('slice the bread')
-		await userEvent.keyboard('[Enter]')
+		await userEvent.keyboard('[Enter][Enter]')
 		await userEvent.keyboard('toast it')
-		await userEvent.keyboard('[Enter]')
+		await userEvent.keyboard('[Enter][Enter]')
 		await expect
 			.element(screen.getByRole('textbox', { name: 'Step 3' }))
 			.toHaveFocus()

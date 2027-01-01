@@ -52,10 +52,11 @@ export type EditedSteps = {
 	caret: { id: string; at: number }
 }
 
-// Return splits a step at the caret, and at its end starts the next one, past
-// any sub-steps, which stay with the step they are under. At its start it makes
-// room above. On an empty sub-step it steps back out; on an empty step there is
-// nothing to split.
+// Return breaks a line inside a step, and a second Return, on the empty line
+// that left, splits the step there: at its end, that starts the next one, past
+// any sub-steps, which stay with the step they are under. At a step's start it
+// makes room above. On an empty sub-step it steps back out; on an empty step
+// there is nothing to split.
 export function splitStep(
 	rows: StepRow[],
 	row: StepRow,
@@ -99,9 +100,30 @@ export function splitStep(
 		}
 	}
 
+	// A section's name is one line, with its first step waiting under it.
+	const named = !isSub(row, index) && below?.nested && !below.text.trim()
+
+	if (before && !named && !/\n[^\S\n]*$/.test(row.text.slice(0, start)))
+		return {
+			rows: rows.map((each) =>
+				each === row
+					? {
+							...row,
+							text: `${row.text.slice(0, start)}\n${row.text.slice(end)}`,
+						}
+					: each,
+			),
+			caret: { id: row.id, at: start + 1 },
+		}
+
 	// A blank row already waiting below is the next one.
 	if (!after && below && !below.text.trim())
-		return { rows, caret: { id: below.id, at: 0 } }
+		return {
+			rows: rows.map((each) =>
+				each === row ? { ...row, text: before } : each,
+			),
+			caret: { id: below.id, at: 0 },
+		}
 
 	const next: StepRow = {
 		id: crypto.randomUUID(),
