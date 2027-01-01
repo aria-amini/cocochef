@@ -82,6 +82,10 @@ it merges.
 The beta site's login can't change tables (`scripts/beta-login.sql`). Its deploy
 migrates with production's own login, which the running app never gets.
 
+Production has no automatic backups. `vp run backup` copies its database to
+`~/backups/cocochef` and checks that the copy restores. Only Aria runs it: the
+copy holds every cook's private data, so never open one for other work.
+
 ## Phone app
 
 `apps/mobile` is an Expo app for iOS, run in Expo Go, whose App Store version

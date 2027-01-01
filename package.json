@@ -22,6 +22,7 @@
 		"recipes:seed": "vp run @cocochef/web#recipes:seed",
 		"release:cut": "node mise-tasks/release.ts cut",
 		"release:live": "node mise-tasks/release.ts live",
+		"backup": "mise-tasks/backup.sh",
 		"bench": "vp run @cocochef/web#bench",
 		"bench:seed": "docker compose --env-file .env.workspace.local exec -T postgres sh -c 'psql -q -v ON_ERROR_STOP=1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\"' < apps/web/scripts/bench-seed.sql",
 		"compose:up": "docker compose --env-file .env.workspace.local up -d --wait --remove-orphans postgres minio",
