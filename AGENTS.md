@@ -36,6 +36,13 @@ to run it). Never route `recipes:seed` through it.
 
 ## Local development
 
+In a new T3 Code worktree, T3 runs `mise run bootstrap` itself, in a terminal
+beside the agent. Each worktree gets its own ports, database and URL (`BASE_URL`
+in `.env.workspace.local`). Wait until that URL answers before installing
+packages or running checks. Don't start a second bootstrap while one runs, but
+rerun it if it failed. Settling the thread stops its dev server and containers
+but keeps their data; bootstrap starts them again.
+
 Rerun `mise run bootstrap` after a checkout moves, to repair its proxy URL.
 Never run `pitchfork proxy setup`: it would take port 443 from the Caddy TLS
 edge. `pitchfork logs dev` shows the dev server's output.
