@@ -10,7 +10,7 @@ import {
 } from '../groceries/amounts'
 import { groceryLine } from '../groceries/list'
 import { sameItem } from '../groceries/model'
-import { freshHerb } from '../groceries/packs'
+import { freshHerb, saysDried } from '../groceries/packs'
 import {
 	findForRecipe,
 	findInPantry,
@@ -108,6 +108,7 @@ function lineFor<Line extends { text: string; name: string }>(
 			(each) =>
 				freshHerb(line) &&
 				!amountOf(each.item.text) &&
+				!saysDried(each.item.text) &&
 				each.food === food?.replace(/^fresh /, ''),
 		) ??
 		said.find(

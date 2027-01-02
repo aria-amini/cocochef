@@ -80,6 +80,7 @@ describe('readinessOf', () => {
 		// The sprigs are still to buy.
 		['1 jar thyme', 1],
 		['1 bunch thyme', 1],
+		['dried thyme', 1],
 		// Said no further, it's any thyme.
 		['thyme', 2],
 	])(
