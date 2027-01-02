@@ -2,6 +2,7 @@ import { useShopDone } from '@cocochef/shared/cooking/shopped-dinners'
 import type { Missing } from '@cocochef/shared/cooking/use-dinner-food'
 import type { Planned } from '@cocochef/shared/cooking/use-in-progress-row'
 import { usePlanWrites } from '@cocochef/shared/cooking/use-plans'
+import { unsentWords } from '@cocochef/shared/groceries/added'
 import { shelved } from '@cocochef/shared/groceries/aisles'
 import { shoppingUnitsFor } from '@cocochef/shared/groceries/amounts'
 import {
@@ -268,6 +269,11 @@ export function GroceryList({
 	return (
 		<div className="flex flex-col gap-3">
 			<GroceryBar done={inCart.length} total={items.length} />
+			{groceries.unsent ? (
+				<output className="text-muted-foreground text-sm font-semibold">
+					{unsentWords(groceries.unsent)}
+				</output>
+			) : null}
 			<ReadyToCook dinners={ready} />
 			{/* The sort switch and the aisles grow in under the title as the
 			    first item, or the first for a recipe, lands, rather than dropping in. They space themselves,

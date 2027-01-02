@@ -5,6 +5,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { setResponseHeader } from '@tanstack/react-start/server'
 import { z } from 'zod'
 
+import { getDb } from '@/db/connection'
 import { getAccountId, requireAccountId } from '@/lib/auth/session'
 import { sharedGroceriesInput } from '@/lib/sharing/list-address'
 
@@ -126,17 +127,33 @@ export const leaveGrocery = createServerFn({ method: 'POST' })
 		),
 	)
 
+// The lines the cook saw go. An installed app from before it was asked for says
+// nothing, and clears them all.
+const clearing = z
+	.object({ ids: z.array(z.string().min(1)).max(2000) })
+	.optional()
+
 // Clears the cart, putting every ticked line away in the pantry.
-export const clearCheckedGroceries = createServerFn({ method: 'POST' }).handler(
-	async () =>
-		clearCheckedGroceriesForUser(await requireAccountId('keep a grocery list')),
-)
+export const clearCheckedGroceries = createServerFn({ method: 'POST' })
+	.validator(clearing)
+	.handler(async ({ data }) =>
+		clearCheckedGroceriesForUser(
+			await requireAccountId('keep a grocery list'),
+			getDb(),
+			data?.ids,
+		),
+	)
 
 // Empties the list, ticked or not, and leaves the pantry alone.
-export const clearGroceries = createServerFn({ method: 'POST' }).handler(
-	async () =>
-		clearGroceriesForUser(await requireAccountId('keep a grocery list')),
-)
+export const clearGroceries = createServerFn({ method: 'POST' })
+	.validator(clearing)
+	.handler(async ({ data }) =>
+		clearGroceriesForUser(
+			await requireAccountId('keep a grocery list'),
+			getDb(),
+			data?.ids,
+		),
+	)
 
 const putAway = z.object({
 	lines: z

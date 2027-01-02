@@ -47,10 +47,11 @@ import { PantrySprite } from '@/components/pantry-sprite'
 import { RecipeMenu, type RecipeMenuItem } from '@/components/recipe-menu'
 import { AwayButton, SwipeAway } from '@/components/swipe-away'
 import { Button, buttonVariants } from '@/components/ui/button'
-import type {
-	KitchenSearch,
-	KitchenView,
-	loadKitchen,
+import {
+	type KitchenSearch,
+	type KitchenView,
+	type loadKitchen,
+	rememberKitchen,
 } from '@/lib/pantry/load-kitchen'
 import { cn } from '@/lib/utils/ui'
 
@@ -65,6 +66,8 @@ export function KitchenPage({
 	loaded: Awaited<ReturnType<typeof loadKitchen>>
 	search: KitchenSearch
 }) {
+	useEffect(() => rememberKitchen(loaded), [loaded])
+
 	return (
 		<Pantry
 			view={view}

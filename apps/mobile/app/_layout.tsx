@@ -1,4 +1,6 @@
 import '../global.css'
+import { groceryChanges } from '@cocochef/shared/groceries/in-turn'
+import { useGroceryQueue } from '@cocochef/shared/groceries/use-grocery-queue'
 import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister'
 import {
 	defaultShouldDehydrateQuery,
@@ -89,14 +91,17 @@ export default function Root() {
 	const startOver = () => {
 		clearToast()
 		copy.forget()
+		groceryChanges.forget()
 		setKitchen(openKitchen())
 	}
 
 	// Back in the app, lists changed on the web since are read again.
 	useEffect(() => {
-		const watching = AppState.addEventListener('change', (state) =>
-			focusManager.setFocused(state === 'active'),
-		)
+		const watching = AppState.addEventListener('change', (state) => {
+			focusManager.setFocused(state === 'active')
+
+			if (state === 'active') groceryChanges.retry()
+		})
 
 		return () => watching.remove()
 	}, [])
@@ -137,6 +142,8 @@ function Screens() {
 	const [fontsIn, fontsFailed] = useFonts(fonts)
 	// Without them, the phone's own font will do.
 	const known = token !== undefined && (fontsIn || !!fontsFailed)
+
+	useGroceryQueue()
 
 	useEffect(() => {
 		if (known) void SplashScreen.hideAsync()

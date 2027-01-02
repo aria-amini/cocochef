@@ -1,11 +1,11 @@
 // What the app's screens read. Changes are made by the hooks shared with the
 // website (packages/shared), which say what to read again by these same keys.
+import { readGroceries } from '@cocochef/shared/groceries/in-turn'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createElement, useState } from 'react'
 import { RefreshControl } from 'react-native'
 
 import { getCurrentSession } from '@/lib/auth/session'
-import { listGroceries } from '@/lib/groceries/server'
 import { listPantry } from '@/lib/pantry/server'
 import { getRecipe, listShelf } from '@/lib/recipes/server'
 
@@ -32,7 +32,9 @@ export const useRecipe = (id: string) =>
 export const useGroceries = () =>
 	useQuery({
 		queryKey: ['groceries', 'list'],
-		queryFn: async () => (await listGroceries()) ?? [],
+		queryFn: async () => (await readGroceries()) ?? [],
+		// Each read is its own list, which says which changes it has.
+		structuralSharing: false,
 	})
 
 export const usePantryList = () =>
