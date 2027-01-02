@@ -1,7 +1,7 @@
 import { buyingAmount, buyingForAll } from '../groceries/amounts'
 import { groceryLine, shoppingLine } from '../groceries/list'
 import { sameItem } from '../groceries/model'
-import { freshHerb } from '../groceries/packs'
+import { freshHerb, saysDried } from '../groceries/packs'
 import {
 	amountOf,
 	ingredientHeading,
@@ -89,7 +89,8 @@ export function listedIn(listed: readonly { text: string }[]) {
 
 	const named = listed.map((item) => ({
 		fresh: freshHerb(item.text),
-		amount: amountOf(item.text),
+		// "thyme" typed with no more said is any thyme.
+		any: !amountOf(item.text) && !saysDried(item.text),
 		name: ingredientSubject(groceryLine(item.text)),
 	}))
 
@@ -98,12 +99,11 @@ export function listedIn(listed: readonly { text: string }[]) {
 
 		if (foods.has(foodKey(line))) return true
 
-		// A jar of thyme isn't the sprigs, nor the sprigs the jar, but "thyme" typed
-		// with no more said is any thyme.
+		// A jar of thyme isn't the sprigs, nor the sprigs the jar.
 		const fresh = freshHerb(line)
 
 		const among = named.filter(
-			(item) => item.fresh === fresh || (fresh && !item.amount),
+			(item) => item.fresh === fresh || (fresh && item.any),
 		)
 
 		return findInPantry(line, among) !== undefined
