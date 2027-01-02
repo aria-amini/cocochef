@@ -14,9 +14,9 @@ const seed = sql`
 	insert into "user" (id, name, email, image, email_verified, created_at, updated_at) values
 		('me', 'Me', 'me@example.com', 'avatars/me-1', true, now(), now()),
 		('them', 'hidden', 'hidden@example.com', null, true, now(), now());
-	insert into account (id, user_id, account_id, provider_id, access_token, refresh_token, id_token, created_at, updated_at) values
-		('a-me', 'me', 'google-me', 'google', 'secret', 'secret', 'secret', now(), now()),
-		('a-them', 'them', 'hidden', 'google', 'secret', 'secret', 'secret', now(), now());
+	insert into account (id, user_id, account_id, provider_id, access_token, refresh_token, id_token, password, created_at, updated_at) values
+		('a-me', 'me', 'google-me', 'google', 'secret', 'secret', 'secret', 'secret', now(), now()),
+		('a-them', 'them', 'hidden', 'google', 'secret', 'secret', 'secret', 'secret', now(), now());
 	insert into session (id, user_id, token, expires_at, created_at, updated_at) values
 		('s-me', 'me', 'secret', now(), now(), now());
 	insert into recipes (id, user_id, forked_from_id, title, image_url, source_url, created_at) values
@@ -172,5 +172,73 @@ test('copies one cook alone, and refreshes them without touching anyone else', a
 		}
 	} finally {
 		await rm(folder, { recursive: true })
+	}
+})
+
+test('leaves beta one cook and the recipes everyone can search', async ({
+	db,
+}) => {
+	await db.execute(
+		sql`delete from "user"; delete from recipes; delete from meal_tags`,
+	)
+	await db.execute(seed)
+
+	const script = await readFile(
+		join(import.meta.dirname, 'only-mine.sql'),
+		'utf8',
+	)
+
+	const client = await db.$client.connect()
+
+	try {
+		// A page only they have, and what its recipe was tagged.
+		await client.query(`
+			insert into recipes (id, user_id, title, source_url, created_at)
+				values ('theirs', 'them', 'hidden', 'https://example.com/hidden-page', now());
+			insert into meal_tags (key, meal, model, tagged_at)
+				values ('https://example.com/hidden-page', true, 'm', now())`)
+
+		const keep = (cook: string) =>
+			client.query(`select set_config('cocochef.account', $1, false)`, [cook])
+
+		await keep('nobody')
+		await expect(client.query(script)).rejects.toThrow('no such cook')
+		await keep('me')
+		await client.query(script)
+
+		const { rows: tables } = await client.query<{ name: string }>(
+			`select table_name as name from information_schema.tables
+			where table_schema = 'public'`,
+		)
+
+		const left: string[] = []
+
+		for (const { name } of tables) {
+			const { rows } = await client.query<{ row: string }>(
+				`select to_jsonb(t)::text as row from "${name}" t`,
+			)
+
+			left.push(...rows.map(({ row }) => `${name} ${row}`))
+		}
+
+		// A page's recipe is everyone's, whoever brought it.
+		const others = left.filter((row) => !row.includes('"hidden-web"'))
+
+		expect(others.join('\n')).not.toMatch(/hidden|them|secret/)
+		expect(
+			await db.execute(sql`select id from recipes order by id`),
+		).toMatchObject({
+			rows: [
+				{ id: 'copy' },
+				{ id: 'hidden-web' },
+				{ id: 'mine' },
+				{ id: 'web' },
+			],
+		})
+		expect(
+			left.filter((row) => /^(pantry|grocery)_items /.test(row)),
+		).toHaveLength(2)
+	} finally {
+		client.release(true)
 	}
 })

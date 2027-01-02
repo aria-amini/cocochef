@@ -54,6 +54,7 @@ export const useWaiting = () =>
 
 type Part =
 	| 'account'
+	| 'cooking'
 	| 'groceries'
 	| 'pantry'
 	| 'plans'

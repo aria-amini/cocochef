@@ -490,11 +490,19 @@ export function useFoodMarks(recipeId: string, shop: RecipeShop) {
 	}
 
 	// Not used this time: off the list, if it's still to buy, and not asked for
-	// again. A line another recipe wants too stays for that one. Undo puts it back
-	// as it was.
+	// again. A line another recipe wants too stays for that one, and one that's also
+	// for another of this recipe's foods stays as it is. Undo puts it back as it was.
 	const leaveOut = (row: Row) =>
 		changeSkip(row, true, async () => {
-			const was = row.onList?.inCart ? undefined : row.onList
+			const still = shop.rows.some(
+				(each) =>
+					each.line !== row.line &&
+					!!row.onList &&
+					each.onList?.id === row.onList.id &&
+					!isSkipped(each),
+			)
+
+			const was = row.onList?.inCart || still ? undefined : row.onList
 
 			if (was)
 				await inTurn(async () => {

@@ -1081,6 +1081,25 @@ describe('recipe detail', () => {
 		expect(planState.plans.get('recipe-1')?.skipped).toEqual([])
 	})
 
+	test('keeps a line on the list that another of its foods still needs', async () => {
+		if (!recipeState.recipe) throw new Error('recipe was not seeded')
+		recipeState.recipe.ingredients = ['2 yellow onions, diced', '1 small onion']
+		pantryState.items = [kept('salt')]
+		groceryWaiting.items = [{ ...ribs(), id: 'onions', text: '3 onions' }]
+		picked()
+
+		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
+
+		await tap(screen.getByRole('button', { name: 'not buying onion' }))
+		await page
+			.getByRole('button', { name: 'not using it in this recipe' })
+			.click()
+		await expect
+			.poll(() => planState.plans.get('recipe-1')?.skipped)
+			.toEqual(['1 small onion'])
+		expect(groceryWaiting.items.map((item) => item.id)).toEqual(['onions'])
+	})
+
 	test('leaves out both of two foods when the second is asked before the first lands', async () => {
 		if (!recipeState.recipe) throw new Error('recipe was not seeded')
 		recipeState.recipe.ingredients = ['2 lb short ribs', '1 bunch cilantro']
@@ -1844,6 +1863,29 @@ describe('recipe detail', () => {
 		expect(updateCalls.calls.at(-1)).toMatchObject({
 			ingredients: ['1 tbsp miso', '200 g pasta'],
 		})
+	})
+
+	test('takes the only line of the main card out and back in one move', async () => {
+		if (!recipeState.recipe) throw new Error('recipe was not seeded')
+		recipeState.recipe.ingredients = ['200 g pasta', '## sauce', '1 tbsp miso']
+
+		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
+
+		await openEditor(screen)
+
+		const handle = screen.getByRole('button', {
+			name: 'Move ingredient 1, 200 g pasta',
+		})
+
+		await expect.element(handle).toBeVisible()
+		handle.element().focus()
+		await userEvent.keyboard('[Space]')
+		await userEvent.keyboard('[ArrowDown]')
+		await expect.element(screen.getByText(/first in sauce/)).toBeInTheDocument()
+		await userEvent.keyboard('[ArrowUp]')
+		await expect
+			.element(screen.getByText(/first in main ingredients/))
+			.toBeInTheDocument()
 	})
 
 	test('keeps a section with lines from saving until it has a name', async () => {

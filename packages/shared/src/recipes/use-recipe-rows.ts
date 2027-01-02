@@ -89,8 +89,7 @@ export function useRecipeRows(
 			const standing = food && kitchen.standing(food)
 
 			const leftOut =
-				!!food &&
-				(cooking ? kitchen.isSkipped(food) : shopping && standing === 'skipped')
+				!!food && (cooking ? kitchen.isSkipped(food) : standing === 'skipped')
 
 			const used = cooking && ticks.checked.has(`i${row.index}`)
 
