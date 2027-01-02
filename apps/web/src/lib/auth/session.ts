@@ -1,6 +1,6 @@
 import { cookHeader } from '@cocochef/shared/utils/cook-header'
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
-import { getRequest } from '@tanstack/react-start/server'
+import { getRequest, setResponseStatus } from '@tanstack/react-start/server'
 
 import { getAuth } from './config'
 
@@ -73,14 +73,18 @@ const changeMadeBy = createServerOnlyFn(() =>
 	getRequest().headers.get(cookHeader),
 )
 
+// Said by the answer's status: of an error, the website gets only the message.
+const answerSignedOut = createServerOnlyFn(() => setResponseStatus(401))
+
 // For anything that saves: recipes, the pantry, the grocery list, cooking.
 export async function requireAccountId(action: string) {
 	const accountId = await getAccountId()
-
 	const madeBy = changeMadeBy()
 
-	if (!accountId || (madeBy && madeBy !== accountId))
-		throw Object.assign(new Error(`sign in to ${action}`), { status: 401 })
+	if (!accountId || (madeBy && madeBy !== accountId)) {
+		answerSignedOut()
+		throw new Error(`sign in to ${action}`)
+	}
 
 	return accountId
 }
