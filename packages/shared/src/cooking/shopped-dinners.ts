@@ -23,7 +23,13 @@ export function shoppedDinners(
 
 		if (!bought || plan.cooking) return []
 
-		const shop = shopFor(plan.recipeId, plan.ingredients, pantry, lines)
+		const shop = shopFor(
+			plan.recipeId,
+			plan.ingredients,
+			pantry,
+			lines,
+			plan.skipped,
+		)
 
 		const ready =
 			!shop.waiting &&

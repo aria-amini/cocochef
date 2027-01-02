@@ -3,6 +3,7 @@ import { groceryLine, shoppingLine } from '../groceries/list'
 import { sameItem } from '../groceries/model'
 import { freshHerb } from '../groceries/packs'
 import {
+	amountOf,
 	ingredientHeading,
 	ingredientSubject,
 } from '../recipes/ingredient-line'
@@ -87,12 +88,26 @@ export function listedIn(listed: readonly { text: string }[]) {
 	const foods = new Set(listed.map((item) => foodKey(item.text)))
 
 	const named = listed.map((item) => ({
+		fresh: freshHerb(item.text),
+		amount: amountOf(item.text),
 		name: ingredientSubject(groceryLine(item.text)),
 	}))
 
-	return (line: string) =>
-		named.length > 0 &&
-		(foods.has(foodKey(line)) || findInPantry(line, named) !== undefined)
+	return (line: string) => {
+		if (!named.length) return false
+
+		if (foods.has(foodKey(line))) return true
+
+		// A jar of thyme isn't the sprigs, nor the sprigs the jar, but "thyme" typed
+		// with no more said is any thyme.
+		const fresh = freshHerb(line)
+
+		const among = named.filter(
+			(item) => item.fresh === fresh || (fresh && !item.amount),
+		)
+
+		return findInPantry(line, among) !== undefined
+	}
 }
 
 // How ready a recipe is to cook, counted as its own page counts it: of the

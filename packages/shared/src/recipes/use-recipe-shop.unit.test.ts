@@ -53,3 +53,17 @@ test('dried thyme is not the bunch on the list', () => {
 			?.elsewhere,
 	).toBeUndefined()
 })
+
+test('a line skipped on its own is not bought with the rest of its food', () => {
+	const lines = ['1 onion, diced', '2 onions, sliced']
+
+	const row = (skipped: string) =>
+		shopFor('a', lines, [], [], [skipped]).rows[0]
+
+	expect(row('2 onions, sliced')).toMatchObject({
+		adds: '1 onion',
+		asks: ['1 onion, diced'],
+	})
+	// The whole food is left out by its first line, and says what it would take.
+	expect(row('1 onion, diced')).toMatchObject({ adds: '3 onion', asks: lines })
+})

@@ -14,7 +14,13 @@ import {
 
 import { groceryCountKey } from '../groceries/added'
 import { groceriesSettled, kitchenChanged } from '../groceries/in-turn'
-import { cookingKey, startAhead, startShown, ticksSettled } from './use-ticks'
+import {
+	cookingKey,
+	startAhead,
+	startLanded,
+	startShown,
+	ticksSettled,
+} from './use-ticks'
 
 export type Plan = {
 	skipped: string[]
@@ -153,7 +159,7 @@ export function usePlanWrites() {
 	const start = (recipeId: string) =>
 		stove(recipeId, true, async () => {
 			await startCook({ data: { recipeId } })
-			startShown(recipeId, false)
+			startLanded(recipeId)
 		})
 
 	// Off the stove for now: still one of the dinners, with its groceries and

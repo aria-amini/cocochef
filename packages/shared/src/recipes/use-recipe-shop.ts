@@ -1,5 +1,6 @@
 import { authClient } from '@/lib/auth/client'
 
+import { usePlan } from '../cooking/use-plans'
 import {
 	addWeights,
 	buyingAmount,
@@ -32,12 +33,16 @@ export function useRecipeShop(
 	recipeId: string,
 	lines: string[],
 	enabled = true,
+	// What's skipped for it, when that's been read already.
+	skipped?: readonly string[],
 ) {
 	const session = authClient.useSession()
 	const signedIn = !!session.data?.user
 	const signedOut = !session.isPending && !signedIn
 	const pantry = usePantry(signedIn && enabled)
 	const list = useGroceryLines(signedIn && enabled)
+
+	const plan = usePlan(recipeId, signedIn && enabled && !skipped)
 
 	const known = signedIn && pantry.isSuccess && list.isSuccess
 
@@ -54,6 +59,7 @@ export function useRecipeShop(
 		lines,
 		kept,
 		list.data ?? [],
+		skipped ?? plan.data?.skipped,
 	)
 
 	// Whether the pantry knows anything yet: until it does, a recipe can't
@@ -111,12 +117,20 @@ function lineFor<Line extends { text: string; name: string }>(
 	)?.item
 }
 
+// Which lines of a row are skipped. Skipping a row skips every line folded into
+// it. A line skipped on its own, before it was folded, is skipped alone.
+const skippedOf = (group: readonly string[], skipped: readonly string[]) =>
+	group[0] !== undefined && skipped.includes(group[0])
+		? group
+		: group.filter((each) => skipped.includes(each))
+
 // The same, from a pantry and a list already read.
 export function shopFor(
 	recipeId: string,
 	lines: string[],
 	kept: Kept,
 	list: Listed,
+	skipped: readonly string[] = [],
 ) {
 	const named = list.map((item) => ({
 		...item,
@@ -138,8 +152,16 @@ export function shopFor(
 		item.recipes.some((recipe) => recipe.id === recipeId),
 	)
 
-	const rows = foodGroups(lines).flatMap((asks) => {
-		const [line = ''] = asks
+	const rows = foodGroups(lines).flatMap((group) => {
+		const [line = ''] = group
+		const without = skippedOf(group, skipped)
+
+		// A row skipped whole still says what it would take.
+		const asks =
+			without.length === group.length
+				? group
+				: group.filter((each) => !without.includes(each))
+
 		const status = lineStatus(line, kept, waitingTexts)
 
 		if (!status) return []
@@ -238,13 +260,9 @@ export function wantedBy(
 
 		if (!plan) return undefined
 
-		// Skipping a row skips every line folded into it. A line skipped on its own,
-		// before it was folded, is skipped alone.
 		const skipped = new Set(
-			foodGroups(plan.ingredients).flatMap((asks) =>
-				asks[0] !== undefined && plan.skipped.includes(asks[0])
-					? asks
-					: asks.filter((each) => plan.skipped.includes(each)),
+			foodGroups(plan.ingredients).flatMap((group) =>
+				skippedOf(group, plan.skipped),
 			),
 		)
 

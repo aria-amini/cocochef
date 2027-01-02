@@ -67,6 +67,14 @@ export function startShown(recipeId: string, starting: boolean) {
 	queueFor(recipeId).starting = starting
 }
 
+// The start landed, so a tick waiting behind it has no need to start it again.
+export function startLanded(recipeId: string) {
+	const queue = queueFor(recipeId)
+
+	queue.starting = false
+	queue.started = true
+}
+
 // Puts a recipe on the stove or takes it off, after the ticks made before and
 // ahead of any made meanwhile, which the server takes only once it's there.
 export function startAhead(recipeId: string, send: () => Promise<void>) {
