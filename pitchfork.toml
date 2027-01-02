@@ -3,8 +3,12 @@
 # The daemon namespace derives from the directory name, so each jj workspace
 # gets isolated daemons with its own ports from mise run bootstrap.
 
+# Daemons name the project's own `vp` by path. Where Pitchfork can't find mise it
+# ignores `mise = true`, and a bare `vp` is then the machine's latest, which
+# refuses to run with this project's packages.
+
 [daemons.dev]
-run = 'cd apps/web && APP_PORT="$PORT" exec vp dev --strictPort'
+run = 'cd apps/web && APP_PORT="$PORT" exec node_modules/.bin/vp dev --strictPort'
 mise = true
 auto = ["start", "stop"]
 retry = 3
@@ -26,7 +30,7 @@ ready_cmd = { run = 'curl -fsS http://127.0.0.1:8092/status > /dev/null', timeou
 # `tailscale funnel --bg --https=10000 http://127.0.0.1:8790`. The site finds it
 # through IMPORT_RELAY_URL and IMPORT_RELAY_TOKEN. The token lives outside the repo.
 [daemons.relay]
-run = 'cd apps/web && vp build --config vite.relay.config.ts && IMPORT_RELAY_TOKEN_FILE="$HOME/.config/dutch-oven/import-relay-token" IMPORT_RELAY_PORT=8790 exec node .relay/import-relay.mjs'
+run = 'cd apps/web && node_modules/.bin/vp build --config vite.relay.config.ts && IMPORT_RELAY_TOKEN_FILE="$HOME/.config/dutch-oven/import-relay-token" IMPORT_RELAY_PORT=8790 exec node .relay/import-relay.mjs'
 mise = true
 retry = 3
 ready_cmd = { run = 'curl -fsS http://127.0.0.1:8790/health > /dev/null', timeout = "30s" }
