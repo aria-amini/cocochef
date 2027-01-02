@@ -61,11 +61,10 @@ export function NextForRecipe({
 				<TextButton onPress={sheet.openSheet}>
 					{`add ${missing} more to groceries`}
 				</TextButton>
-			) : (
-				<TextButton lead="or " onPress={start}>
-					start cooking
-				</TextButton>
-			)}
+			) : null}
+			<TextButton lead="or " onPress={start}>
+				start cooking
+			</TextButton>
 			{sheet.open ? <LookOver sheet={sheet} /> : null}
 		</View>
 	)

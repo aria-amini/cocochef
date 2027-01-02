@@ -1,4 +1,4 @@
-import { foodOf } from '../pantry/foods'
+import { catalogName, foodOf } from '../pantry/foods'
 import { ingredientCategory } from '../recipes/ingredient-groups'
 import { amountOf } from '../recipes/ingredient-line'
 
@@ -86,7 +86,7 @@ const garnish = 0.1
 
 function packOf(line: string) {
 	const food = foodOf(line)
-	const own = food && packs.get(food.name)
+	const own = food && packs.get(catalogName(food))
 
 	if (own) return own
 

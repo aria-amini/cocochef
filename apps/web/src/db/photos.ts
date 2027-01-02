@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import {
 	BucketAlreadyOwnedByYou,
 	CreateBucketCommand,
+	DeleteObjectCommand,
 	GetObjectCommand,
 	paginateListObjectsV2,
 	PutObjectCommand,
@@ -85,6 +86,9 @@ export function bucket(env: Record<string, string | undefined>) {
 					ContentType: type,
 				}),
 			)
+		},
+		async remove(key: string) {
+			await client.send(new DeleteObjectCommand({ Bucket, Key: key }))
 		},
 	}
 }

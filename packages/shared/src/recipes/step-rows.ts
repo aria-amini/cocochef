@@ -135,7 +135,12 @@ export function splitStep(
 
 	if (!before)
 		return {
-			rows: [...rows.slice(0, index), next, ...rows.slice(index)],
+			rows: [
+				...rows.slice(0, index),
+				next,
+				{ ...row, text: row.text.slice(end) },
+				...rows.slice(index + 1),
+			],
 			caret,
 		}
 

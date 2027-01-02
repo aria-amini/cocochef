@@ -2,7 +2,8 @@
 // and mise-tasks/beta-refresh.sh, which pass their `railway ssh` options along:
 //
 //   node mise-tasks/photos.ts account   the admin's own, to this machine
-//   node mise-tasks/photos.ts beta      everyone's, to beta's bucket
+//   node mise-tasks/photos.ts beta      the same to beta's bucket, which then
+//                                       holds no one else's
 //
 // Production's bucket is only ever a source, which copyMissing can't write to.
 import { execFileSync } from 'node:child_process'
@@ -39,17 +40,18 @@ function settings(environment: 'production' | 'beta') {
 
 const production = settings('production')
 
+const admin = production.ADMIN_USER_ID
+
+if (!admin) throw new Error('Production names no admin.')
+
+const mine = (key: string) =>
+	key.startsWith(`recipes/${admin}-`) || key.startsWith(`avatars/${admin}-`)
+
 if (action === 'account') {
-	const admin = production.ADMIN_USER_ID
-
-	if (!admin) throw new Error('Production names no admin.')
-
 	const copied = await copyMissing(
 		bucket(production),
 		folder(accountPhotos),
-		(key) =>
-			key.startsWith(`recipes/${admin}-`) ||
-			key.startsWith(`avatars/${admin}-`),
+		mine,
 	)
 
 	console.log(`Saved ${copied} new photos of the admin's.`)
@@ -59,9 +61,15 @@ if (action === 'account') {
 	if (beta.AWS_S3_BUCKET_NAME === production.AWS_S3_BUCKET_NAME)
 		throw new Error("Beta's bucket is production's.")
 
-	const copied = await copyMissing(bucket(production), bucket(beta))
+	const storage = bucket(beta)
+	const copied = await copyMissing(bucket(production), storage, mine)
+	const others = (await storage.list()).filter((key) => !mine(key))
 
-	console.log(`Copied ${copied} photos to beta.`)
+	for (const key of others) await storage.remove(key)
+
+	console.log(
+		`Copied ${copied} of the admin's photos to beta, and removed ${others.length} that weren't.`,
+	)
 } else {
 	throw new Error('Say `account` or `beta`.')
 }

@@ -1,5 +1,5 @@
 import { groceryLine } from '@cocochef/shared/groceries/list'
-import { findInPantry, shelfState } from '@cocochef/shared/pantry/foods'
+import { findForRecipe, shelfState } from '@cocochef/shared/pantry/foods'
 import { type Readiness, readinessOf } from '@cocochef/shared/pantry/readiness'
 import { lineStatus } from '@cocochef/shared/pantry/status'
 import {
@@ -130,7 +130,7 @@ export async function kitchenStock(recipeIds: string[]) {
 		})
 
 		const used = food.flatMap((line) => {
-			const item = findInPantry(line, kept)
+			const item = findForRecipe(line, kept)
 
 			return item && item.level !== 'out' ? [item] : []
 		})
