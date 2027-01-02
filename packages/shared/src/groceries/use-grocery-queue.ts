@@ -11,7 +11,7 @@ import { groceryChanges, kitchenChanged } from './in-turn'
 // even if the app was closed between, and then reads the kitchen again.
 export function useGroceryQueue() {
 	const client = useQueryClient()
-	const owner = authClient.useSession().data?.user.id
+	const session = authClient.useSession().data
 
 	useEffect(
 		() =>
@@ -25,13 +25,20 @@ export function useGroceryQueue() {
 					plansKey,
 				])
 					void client.invalidateQueries({ queryKey })
+
+				// Home's dinners go by what's in the kitchen.
+				void client.invalidateQueries({
+					queryKey: ['dinner-rows'],
+					exact: true,
+				})
 			}),
 		[client],
 	)
 
 	useEffect(() => {
-		if (owner) groceryChanges.open(owner)
-	}, [owner])
+		// Signed in anew, the same cook's are taken up again.
+		if (session) groceryChanges.open(session.user.id)
+	}, [session])
 
 	// The phone app says by itself when it's opened again.
 	useEffect(() => {

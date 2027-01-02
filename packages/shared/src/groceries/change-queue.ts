@@ -221,7 +221,11 @@ export function createChangeQueue<Change, Result>({
 			return false
 		}
 
-		if (line[0] !== item) return true
+		if (line[0] !== item) {
+			unkeep(item.key)
+
+			return true
+		}
 
 		failures = 0
 		land(item)
@@ -263,6 +267,26 @@ export function createChangeQueue<Change, Result>({
 
 	function retry() {
 		if (line.length) void pump()
+	}
+
+	// Someone else may be signing in here, as when a session ran out. What's kept
+	// on the device waits for its own cook.
+	function leave() {
+		owner = undefined
+		clearTimeout(timer)
+
+		for (const item of line) {
+			if ('settle' in item) item.settle('refused')
+			// The first is running already, and will say how it went.
+			else if (item !== line[0]) item.fail(new Error('signed out'))
+		}
+
+		line = []
+		failures = 0
+		behind = false
+		state = none
+		show({})
+		settleIdle()
 	}
 
 	return {
@@ -326,6 +350,8 @@ export function createChangeQueue<Change, Result>({
 		open: (next: string) => {
 			if (owner === next) return
 
+			if (owner) leave()
+
 			owner = next
 
 			const found = keysUnder(prefix(next)).flatMap((key) => {
@@ -349,26 +375,14 @@ export function createChangeQueue<Change, Result>({
 			void pump()
 		},
 
+		leave,
+
 		// Signed out: the next cook here mustn't send this one's.
 		forget: () => {
-			clearTimeout(timer)
-
-			for (const item of line) {
-				if ('settle' in item) item.settle('refused')
-				// The first is running already, and will say how it went.
-				else if (item !== line[0]) item.fail(new Error('signed out'))
-			}
-
 			// Whoever's they are: a sign-out cut short is finished when the app is
 			// next opened, before it knows whose.
 			keysUnder(`${name}:`).forEach(unkeep)
-			owner = undefined
-			line = []
-			failures = 0
-			behind = false
-			state = none
-			show({})
-			settleIdle()
+			leave()
 		},
 	}
 }

@@ -43,6 +43,12 @@ export function EditLine({
 		onChange(amount ? withAmount(amount.quantity, amount.unit, next) : next)
 	}
 
+	const step = (by: 1 | -1) => {
+		const next = stepShopping(item.text, by)
+
+		if (next.length <= groceryTextMax) onChange(next)
+	}
+
 	// Going straight to another row takes this one away without a blur.
 	const leave = useRef(commit)
 
@@ -67,7 +73,8 @@ export function EditLine({
 					commit()
 					onDone()
 				}}
-				maxLength={groceryTextMax}
+				// The amount goes in front of it.
+				maxLength={groceryTextMax - (item.text.length - name.length)}
 				autoCapitalize="none"
 				returnKeyType="done"
 				className="text-foreground min-h-11 self-stretch text-xl font-semibold"
@@ -78,7 +85,7 @@ export function EditLine({
 					size={14}
 					label={`less ${name}`}
 					disabled={!amount}
-					onPress={() => onChange(stepShopping(item.text, -1))}
+					onPress={() => step(-1)}
 				/>
 				<Pressable
 					accessibilityRole="button"
@@ -98,7 +105,7 @@ export function EditLine({
 					icon={PlusIcon}
 					size={14}
 					label={`more ${name}`}
-					onPress={() => onChange(stepShopping(item.text, 1))}
+					onPress={() => step(1)}
 				/>
 			</View>
 		</View>

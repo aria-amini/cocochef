@@ -77,11 +77,11 @@ function Home({ now }: { now: Now }) {
 		refresh,
 	})
 
-	const { title, reason, all, dishes, failed, showMore } = dinners
+	const { title, reason, all, dishes, lotsRead, failed, showMore } = dinners
 
 	const scrolled = useMoreAsScrolled(
 		showMore,
-		`${reason} ${dishes.length} ${dinners.loading}`,
+		`${reason} ${dishes.length} ${lotsRead} ${dinners.loading}`,
 	)
 
 	const pull = usePull(refresh)

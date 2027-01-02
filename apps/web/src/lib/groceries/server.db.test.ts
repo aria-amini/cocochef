@@ -6,7 +6,7 @@ import {
 } from '@tests/support/fixtures/db'
 import { eq } from 'drizzle-orm'
 
-import { recipes, user } from '@/db/schema'
+import { pantryItems, recipes, user } from '@/db/schema'
 import { finishCookForUser, getPlanForUser } from '@/lib/cooking/plans'
 import {
 	createPantryItemsForUser,
@@ -329,6 +329,15 @@ describe('groceries', () => {
 			[{ id, text: 'milk', recipeIds: [recipeId] }],
 			db,
 		)
+		// Nor by a second line for the same food, which goes by the first's id.
+		await addGroceriesForUser(
+			otherId,
+			[
+				{ id, text: 'milk' },
+				{ text: 'MILK', recipeIds: [recipeId] },
+			],
+			db,
+		)
 
 		const list = await listGroceriesForUser(userId, db)
 
@@ -532,9 +541,15 @@ describe('groceries', () => {
 					?.recipes.map((r) => r.title),
 			).toEqual(['pasta'])
 
-			// Asked twice, it does not put the lines back twice.
+			// Asked twice, it does not put the lines back twice, nor undo what
+			// happened to the pantry since.
+			await db
+				.update(pantryItems)
+				.set({ level: 'plenty' })
+				.where(eq(pantryItems.userId, userId))
 			await restoreCartForUser(userId, undo, db)
 			expect(await listGroceriesForUser(userId, db)).toHaveLength(2)
+			expect(await levelOf(db, userId, 'garlic')).toBe('plenty')
 		})
 
 		test('still knows which recipe made a line once a put-away is taken back', async ({
