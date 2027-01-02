@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test'
 
 import {
+	findForRecipe,
 	findInPantry,
 	foodOf,
 	keptOnHand,
@@ -28,6 +29,29 @@ describe('foodOf', () => {
 		// The name a tick gives the pantry is read back as the same food.
 		for (const name of ['dried porcini mushrooms', 'pearl onions'])
 			expect(named(name)).toBe(name)
+	})
+
+	test.each([
+		['1 ½ cups arborio rice', 'arborio rice'],
+		['300g risotto rice', 'arborio rice'],
+		['1 cup arborio', 'arborio rice'],
+		['1 cup carnaroli rice', 'carnaroli rice'],
+		['1 cup arborio or carnaroli rice', 'arborio rice'],
+		['2 cups basmati rice, rinsed', 'basmati rice'],
+		['2 cups long-grain rice, such as basmati or jasmine', 'rice'],
+		['2 cups white rice', 'rice'],
+		['1 cup brown rice', 'brown rice'],
+		['2 tbsp sushi rice vinegar', 'rice vinegar'],
+	])('reads the rice in "%s" as %s', (line, name) => {
+		expect(foodOf(line)?.name).toBe(name)
+		// The name the pantry keeps is read back as the same food.
+		expect(foodOf(name)?.name).toBe(name)
+	})
+
+	test('keeps arborio as long as any rice', () => {
+		expect(shelfLife('arborio rice', 'grains')).toBe(
+			shelfLife('rice', 'grains'),
+		)
 	})
 
 	test('finds the food a recipe line names', () => {
@@ -105,6 +129,30 @@ describe('neverBuy', () => {
 	])('buys %s', (line) => {
 		expect(neverBuy(line)).toBe(false)
 	})
+})
+
+test('findForRecipe takes a rice that does for the one asked, when it is home', () => {
+	const has = (line: string, ...names: string[]) =>
+		findForRecipe(
+			line,
+			names.map((name) => ({
+				name: name.replace(' (out)', ''),
+				level: name.endsWith('(out)') ? ('out' as const) : ('plenty' as const),
+			})),
+		)?.name
+
+	expect(has('1 cup rice', 'basmati rice')).toBe('basmati rice')
+	expect(has('1 cup rice', 'basmati rice', 'rice')).toBe('rice')
+	expect(has('1 cup rice', 'basmati rice (out)', 'jasmine rice')).toBe(
+		'jasmine rice',
+	)
+	expect(has('1 cup rice', 'rice (out)', 'basmati rice')).toBe('basmati rice')
+	expect(has('1 cup rice', 'rice (out)')).toBe('rice')
+	expect(has('1 cup rice', 'arborio rice')).toBeUndefined()
+	expect(has('1 cup arborio rice', 'rice', 'basmati rice')).toBeUndefined()
+	expect(
+		has('1 cup risotto rice', 'arborio rice (out)', 'carnaroli rice'),
+	).toBe('carnaroli rice')
 })
 
 describe('findInPantry', () => {

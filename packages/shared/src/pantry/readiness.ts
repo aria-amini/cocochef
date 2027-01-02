@@ -7,7 +7,7 @@ import {
 	ingredientSubject,
 } from '../recipes/ingredient-line'
 import { categoryKey } from './catalog'
-import { findInPantry, foodOf } from './foods'
+import { findForRecipe, findInPantry, foodOf } from './foods'
 import { type KeptFood, lineStatus } from './status'
 
 export type Readiness = { home: number; listed: number; total: number }
@@ -82,21 +82,17 @@ export function foodKey(line: string) {
 	return key ?? sameItem(ingredientSubject(groceryLine(line)))
 }
 
-// Whether one of the list's lines is the food a recipe's line asks for.
-export function isListed(line: string, listed: readonly { text: string }[]) {
-	if (!listed.length) return false
+// Tells whether one of the list's lines is the food a recipe's line asks for.
+export function listedIn(listed: readonly { text: string }[]) {
+	const foods = new Set(listed.map((item) => foodKey(item.text)))
 
-	const food = foodKey(line)
+	const named = listed.map((item) => ({
+		name: ingredientSubject(groceryLine(item.text)),
+	}))
 
-	return (
-		listed.some((item) => foodKey(item.text) === food) ||
-		findInPantry(
-			line,
-			listed.map((item) => ({
-				name: ingredientSubject(groceryLine(item.text)),
-			})),
-		) !== undefined
-	)
+	return (line: string) =>
+		named.length > 0 &&
+		(foods.has(foodKey(line)) || findInPantry(line, named) !== undefined)
 }
 
 // How ready a recipe is to cook, counted as its own page counts it: of the
@@ -111,6 +107,7 @@ export function readinessOf(
 	// What the cook is doing without, while it's in progress.
 	skipped: readonly string[] = [],
 ): Readiness | undefined {
+	const isListed = listedIn(listed)
 	const counted = new Set<string>()
 	let home = 0
 	let onIt = 0
@@ -124,9 +121,9 @@ export function readinessOf(
 
 		if (counted.has(food)) continue
 
-		const have = findInPantry(line, kept)
+		const have = findForRecipe(line, kept)
 
-		if (isListed(line, listed)) onIt++
+		if (isListed(line)) onIt++
 		else if (have && have.level !== 'out' && !have.stale) home++
 		// Skipped here, another line may still ask for it.
 		else if (skipped.includes(line)) continue

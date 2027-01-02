@@ -10,7 +10,14 @@ import {
 import { groceryLine } from '../groceries/list'
 import { sameItem } from '../groceries/model'
 import { freshHerb } from '../groceries/packs'
-import { findInPantry, foodOf, isBasic, keptOnHand } from '../pantry/foods'
+import {
+	findForRecipe,
+	findInPantry,
+	foodOf,
+	isBasic,
+	keptOnHand,
+	standInsFor,
+} from '../pantry/foods'
 import { asksFor, foodGroups, foodKey } from '../pantry/readiness'
 import { lineStatus } from '../pantry/status'
 import { useGroceryLines, usePantry } from '../pantry/use-pantry'
@@ -146,7 +153,7 @@ export function shopFor(
 		// recipe's can of tomatoes isn't this one's.
 		const onList = lineFor(line, adds, mine) ?? lineFor(line, adds, carted)
 		const elsewhere = onList ? undefined : lineFor(line, adds, items)
-		const have = findInPantry(line, kept)
+		const have = findForRecipe(line, kept)
 
 		// Salt and the like are home until the cook says they're out.
 		// A fresh herb isn't kept as its dried jar is.
@@ -178,6 +185,8 @@ export function shopFor(
 				// The pantry's item for it, home or not, so the cook can say
 				// it isn't after all.
 				item: have,
+				// What else is home that does for it, as basmati does for rice.
+				standIns: standInsFor(line, kept).filter((item) => item !== have),
 				// Kept on hand, as salt is: one not bought is most likely home.
 				staple: have?.staple ?? keptOnHand(line, ingredientCategory(line)),
 			},

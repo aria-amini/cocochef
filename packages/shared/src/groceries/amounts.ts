@@ -1,5 +1,5 @@
 import { leavesSome } from '../cooking/leftovers'
-import { foodOf } from '../pantry/foods'
+import { catalogName, foodOf } from '../pantry/foods'
 import type { PantryCategory } from '../pantry/model'
 import { ingredientCategory } from '../recipes/ingredient-groups'
 import {
@@ -62,7 +62,7 @@ const unitsByFood = new Map<string, readonly string[]>([
 // The units a line's food is sold in.
 export function shoppingUnitsFor(line: string): readonly string[] {
 	const food = foodOf(line)
-	const own = food && unitsByFood.get(food.name)
+	const own = food && unitsByFood.get(catalogName(food))
 
 	if (own) return own
 

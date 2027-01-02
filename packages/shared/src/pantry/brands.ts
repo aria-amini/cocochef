@@ -1,4 +1,4 @@
-import { foodOf } from './foods'
+import { catalogName, foodOf } from './foods'
 
 // Common US brands for the foods a kitchen keeps, offered in a brand field
 // before the cook has named any of their own. A hand-made start, not a
@@ -277,5 +277,5 @@ const brands = new Map<string, readonly string[]>(
 export function commonBrands(name: string): readonly string[] {
 	const food = foodOf(name)
 
-	return (food && brands.get(food.name)) ?? []
+	return (food && brands.get(catalogName(food))) ?? []
 }
