@@ -36,3 +36,7 @@ export const clearedWords = (put: number) =>
 	put
 		? `put ${put} ${put === 1 ? 'food' : 'foods'} in your pantry`
 		: 'cleared your list'
+
+// What was changed with no signal, kept on this device until there is one.
+export const unsentWords = (unsent: number) =>
+	`no signal: ${unsent} ${unsent === 1 ? 'change' : 'changes'} waiting to send`

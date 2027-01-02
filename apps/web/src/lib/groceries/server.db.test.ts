@@ -313,6 +313,54 @@ describe('groceries', () => {
 		expect(milk?.checkedAt).not.toBeNull()
 	})
 
+	test('an add sent again changes nothing, and never marks another cook’s line', async ({
+		db,
+	}) => {
+		const userId = await seedUser(db)
+		const otherId = await seedUser(db)
+		const recipeId = await seedRecipe(db, otherId, 'soup')
+		const id = crypto.randomUUID()
+
+		await addGroceriesForUser(userId, [{ id, text: 'milk' }], db)
+		await setGroceryCheckedForUser(userId, id, true, db)
+		await addGroceriesForUser(userId, [{ id, text: 'milk' }], db)
+		await addGroceriesForUser(
+			otherId,
+			[{ id, text: 'milk', recipeIds: [recipeId] }],
+			db,
+		)
+
+		const list = await listGroceriesForUser(userId, db)
+
+		expect(list).toHaveLength(1)
+		expect(list[0]).toMatchObject({ id, recipes: [] })
+		expect(list[0]?.checkedAt).toBeInstanceOf(Date)
+	})
+
+	test('a clear sent late leaves what was ticked or added since', async ({
+		db,
+	}) => {
+		const userId = await seedUser(db)
+
+		const [milk, eggs] = await addGroceriesForUser(
+			userId,
+			[{ text: 'milk' }, { text: 'eggs' }],
+			db,
+		)
+
+		await setGroceryCheckedForUser(userId, milk!.id, true, db)
+		await setGroceryCheckedForUser(userId, eggs!.id, true, db)
+		await clearCheckedGroceriesForUser(userId, db, [milk!.id])
+
+		const textsLeft = async () =>
+			(await listGroceriesForUser(userId, db)).map((item) => item.text)
+
+		expect(await textsLeft()).toEqual(['eggs'])
+
+		await clearGroceriesForUser(userId, db, [milk!.id])
+		expect(await textsLeft()).toEqual(['eggs'])
+	})
+
 	test('counts only the cook’s items still to buy', async ({ db }) => {
 		const userId = await seedUser(db)
 		const otherId = await seedUser(db)

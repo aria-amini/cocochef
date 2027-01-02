@@ -23,15 +23,21 @@ export async function send(
 		token,
 		body,
 		timeoutMs = defaultTimeoutMs,
+		signal,
 	}: {
 		method?: string
 		token?: string | null
 		body?: unknown
 		timeoutMs?: number
+		// The caller's own way to give up sooner.
+		signal?: AbortSignal | undefined
 	} = {},
 ) {
 	const giveUp = new AbortController()
-	const timer = setTimeout(() => giveUp.abort(), timeoutMs)
+	const stop = () => giveUp.abort()
+	const timer = setTimeout(stop, timeoutMs)
+
+	signal?.addEventListener('abort', stop)
 
 	try {
 		const response = await fetch(`${serverUrl}${path}`, {
@@ -60,6 +66,7 @@ export async function send(
 		)
 	} finally {
 		clearTimeout(timer)
+		signal?.removeEventListener('abort', stop)
 	}
 }
 

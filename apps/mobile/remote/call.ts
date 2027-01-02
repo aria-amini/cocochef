@@ -8,13 +8,14 @@ import { expireToken, readToken } from '~/lib/token'
 const slow = /^(?:import\/|recipes\/(?:im|ex)portRecipes$)/
 
 // Calls one of the website's server functions, at /api/v1/<module>/<name>.
-async function call(path: string, data: unknown) {
+async function call(path: string, data: unknown, signal?: AbortSignal) {
 	const token = readToken()
 
 	const { response, text } = await send(`/api/v1/${path}`, {
 		method: 'POST',
 		token,
 		body: { data },
+		signal,
 		...(slow.test(path) ? { timeoutMs: 60_000 } : {}),
 	})
 
@@ -51,8 +52,8 @@ export const remote = (module: string) =>
 				name === '__esModule'
 					? true
 					: typeof name === 'string'
-						? (options?: { data?: unknown }) =>
-								call(`${module}/${name}`, options?.data)
+						? (options?: { data?: unknown; signal?: AbortSignal }) =>
+								call(`${module}/${name}`, options?.data, options?.signal)
 						: undefined,
 		},
 	)

@@ -8,6 +8,7 @@ import {
 	useInProgress,
 	usePlanWrites,
 } from '@cocochef/shared/cooking/use-plans'
+import { unsentWords } from '@cocochef/shared/groceries/added'
 import { shelved } from '@cocochef/shared/groceries/aisles'
 import {
 	clearAllWords,
@@ -183,6 +184,14 @@ function List({ saved }: { saved: GroceryItem[] }) {
 				keyboardDismissMode="on-drag"
 				refreshControl={usePull(refresh)}
 			>
+				{list.unsent ? (
+					<Text
+						accessibilityLiveRegion="polite"
+						className="text-muted-foreground mb-3 text-sm font-semibold"
+					>
+						{unsentWords(list.unsent)}
+					</Text>
+				) : null}
 				<ReadyToCook dinners={ready} />
 				{list.sortable ? (
 					<SortSwitch sorting={sorting} onSort={list.setSorting} />
