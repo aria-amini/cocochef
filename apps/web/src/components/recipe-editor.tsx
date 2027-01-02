@@ -46,6 +46,7 @@ import { toast } from 'sonner'
 
 import { DeleteRecipeDialog } from '@/components/delete-recipe-dialog'
 import { IngredientListField } from '@/components/ingredient-list-field'
+import { warnGuest } from '@/components/keep-recipe-dialog'
 import { LeaveEditorDialog } from '@/components/leave-editor-dialog'
 import { PasteRecipeDialog } from '@/components/paste-recipe-dialog'
 import {
@@ -110,7 +111,7 @@ export function RecipeEditor({
 	// A whole recipe pasted elsewhere, to sort into this new one.
 	pasted?: string | undefined
 	onImportLink?: (url?: string) => void
-	onDone: (recipeId: string) => void
+	onDone: (recipeId: string) => Promise<void> | void
 }) {
 	const router = useRouter()
 	const navigate = useNavigate()
@@ -190,7 +191,7 @@ export function RecipeEditor({
 	const session = authClient.useSession()
 	const user = session.data?.user
 	// Uploads need a real account, same as avatars.
-	const canAddPhoto = Boolean(user)
+	const canAddPhoto = !!user && !user.isAnonymous
 	const isDraft = !recipe?.finalizedAt
 	const shared = recipe ? !recipe.owned : false
 
@@ -440,7 +441,11 @@ export function RecipeEditor({
 			if (saved.says) toast.success(saved.says)
 			// Saved, so leaving loses nothing.
 			leaving.current = true
-			onDone(saved.id)
+			await onDone(saved.id)
+
+			// A new recipe, or a copy of someone else's, by a cook with no account:
+			// said over its page.
+			if ((!recipe || shared) && !session.isPending && !canAddPhoto) warnGuest()
 		} catch {
 			finishing.current = false
 			setError("couldn't save that — try again")
@@ -494,7 +499,7 @@ export function RecipeEditor({
 	})
 
 	const cancel = () => {
-		if (recipe) onDone(recipe.id)
+		if (recipe) void onDone(recipe.id)
 		else void navigate({ to: '/recipes' })
 	}
 

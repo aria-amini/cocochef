@@ -121,6 +121,18 @@ describe('change queue', () => {
 		expect(world.refused).not.toHaveBeenCalled()
 	})
 
+	test('sends what waits at once when asked, and says if it still can’t', async () => {
+		const queue = openApp()
+
+		world.signal = false
+		await queue.add('a')
+		expect(await queue.drain()).toBe(false)
+
+		world.signal = true
+		expect(await queue.drain()).toBe(true)
+		expect(world.sent).toEqual(['a'])
+	})
+
 	test('takes up what was left when the app was closed, for that cook only', async () => {
 		world.signal = false
 

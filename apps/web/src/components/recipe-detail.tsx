@@ -9,15 +9,16 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
 import { useHideTabBar } from '@/components/app-nav'
-import { useEditShared } from '@/components/edit-shared-button'
 import { BackBar, BackLink, BackToSearch } from '@/components/page'
 import { EditorPending } from '@/components/page-pending'
 import { RecipeMenu } from '@/components/recipe-menu'
 import { RecipeReader } from '@/components/recipe-reader'
 import { RecipeSharing } from '@/components/recipe-sharing'
 import { SaveRecipeButton } from '@/components/save-recipe-button'
+import { SignInDialog } from '@/components/sign-in-dialog'
 import { authClient } from '@/lib/auth/client'
 import { getRecipe } from '@/lib/recipes/server'
+import { useEditShared } from '@/lib/recipes/use-edit-shared'
 import { getMyRecipeShare } from '@/lib/sharing/server'
 import { shareLink } from '@/lib/utils/share-link'
 import { cn } from '@/lib/utils/ui'
@@ -98,12 +99,13 @@ export function RecipeDetail({ recipe }: { recipe: Recipe }) {
 								// An edit the address asked for leaves that entry, so going
 								// back or reloading does not open the editor again; a
 								// published recipe goes back to its readable page.
-								if (recipeId !== recipe.id || editRequested)
-									void navigate({
-										to: '/recipes/$recipeId',
-										params: { recipeId },
-										replace: editRequested,
-									})
+								return recipeId !== recipe.id || editRequested
+									? navigate({
+											to: '/recipes/$recipeId',
+											params: { recipeId },
+											replace: editRequested,
+										})
+									: undefined
 							}}
 						/>
 					</Suspense>
@@ -160,7 +162,8 @@ function RecipeTools({
 }) {
 	const [sharing, setSharing] = useState(false)
 	const { publicPath } = recipe
-	const shared = useEditShared({ recipeId: recipe.id, onEdit })
+	const editShared = useEditShared({ recipeId: recipe.id, onEdit })
+	const isGuest = authClient.useSession().data?.user.isAnonymous
 
 	return (
 		<>
@@ -177,8 +180,7 @@ function RecipeTools({
 								key: 'edit',
 								label: 'edit a copy',
 								icon: PencilSimple,
-								onSelect: shared.edit,
-								disabled: shared.pending,
+								onSelect: editShared,
 							},
 					...(recipe.owned && recipe.finalizedAt
 						? [
@@ -213,8 +215,10 @@ function RecipeTools({
 						: []),
 				]}
 			/>
-			{recipe.owned ? null : shared.dialog}
-			{recipe.owned && recipe.finalizedAt ? (
+			{/* It goes out under the cook's name, which a guest has yet to give. */}
+			{isGuest ? (
+				<SignInDialog open={sharing} onOpenChange={setSharing} />
+			) : recipe.owned && recipe.finalizedAt ? (
 				<RecipeSharing
 					recipe={recipe}
 					open={sharing}

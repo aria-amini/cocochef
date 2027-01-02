@@ -27,8 +27,7 @@ import { amountOf, ingredientSubject, withAmount } from './ingredient-line'
 
 // What the kitchen and the list say of a recipe's food: each food, and
 // whether it's home, on the list for this recipe, or on it for another.
-// Signed out, nothing is known, and the recipe can only offer to shop once
-// the cook has an account.
+// A visitor's kitchen is an empty one, so they shop and cook like anyone.
 export function useRecipeShop(
 	recipeId: string,
 	lines: string[],
@@ -37,20 +36,18 @@ export function useRecipeShop(
 	skipped?: readonly string[],
 ) {
 	const session = authClient.useSession()
-	const signedIn = !!session.data?.user
-	const signedOut = !session.isPending && !signedIn
-	const pantry = usePantry(signedIn && enabled)
-	const list = useGroceryLines(signedIn && enabled)
+	// Until it's known whose kitchen it is, nothing is asked of it.
+	const ready = !session.isPending
+	const pantry = usePantry(ready && enabled)
+	const list = useGroceryLines(ready && enabled)
 
-	const plan = usePlan(recipeId, signedIn && enabled && !skipped)
+	const plan = usePlan(recipeId, ready && enabled && !skipped)
 
-	const known = signedIn && pantry.isSuccess && list.isSuccess
+	const known = ready && pantry.isSuccess && list.isSuccess
 
 	// Still finding out what's home. A read that failed is done, with nothing
 	// known.
-	const reading =
-		enabled &&
-		(session.isPending || (signedIn && (pantry.isPending || list.isPending)))
+	const reading = enabled && (!ready || pantry.isPending || list.isPending)
 
 	const kept = pantry.data ?? []
 
@@ -67,8 +64,7 @@ export function useRecipeShop(
 	const stocked = kept.length > 0
 
 	return {
-		signedIn,
-		signedOut,
+		ready,
 		known,
 		reading,
 		rows,

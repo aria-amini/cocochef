@@ -8,6 +8,7 @@
 		"build": "vp run @cocochef/web#build",
 		"start": "vp run @cocochef/web#start",
 		"check": "vp check",
+		"verify": "mise-tasks/verify.sh",
 		"test": "vp run @cocochef/web#test",
 		"test:unit": "vp run @cocochef/web#test:unit",
 		"test:server": "vp run @cocochef/web#test:server",

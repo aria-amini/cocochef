@@ -7,10 +7,9 @@ import { useNavigate, useRouter } from '@tanstack/react-router'
 import { useId, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
-import { AuthDialog } from '@/components/auth-dialog'
 import { FieldError, primaryActionClassName } from '@/components/recipe-form'
 import { fieldClassName, placeholderClassName } from '@/components/ui/input'
-import { authClient } from '@/lib/auth/client'
+import { startGuest } from '@/lib/auth/guest'
 import { cn } from '@/lib/utils/ui'
 
 // The sites the importer is checked against, and most others.
@@ -53,8 +52,6 @@ export function ImportLinkForm({
 	const router = useRouter()
 	const [value, setValue] = useState(defaultValue)
 	const [invalid, setInvalid] = useState(false)
-	const [authOpen, setAuthOpen] = useState(false)
-	const session = authClient.useSession()
 
 	const imported = useRecipeImport(async (recipe) => {
 		toast.success(`${recipe.title} is on your shelf`)
@@ -76,11 +73,6 @@ export function ImportLinkForm({
 
 	return (
 		<>
-			<AuthDialog
-				open={authOpen}
-				onOpenChange={setAuthOpen}
-				redirect="/recipes"
-			/>
 			<form
 				className="flex flex-col gap-3"
 				onSubmit={(event) => {
@@ -89,8 +81,11 @@ export function ImportLinkForm({
 
 					setInvalid(!url)
 
-					if (url && !session.data?.user) setAuthOpen(true)
-					else if (url) void imported.save(url, { keep: true })
+					if (url)
+						// Failed, the import says it couldn't be kept.
+						void startGuest()
+							.catch(() => undefined)
+							.then(() => imported.save(url, { keep: true }))
 				}}
 			>
 				<label htmlFor={id} className="text-sm font-semibold">

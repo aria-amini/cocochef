@@ -6,9 +6,9 @@ import { useTicks } from './use-ticks'
 
 // Whether a recipe is one of the cook's dinners and on the stove, and the
 // quieter ways to change that: taken off, and stopped partway.
-export function useDinner(recipeId: string, signedIn: boolean) {
-	const plan = usePlan(recipeId, signedIn)
-	const { cooking } = useTicks(recipeId, signedIn)
+export function useDinner(recipeId: string, ready: boolean) {
+	const plan = usePlan(recipeId, ready)
+	const { cooking } = useTicks(recipeId, ready)
 	const plans = usePlanWrites()
 
 	const failed = () => toast.error("couldn't save that — try again")

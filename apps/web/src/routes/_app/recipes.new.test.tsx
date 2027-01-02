@@ -1,4 +1,4 @@
-import { getAuthMocks, setMockSession } from '@tests/support/mocks/browser'
+import { setMockSessionPending } from '@tests/support/mocks/browser'
 import { renderRoute } from '@tests/support/render/route'
 import { expectIsolatedScreenshot } from '@tests/support/screenshot'
 import { beforeEach, describe, expect, test, vi } from 'vite-plus/test'
@@ -74,8 +74,7 @@ vi.mock('@/lib/recipes/server', async (importOriginal) => ({
 	deleteRecipes: () => Promise.resolve({ removed: 0 }),
 	removeSavedRecipe: () => Promise.resolve(null),
 	saveRecipe: () => Promise.resolve(null),
-	listShelf: () =>
-		Promise.resolve({ recipes: [], signedIn: true, inProgress: [] }),
+	listShelf: () => Promise.resolve({ recipes: [], inProgress: [] }),
 	getRecipe: () => Promise.resolve(online.recipe),
 	createRecipe: async ({ data }: { data: Saved }) => {
 		state.created.push(data)
@@ -129,55 +128,60 @@ describe('write a recipe', () => {
 		sentry.captureException.mockClear()
 	})
 
-	test('keeps a pasted recipe through account creation', async () => {
+	test('sorts a pasted recipe for a visitor, once', async () => {
 		const { screen, router } = await renderRoute({ path: '/recipes' })
 		const pasted = 'Soup\ningredients\n1 onion\nmethod\n1. simmer'
 		await router.navigate({ to: '/recipes/new', state: { pasted } })
-		await expect
-			.element(screen.getByRole('dialog', { name: 'create an account' }))
-			.toBeVisible()
-		expect(router.state.location.state.pasted).toBe(pasted)
-		getAuthMocks().signUpEmail.mockImplementationOnce(async () => {
-			setMockSession(testSession)
 
-			return { error: null }
-		})
-		const signup = screen.getByRole('dialog', { name: 'create an account' })
-		await signup.getByLabelText('name').fill('Test User')
-		await signup.getByLabelText('email').fill('test@example.com')
-		await signup.getByLabelText('password').fill('password123')
-		await signup
-			.getByRole('button', { name: 'create account', exact: true })
-			.click()
 		await expect
 			.element(screen.getByRole('textbox', { name: 'name' }))
 			.toHaveValue('Soup')
 		await expect
 			.element(screen.getByRole('textbox', { name: 'Step 1' }))
 			.toHaveValue('simmer')
+		// Going back to it, or reloading, starts blank.
+		await expect.poll(() => router.state.location.state.pasted).toBeUndefined()
 	})
 
-	test('restores a pasted recipe after an external sign-in navigation', async () => {
-		const first = await renderRoute({ path: '/recipes' })
-		const pasted = 'Soup\ningredients\n1 onion\nmethod\n1. simmer'
-		await first.router.navigate({ to: '/recipes/new', state: { pasted } })
-		await expect.poll(() => sessionStorage.getItem('recipe-paste')).toBe(pasted)
+	const guest = {
+		...testSession,
+		user: { ...testSession.user, isAnonymous: true },
+	}
 
-		await first.screen.unmount()
+	test.each([
+		{ cook: 'a visitor', session: null, warned: true },
+		{ cook: 'a guest', session: guest, warned: true },
+		{ cook: 'an account', session: testSession, warned: false },
+	])(
+		'tells $cook where a new recipe is kept: $warned',
+		async ({ session, warned }) => {
+			const { screen, router } = await renderRoute({
+				path: '/recipes/new',
+				...(session && { session }),
+			})
 
-		const next = await renderRoute({
-			path: '/recipes/new',
-			session: testSession,
-		})
+			await screen.getByRole('textbox', { name: 'name' }).fill('Toast')
+			await screen.getByRole('button', { name: 'save', exact: true }).click()
+			await expect
+				.poll(() => router.state.location.pathname)
+				.not.toBe('/recipes/new')
 
-		await expect
-			.element(next.screen.getByRole('textbox', { name: 'name' }))
-			.toHaveValue('Soup')
-		await expect
-			.element(next.screen.getByRole('textbox', { name: 'Step 1' }))
-			.toHaveValue('simmer')
-		await expect.poll(() => sessionStorage.getItem('recipe-paste')).toBeNull()
-	})
+			const warning = screen.getByRole('dialog', {
+				name: 'only saved in this browser',
+			})
+
+			if (!warned) {
+				await expect.element(warning).not.toBeInTheDocument()
+
+				return
+			}
+
+			await warning.getByRole('button', { name: 'create an account' }).click()
+			await expect
+				.element(screen.getByRole('dialog', { name: 'create an account' }))
+				.toBeVisible()
+		},
+	)
 
 	test('starts on a blank recipe with the name focused', async () => {
 		const { screen } = await renderRoute({
@@ -1159,15 +1163,15 @@ describe('write a recipe', () => {
 			.toBe('recipes/user-1-photo')
 	})
 
-	test('asks a signed-out visitor to create an account before writing', async () => {
-		const { screen } = await renderRoute({ path: '/recipes/new' })
+	test('keeps what a visitor typed when their session is asked for again', async () => {
+		const { screen, router } = await renderRoute({ path: '/recipes/new' })
+		const name = screen.getByRole('textbox', { name: 'name' })
 
-		await expect
-			.element(screen.getByRole('dialog', { name: 'create an account' }))
-			.toBeVisible()
-		await expect
-			.element(screen.getByRole('textbox', { name: 'original link' }))
-			.not.toBeInTheDocument()
+		await name.fill('soup')
+		setMockSessionPending()
+		await router.navigate({ to: '/recipes/new', search: { title: 'again' } })
+
+		await expect.element(name).toHaveValue('soup')
 	})
 
 	describe('suggested sections', () => {

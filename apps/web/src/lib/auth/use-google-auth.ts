@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 
 import { authClient } from '@/lib/auth/client'
+import { guestSaved } from '@/lib/auth/guest-saved'
 
 export type UseGoogleAuthOptions = {
 	fallbackRedirect: string
@@ -29,6 +30,8 @@ export function useGoogleAuth({ fallbackRedirect }: UseGoogleAuthOptions) {
 		const callbackURL = new URL(safeRedirect, window.location.origin).toString()
 
 		try {
+			await guestSaved()
+
 			const { data, error } = await authClient.signIn.social({
 				provider: 'google',
 				callbackURL,

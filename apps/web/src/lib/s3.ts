@@ -13,7 +13,7 @@ import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { z } from 'zod'
 
 import { serverEnv as env } from '@/env.server'
-import { readSession } from '@/lib/auth/session'
+import { getMemberId } from '@/lib/auth/session'
 
 // Storage settings are optional in development and required in production.
 const storageConfig = z.object({
@@ -154,13 +154,13 @@ export const getAvatarUploadUrl = createServerFn({ method: 'POST' })
 	.handler(({ data }) => createAvatarUploadUrl(data.key))
 
 export const createAvatarUploadUrl = createServerOnlyFn(async (key: string) => {
-	const session = await readSession()
+	const memberId = await getMemberId()
 
-	if (!session) {
+	if (!memberId) {
 		throw new Error('Sign in to upload an avatar')
 	}
 
-	if (!key.startsWith(`avatars/${session.user.id}-`)) {
+	if (!key.startsWith(`avatars/${memberId}-`)) {
 		throw new Error('Invalid avatar key')
 	}
 
@@ -173,13 +173,13 @@ export const getRecipePhotoUploadUrl = createServerFn({
 }).handler(() => createRecipePhotoUpload())
 
 export const createRecipePhotoUpload = createServerOnlyFn(async () => {
-	const session = await readSession()
+	const memberId = await getMemberId()
 
-	if (!session) {
+	if (!memberId) {
 		throw new Error('Sign in to upload a recipe photo')
 	}
 
-	const key = recipePhotoKey(session.user.id)
+	const key = recipePhotoKey(memberId)
 
 	return { key, ...(await signImageUpload(key)) }
 })

@@ -20,10 +20,10 @@ export function useRecipeRows(
 	tracked = true,
 ) {
 	const kitchen = useFoodMarks(recipe.id, shop)
-	const signedIn = tracked && shop.signedIn
-	const ticks = useTicks(recipe.id, signedIn)
-	const dinner = useDinner(recipe.id, signedIn)
-	const cooking = signedIn && ticks.cooking
+	const ready = tracked && shop.ready
+	const ticks = useTicks(recipe.id, ready)
+	const dinner = useDinner(recipe.id, ready)
+	const cooking = ready && ticks.cooking
 	const own = tracked && !cooking
 
 	// While it's being shopped for, what's to buy leads, then what's home and what's

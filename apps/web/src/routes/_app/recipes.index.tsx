@@ -35,20 +35,13 @@ import { ShareRecipes } from '@/components/share-recipes'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { authClient } from '@/lib/auth/client'
-import { signInFirst } from '@/lib/auth/functions'
 import { useKeptMatch } from '@/lib/kept-match'
 import { listShelf, removeSavedRecipe, saveRecipe } from '@/lib/recipes/server'
 import { entryMemory, useEntryOf, useEntryState } from '@/lib/use-entry-state'
 
 export const Route = createFileRoute('/_app/recipes/')({
 	staticData: { header: 'none', ownSearch: true },
-	loader: async ({ location }) => {
-		const shelf = await listShelf()
-
-		if (!shelf.signedIn) throw signInFirst(location)
-
-		return shelf
-	},
+	loader: () => listShelf(),
 	head: () => ({ meta: [{ title: 'recipes · cocochef' }] }),
 	pendingComponent: ShelfPending,
 	component: Recipes,
@@ -128,7 +121,7 @@ function Shelf() {
 	const account = authClient.useSession().data?.user
 	const me = viewerId ?? account?.id
 
-	const meals = useCooked(!!me)
+	const meals = useCooked(true)
 	const cooked = meals.data
 	const { mine, drafts } = shelfSections(recipes, [], me)
 	const written = new Set(drafts)
@@ -136,7 +129,8 @@ function Shelf() {
 	const [kind, setKind] = useEntryState(keptKind, 'all')
 
 	const [sharing, setSharing] = useEntryState(keptSharing, undefined)
-	const toShare = shareable(recipes, me)
+	// A guest has no name for a gallery to go under.
+	const toShare = account?.isAnonymous ? [] : shareable(recipes, me)
 
 	if (sharing)
 		return (

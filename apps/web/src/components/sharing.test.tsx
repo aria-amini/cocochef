@@ -3,6 +3,8 @@ import { renderRoute } from '@tests/support/render/route'
 import { beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 import { page, userEvent } from 'vitest/browser'
 
+import { warnGuest } from './keep-recipe-dialog'
+
 const api = vi.hoisted(() => ({
 	profile: vi.fn(),
 	updateProfile: vi.fn(),
@@ -49,8 +51,7 @@ vi.mock('@/lib/sharing/server', async () => {
 
 vi.mock('@/lib/recipes/server', async (importOriginal) => ({
 	...(await importOriginal<typeof import('@/lib/recipes/server')>()),
-	listShelf: () =>
-		Promise.resolve({ recipes: [], signedIn: true, inProgress: [] }),
+	listShelf: () => Promise.resolve({ recipes: [], inProgress: [] }),
 	// A query's data can't be undefined; an unset recipe is none.
 	getRecipe: async (args: { data: { id: string } }) =>
 		(await api.getRecipe(args)) ?? null,
@@ -218,24 +219,9 @@ describe('sharing', () => {
 
 		const { screen } = await renderRoute({
 			path: '/sites/example.com/pasta',
+			session,
 		})
 
-		await expect
-			.element(screen.getByRole('button', { name: /^save / }))
-			.toBeVisible()
-		getAuthMocks().signUpEmail.mockImplementationOnce(async () => {
-			setMockSession(session)
-
-			return { error: null }
-		})
-		await screen.getByRole('button', { name: /^save / }).click()
-		const signup = screen.getByRole('dialog', { name: 'create an account' })
-		await signup.getByLabelText('name').fill('Cook')
-		await signup.getByLabelText('email').fill('cook@example.com')
-		await signup.getByLabelText('password').fill('password123')
-		await signup
-			.getByRole('button', { name: 'create account', exact: true })
-			.click()
 		await screen.getByRole('button', { name: 'recipe options' }).click()
 		await expect
 			.element(page.getByRole('menuitem', { name: 'open your recipe' }))
@@ -285,28 +271,10 @@ describe('sharing', () => {
 			.toBeVisible()
 	})
 
-	test('lets a signed-out visitor open signup from save', async () => {
-		api.web.mockResolvedValue(recipe)
-
-		const { screen } = await renderRoute({
-			path: '/sites/example.com/pasta',
-		})
-
-		const save = screen.getByRole('button', { name: /^save / })
-		await expect.element(save).toBeEnabled()
-		await save.click()
-		await expect
-			.element(screen.getByRole('dialog', { name: 'create an account' }))
-			.toBeVisible()
-	})
-
 	test('drops pages preloaded as a visitor once the visitor signs up', async () => {
-		api.web.mockResolvedValue(recipe)
 		api.publicRecipe.mockResolvedValue(recipe)
 
-		const { screen, router } = await renderRoute({
-			path: '/sites/example.com/pasta',
-		})
+		const { screen, router } = await renderRoute({ path: '/recipes/new' })
 
 		// A visitor's touch preloads a published recipe's plain page.
 		await router.preloadRoute({
@@ -326,7 +294,8 @@ describe('sharing', () => {
 
 			return { error: null }
 		})
-		await screen.getByRole('button', { name: /^save / }).click()
+		warnGuest()
+		await screen.getByRole('button', { name: 'create an account' }).click()
 		const signup = screen.getByRole('dialog', { name: 'create an account' })
 		await signup.getByLabelText('name').fill('Cook')
 		await signup.getByLabelText('email').fill('cook@example.com')

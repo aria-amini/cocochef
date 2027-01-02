@@ -363,7 +363,7 @@ function useShopTaps(recipeId: string) {
 export function useFoodMarks(recipeId: string, shop: RecipeShop) {
 	const client = useQueryClient()
 	const taps = useShopTaps(recipeId)
-	const plan = usePlan(recipeId, shop.signedIn)
+	const plan = usePlan(recipeId, shop.ready)
 
 	// As just tapped, until the list and the pantry say so too.
 	const [tapped, setTapped] = useState<ReadonlyMap<string, boolean>>(
@@ -651,7 +651,7 @@ export function useReadiness(recipeId: string, shop: RecipeShop) {
 	const [open, setOpen] = useState(false)
 	const [draft, setDraft] = useState(noDraft)
 	const taps = useShopTaps(recipeId)
-	const plan = usePlan(recipeId, shop.signedIn)
+	const plan = usePlan(recipeId, shop.ready)
 	const plans = usePlanWrites()
 
 	const skips = useMemo(
