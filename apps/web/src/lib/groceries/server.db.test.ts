@@ -550,6 +550,12 @@ describe('groceries', () => {
 			await restoreCartForUser(userId, undo, db)
 			expect(await listGroceriesForUser(userId, db)).toHaveLength(2)
 			expect(await levelOf(db, userId, 'garlic')).toBe('plenty')
+
+			// Nor bring back a line taken off since.
+			await deleteGroceryForUser(userId, basil!.id, db)
+			await restoreCartForUser(userId, undo, db)
+			expect(await listGroceriesForUser(userId, db)).toHaveLength(1)
+			expect(await levelOf(db, userId, 'garlic')).toBe('plenty')
 		})
 
 		test('still knows which recipe made a line once a put-away is taken back', async ({
