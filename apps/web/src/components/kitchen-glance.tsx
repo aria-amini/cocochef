@@ -1,53 +1,29 @@
-import type { PantryCategory } from '@cocochef/shared/pantry/model'
 import { resolveSpriteLook } from '@cocochef/shared/pantry/sprites'
-import { foodToUseSoon } from '@cocochef/shared/pantry/use-soon'
-import { daysWord } from '@cocochef/shared/pantry/words'
+import {
+	type KitchenFood,
+	useFoodPicks,
+} from '@cocochef/shared/pantry/use-food-picks'
 import {
 	CheckIcon,
 	MinusIcon,
 	PlusIcon,
 	TimerIcon,
 } from '@phosphor-icons/react'
-import { useState } from 'react'
 
 import { AddFoodField } from '@/components/add-food-field'
 import { FoodPicture } from '@/components/food-picture'
 import { Badge } from '@/components/ui/badge'
-import type { homeNow } from '@/lib/home/server'
 import { cn } from '@/lib/utils/ui'
 
-export type KitchenFood = Awaited<ReturnType<typeof homeNow>>['foods'][number]
-
-// What a dinner is built on, and in what order it comes to mind. The rest, such
-// as spices and sauces, goes with any of them.
-const mains: readonly PantryCategory[] = [
-	'meat',
-	'vegetables',
-	'dairy',
-	'grains',
-	'cans',
-	'frozen',
-]
-
-// The kitchen's food to cook around: what won't keep, soonest first, apart from
-// the rest.
-export function foodsToCook(foods: readonly KitchenFood[]) {
-	const soon = foodToUseSoon(foods)
-
-	return {
-		all: foods,
-		soon,
-		rest: mains.flatMap((category) =>
-			foods.filter(
-				(food) => food.category === category && !soon.includes(food),
-			),
-		),
-	}
-}
-
-// A food by its picture and name. `timed` says how long it has left, on its
+// A food by its picture and name. `days` says how long it has left, on its
 // picture so every name starts on one line.
-function FoodFace({ food, timed }: { food: KitchenFood; timed: boolean }) {
+function FoodFace({
+	food,
+	days,
+}: {
+	food: KitchenFood
+	days: string | undefined
+}) {
 	return (
 		<>
 			<FoodPicture
@@ -56,14 +32,14 @@ function FoodFace({ food, timed }: { food: KitchenFood; timed: boolean }) {
 				look={resolveSpriteLook(food.name, food.spriteKey)}
 				className="size-14"
 			/>
-			{timed ? (
+			{days ? (
 				<Badge
 					tone={food.daysLeft <= 1 ? 'urgent' : 'default'}
 					size="small"
 					className="relative -mt-3"
 				>
 					<TimerIcon weight="bold" aria-hidden />
-					{daysWord(food.daysLeft)}
+					{days}
 				</Badge>
 			) : null}
 			<span className="line-clamp-2 max-w-full text-sm leading-tight">
@@ -75,9 +51,6 @@ function FoodFace({ food, timed }: { food: KitchenFood; timed: boolean }) {
 
 const faceClassName =
 	'flex w-full flex-col items-center gap-1 text-center transition motion-safe:press-95'
-
-const named = (food: KitchenFood, timed: boolean) =>
-	timed ? `${food.name}, ${daysWord(food.daysLeft)}` : food.name
 
 // How many show before the rest are asked for, on a phone and wide.
 const phoneFoods = 3
@@ -100,25 +73,7 @@ export function FoodPicks({
 	// Food at home that the kitchen doesn't know of yet.
 	onAdd: (text: string) => void
 }) {
-	const { soon, rest } = foodsToCook(foods)
-	const [open, setOpen] = useState(!foods.length)
-	// Folded up, the foods picked lead. They hold still while more are picked.
-	const [leading, setLeading] = useState(picked)
-	const leads = (food: KitchenFood) => leading.includes(food.name)
-	const known = [...soon, ...rest]
-
-	const inOrder = [
-		...known,
-		// A spice isn't offered, but one put in by name shows.
-		...foods.filter(
-			(food) => picked.includes(food.name) && !known.includes(food),
-		),
-	]
-
-	const all = [
-		...inOrder.filter(leads),
-		...inOrder.filter((food) => !leads(food)),
-	]
+	const { all, daysOf, open, toggle } = useFoodPicks(foods, picked)
 
 	return (
 		<div className="flex flex-col gap-3">
@@ -128,7 +83,7 @@ export function FoodPicks({
 			>
 				{(open ? all : all.slice(0, wideFoods)).map((food, at) => {
 					const on = picked.includes(food.name)
-					const timed = soon.includes(food)
+					const days = daysOf(food)
 
 					return (
 						<li
@@ -140,7 +95,7 @@ export function FoodPicks({
 						>
 							<button
 								type="button"
-								aria-label={named(food, timed)}
+								aria-label={days ? `${food.name}, ${days}` : food.name}
 								aria-pressed={on}
 								disabled={!on && picked.length >= most}
 								onClick={() => onPick(food.name)}
@@ -152,7 +107,7 @@ export function FoodPicks({
 										: 'border-transparent',
 								)}
 							>
-								<FoodFace food={food} timed={timed} />
+								<FoodFace food={food} days={days} />
 								{on ? (
 									<span
 										aria-hidden
@@ -169,10 +124,7 @@ export function FoodPicks({
 					<li className="min-w-0">
 						<button
 							type="button"
-							onClick={() => {
-								setLeading(picked)
-								setOpen(!open)
-							}}
+							onClick={toggle}
 							className={cn(faceClassName, 'px-0.5 py-2')}
 						>
 							<span className="border-foreground/40 grid size-14 place-items-center rounded-xl border border-dashed">

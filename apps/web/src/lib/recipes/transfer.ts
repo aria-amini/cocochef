@@ -192,15 +192,3 @@ export function parseTransferDocument(text: string): ParsedTransfer {
 
 	return { ok: true, recipes }
 }
-
-export function transferFilename(title?: string) {
-	const slug = (title ?? '')
-		.normalize('NFKD')
-		.replace(/[̀-ͯ]/g, '')
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, '-')
-		.replace(/^-|-$/g, '')
-		.slice(0, 60)
-
-	return `${slug || 'cocochef-recipes'}.json`
-}

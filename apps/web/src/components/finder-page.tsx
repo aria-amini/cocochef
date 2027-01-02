@@ -1,3 +1,4 @@
+import type { Search } from '@cocochef/shared/discover/use-dinner-picks'
 import type { FinderFilters } from '@cocochef/shared/discover/use-finder'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
@@ -7,7 +8,6 @@ import { flushSync } from 'react-dom'
 import { PhoneAccount } from '@/components/account-menu'
 import { AppName } from '@/components/app-name'
 import { InTopBar, useHomeTarget } from '@/components/app-nav'
-import type { FeelingPick } from '@/components/feeling'
 import { PageFrame } from '@/components/page-frame'
 import { RecipeSearch } from '@/components/recipe-finder'
 import { Button } from '@/components/ui/button'
@@ -22,17 +22,6 @@ const keptSearching = entryMemory<boolean>()
 const keptWords = entryMemory<string>()
 
 const keptFilters = entryMemory<FinderFilters>()
-
-export type Browse = {
-	// Every recipe of one kind.
-	pick: (pick: FeelingPick) => void
-	// Every recipe with this in it.
-	find: (words: string) => void
-	// Every dinner ready in half an hour, best first.
-	quick: () => void
-	// What cooks are taking up fastest.
-	rising: () => void
-}
 
 // A page under the box to find any recipe in: home and recipes. Whatever is
 // asked for, by words or by a tap in the page, opens in one dialog over it.
@@ -50,7 +39,8 @@ export function FinderPage({
 	// Finding a recipe isn't what's next: on a phone, the box is only its glass.
 	busy?: boolean
 	onClose?: (() => void) | undefined
-	children: (browse: Browse) => React.ReactNode
+	// Handed what opens a search over it.
+	children: (browse: (search: Search) => void) => React.ReactNode
 }) {
 	const input = useRef<HTMLInputElement>(null)
 	const home = useHomeTarget()
@@ -69,7 +59,7 @@ export function FinderPage({
 	// Come back to, a search leaves the keyboard down.
 	const [focus, setFocus] = useState(words === '')
 
-	const ask = (next: FinderFilters, asked = '', typing = false) => {
+	const ask = ({ words: asked, filters: next }: Search, typing = false) => {
 		setFocus(typing)
 		setWords(asked)
 		setFilters(next)
@@ -79,7 +69,7 @@ export function FinderPage({
 	const search = () => {
 		// Drawn at once, so the keyboard comes up with the tap that asked: a phone
 		// won't raise it for a script a moment later.
-		flushSync(() => ask({ picks: {} }, '', true))
+		flushSync(() => ask({ words: '', filters: { picks: {} } }, true))
 		input.current?.focus()
 	}
 
@@ -138,18 +128,7 @@ export function FinderPage({
 					</>
 				}
 			>
-				{children({
-					pick: ({ kind, names }) => ask({ picks: { [kind]: names } }),
-					find: (asked) => ask({ picks: {} }, asked),
-					rising: () => ask({ picks: {}, sort: 'rising' }),
-					quick: () =>
-						ask({
-							picks: {},
-							types: ['entree'],
-							efforts: ['30 minutes'],
-							sort: 'loved',
-						}),
-				})}
+				{children((search) => ask(search))}
 			</PageFrame>
 			<RecipeSearch
 				open={searching}
