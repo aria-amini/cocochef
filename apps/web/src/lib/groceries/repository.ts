@@ -672,6 +672,14 @@ export async function restoreCartForUser(
 	database: Database = getDb(),
 ) {
 	return database.transaction(async (tx) => {
+		const ids = undo.lines.map((line) => line.id)
+
+		// Taken back already, and sent again by a phone that never heard so: the
+		// list and the pantry may have changed since.
+		const there = await tx.$count(groceryItems, inArray(groceryItems.id, ids))
+
+		if (there) return []
+
 		const back = undo.lines.length
 			? await tx
 					.insert(groceryItems)
@@ -690,8 +698,7 @@ export async function restoreCartForUser(
 					.returning()
 			: []
 
-		// Taken back already, and sent again by a phone that never heard so: the
-		// pantry may have changed since.
+		// Sent twice at once, the other took them back.
 		if (!back.length) return []
 
 		for (const { id, was } of undo.topped) await putBack(userId, id, was, tx)

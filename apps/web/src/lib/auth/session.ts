@@ -1,3 +1,4 @@
+import { cookHeader } from '@cocochef/shared/utils/cook-header'
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 
@@ -71,7 +72,11 @@ export const getViewerId = createServerOnlyFn(async () => {
 export async function requireAccountId(action: string) {
 	const accountId = await getAccountId()
 
-	if (!accountId) throw new Error(`sign in to ${action}`)
+	// A change says who made it when another cook may have signed in since.
+	const madeBy = getRequest().headers.get(cookHeader)
+
+	if (!accountId || (madeBy && madeBy !== accountId))
+		throw Object.assign(new Error(`sign in to ${action}`), { status: 401 })
 
 	return accountId
 }

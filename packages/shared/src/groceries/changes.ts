@@ -12,6 +12,7 @@ import {
 } from '@/lib/groceries/server'
 
 import { ingredientCategory } from '../recipes/ingredient-groups'
+import { cookHeader } from '../utils/cook-header'
 import { type Sent, unreachableStatus } from './change-queue'
 import type { GroceryInput } from './input'
 
@@ -51,6 +52,10 @@ const reach: typeof fetch = async (...request) => {
 	if (unreachableStatus.has(response.status))
 		throw new TypeError(`no answer: ${response.status}`)
 
+	// What the server throws arrives without its status.
+	if (response.status === 401)
+		throw Object.assign(new Error('signed out'), { status: 401 })
+
 	return response
 }
 
@@ -61,8 +66,13 @@ const idsOf = (items: readonly Item[]) => items.map((item) => item.id)
 export async function sendChange(
 	change: Change,
 	signal: AbortSignal,
+	by?: string,
 ): Promise<Cleared | undefined> {
-	const how = { signal, fetch: reach }
+	const how = {
+		signal,
+		fetch: reach,
+		headers: by ? { [cookHeader]: by } : {},
+	}
 
 	switch (change.kind) {
 		case 'add':

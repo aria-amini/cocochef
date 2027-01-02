@@ -23,7 +23,11 @@ export const unreachable = (error: Error & { status?: number }) =>
 	error.name === 'AbortError' ||
 	unreachableStatus.has(error.status)
 
-// 'waiting' is kept here until there's a signal.
+// The cook's session ran out, or someone else signed in from another tab. The
+// change is still good, once its own cook is back.
+const signedOut = (error: Error & { status?: number }) => error.status === 401
+
+// 'waiting' is kept here until there's a signal, and its cook is signed in.
 export type Outcome = 'saved' | 'refused' | 'waiting'
 
 export type Sent<Change> = {
@@ -34,6 +38,8 @@ export type Sent<Change> = {
 
 type Kept<Change, Result> = {
 	change: Change
+	// Who made it, when that was known.
+	by: string | undefined
 	// Where it's kept on the device.
 	key: string | undefined
 	settle: (outcome: Outcome) => void
@@ -59,7 +65,12 @@ export function createChangeQueue<Change, Result>({
 	onRefused,
 }: {
 	name: string
-	send: (change: Change, signal: AbortSignal) => Promise<Result>
+	// `by` is the cook who made it: it must not be sent as anyone else's.
+	send: (
+		change: Change,
+		signal: AbortSignal,
+		by: string | undefined,
+	) => Promise<Result>
 	// A change as it was kept, or undefined if it can't be read.
 	parse: (kept: string) => Change | undefined
 	store: () => Store
@@ -71,6 +82,8 @@ export function createChangeQueue<Change, Result>({
 	let owner: string | undefined
 	let landings = 0
 	let sending = false
+	// The one on its way, which a sign-in may have taken off the line.
+	let running: (typeof line)[number] | undefined
 	let failures = 0
 	// Something was kept from before, or waited: pages that showed without it
 	// are to read again once all is sent.
@@ -108,11 +121,12 @@ export function createChangeQueue<Change, Result>({
 		}
 	}
 
+	// Null when it's gone, undefined when the storage can't say.
 	function stored(key: string) {
 		try {
 			return store().getItem(key)
 		} catch {
-			return null
+			return undefined
 		}
 	}
 
@@ -185,14 +199,14 @@ export function createChangeQueue<Change, Result>({
 		const late = setTimeout(() => giveUp.abort(), deadline)
 
 		try {
-			return await send(item.change, giveUp.signal)
+			return await send(item.change, giveUp.signal, item.by)
 		} finally {
 			clearTimeout(late)
 		}
 	}
 
-	// Whether it was sent, or the server said no; undefined with no signal. One
-	// forgotten on its way changes nothing.
+	// Whether it was sent, or the server said no; undefined with no signal
+	// or its cook signed out. One forgotten on its way changes nothing.
 	async function deliver(item: Kept<Change, Result>) {
 		// Another tab sent it.
 		if (item.key && stored(item.key) === null) {
@@ -209,7 +223,8 @@ export function createChangeQueue<Change, Result>({
 		} catch (error) {
 			if (line[0] !== item) return false
 
-			if (error instanceof Error && unreachable(error)) return undefined
+			if (error instanceof Error && (unreachable(error) || signedOut(error)))
+				return undefined
 
 			unkeep(item.key)
 			show({
@@ -243,8 +258,11 @@ export function createChangeQueue<Change, Result>({
 		clearTimeout(timer)
 
 		for (let item = line[0]; item; item = line[0]) {
+			running = item
+
 			if ('run' in item) await item.run()
 			else if ((await deliver(item)) === undefined) {
+				running = undefined
 				sending = false
 				stall()
 
@@ -255,6 +273,7 @@ export function createChangeQueue<Change, Result>({
 			if (line[0] === item) line.shift()
 		}
 
+		running = undefined
 		sending = false
 		show({ stalled: false })
 		settleIdle()
@@ -277,8 +296,8 @@ export function createChangeQueue<Change, Result>({
 
 		for (const item of line) {
 			if ('settle' in item) item.settle('refused')
-			// The first is running already, and will say how it went.
-			else if (item !== line[0]) item.fail(new Error('signed out'))
+			// One running already will say how it went.
+			else if (item !== running) item.fail(new Error('signed out'))
 		}
 
 		line = []
@@ -307,7 +326,13 @@ export function createChangeQueue<Change, Result>({
 		// `onLanded` hears what came of it, however late, while the page is open.
 		add: (change: Change, onLanded?: (result: Result) => void) =>
 			new Promise<Outcome>((settle) => {
-				line.push({ change, settle, onLanded, key: keep(change) })
+				line.push({
+					change,
+					by: owner,
+					settle,
+					onLanded,
+					key: keep(change),
+				})
 				show({ changes: [...state.changes, { change }] })
 				void pump()
 			}),
@@ -355,18 +380,22 @@ export function createChangeQueue<Change, Result>({
 			owner = next
 
 			const found = keysUnder(prefix(next)).flatMap((key) => {
-				const change = parse(stored(key) ?? '')
+				const kept = stored(key)
+				const change = parse(kept ?? '')
 
-				if (!change) unkeep(key)
+				// One that can't be read now may be later.
+				if (!change && kept !== undefined) unkeep(key)
 
-				return change ? [{ key, change, settle: () => undefined }] : []
+				return change
+					? [{ key, change, by: next, settle: () => undefined }]
+					: []
 			})
 
 			if (!found.length) return
 
 			behind = true
 			// One being sent keeps its place; the rest were made later than these.
-			const at = sending ? 1 : 0
+			const at = running && line[0] === running ? 1 : 0
 
 			line.splice(at, 0, ...found)
 			show({

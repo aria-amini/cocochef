@@ -6,10 +6,16 @@ import {
 	type GroceryItem,
 	markRead,
 	parseChange,
+	sendChange,
 	shownList,
 } from './changes'
 
-vi.mock('@/lib/groceries/server', () => ({}))
+type Sending = { fetch: typeof fetch; headers?: Record<string, string> }
+
+vi.mock('@/lib/groceries/server', () => ({
+	deleteGrocery: ({ fetch, headers = {} }: Sending) =>
+		fetch('/remove', { headers }),
+}))
 
 const line = (id: string, ticked = false): GroceryItem => ({
 	id,
@@ -25,6 +31,24 @@ const line = (id: string, ticked = false): GroceryItem => ({
 })
 
 describe('grocery changes', () => {
+	test('say who made them, and tell a sign-in from a no', async () => {
+		const signal = new AbortController().signal
+		const answer = vi.fn<typeof fetch>()
+
+		vi.stubGlobal('fetch', answer)
+		answer.mockResolvedValueOnce(new Response(null, { status: 200 }))
+		await sendChange({ kind: 'remove', id: 'milk' }, signal, 'cook')
+		expect(answer).toHaveBeenCalledWith('/remove', {
+			headers: { 'x-cocochef-cook': 'cook' },
+		})
+
+		answer.mockResolvedValueOnce(new Response(null, { status: 401 }))
+		await expect(
+			sendChange({ kind: 'remove', id: 'milk' }, signal, 'cook'),
+		).rejects.toMatchObject({ status: 401 })
+		vi.unstubAllGlobals()
+	})
+
 	test('come back from the device as they were', () => {
 		const change: Change = { kind: 'clear', items: [line('milk', true)] }
 
