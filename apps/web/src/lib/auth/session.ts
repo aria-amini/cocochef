@@ -68,12 +68,16 @@ export const getViewerId = createServerOnlyFn(async () => {
 	return (await getAccountId()) ?? 'visitor'
 })
 
+// Who a change says made it, when another cook may have signed in since.
+const changeMadeBy = createServerOnlyFn(() =>
+	getRequest().headers.get(cookHeader),
+)
+
 // For anything that saves: recipes, the pantry, the grocery list, cooking.
 export async function requireAccountId(action: string) {
 	const accountId = await getAccountId()
 
-	// A change says who made it when another cook may have signed in since.
-	const madeBy = getRequest().headers.get(cookHeader)
+	const madeBy = changeMadeBy()
 
 	if (!accountId || (madeBy && madeBy !== accountId))
 		throw Object.assign(new Error(`sign in to ${action}`), { status: 401 })
