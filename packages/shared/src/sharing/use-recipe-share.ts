@@ -9,6 +9,8 @@ import {
 
 import { galleryKey } from './use-publishing'
 
+export { goingPrivate } from './going-private'
+
 type Visibility = 'private' | 'public'
 
 // Whether a recipe of the cook's own is in their gallery, for anyone to read.

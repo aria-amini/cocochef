@@ -1,9 +1,10 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
 
 import { popularRecipes, type FoundRecipe } from '@/lib/discover/server'
 import { importRecipe, peekRecipes } from '@/lib/import/server'
-import { listShelf } from '@/lib/recipes/server'
+import { listShelf, removeSavedRecipe, saveRecipe } from '@/lib/recipes/server'
 
 import {
 	countParts,
@@ -92,6 +93,19 @@ function tagsOf(recipe: FoundRecipe): MealTags | undefined {
 		: (recipe.tags ?? undefined)
 }
 
+// Why a recipe is in the list, in a few words.
+export function recipeNote(recipe: FoundRecipe) {
+	const parts = [
+		recipe.saved && recipe.draft ? 'draft' : '',
+		recipe.siteName,
+		recipe.ingredientMatches.length
+			? `has ${recipe.ingredientMatches.join(', ')}`
+			: '',
+	]
+
+	return parts.filter(Boolean).join(' · ')
+}
+
 // What narrows the finder's lists: the kinds of dish, parts of a meal, and
 // sites, any number of each; and how they are ordered.
 export type FinderFilters = {
@@ -126,8 +140,8 @@ export type FilterChoices = {
 }
 
 // Finding a recipe: by its name or what's in it, by filters, or by its link.
-// What the box holds and what narrows it are the caller's; the lists, and what
-// each filter would leave, are here.
+// What the box holds and what narrows it are the caller's; the lists, what
+// each filter would leave, and saving from a row are here.
 export function useFinder({
 	value,
 	filters,
@@ -136,6 +150,8 @@ export function useFinder({
 	startsOn,
 	leastToBuy = false,
 	canWrite,
+	onShelfChange,
+	onOpen,
 }: {
 	// What's typed in the box.
 	value: string
@@ -150,7 +166,44 @@ export function useFinder({
 	leastToBuy?: boolean | undefined
 	// Whether a search for nothing offers to write it.
 	canWrite: boolean
+	// The shelf changed: anything the caller keeps of it is old.
+	onShelfChange?: (() => Promise<void>) | undefined
+	onOpen: (recipeId: string) => void
 }) {
+	const client = useQueryClient()
+
+	// Recipes saved or taken off from here, by link or id, before the shelf
+	// catches up.
+	const [savedHere, setSavedHere] = useState<
+		ReadonlyMap<string, { saved: boolean; until: number }>
+	>(() => new Map())
+
+	// `until` is when the change was made. A shelf read after it knows better.
+	const mark = (
+		recipe: FoundRecipe,
+		saved: boolean,
+		until = Number.POSITIVE_INFINITY,
+	) =>
+		setSavedHere((current) =>
+			new Map(current).set(savedKey(recipe), { saved, until }),
+		)
+
+	// What a saved or unsaved result is known by, and whether it is saved now:
+	// what was done here counts before the search is read again.
+	const savedKey = (recipe: FoundRecipe) =>
+		recipe.url ?? recipe.recipeId ?? recipe.title
+
+	const isSaved = (recipe: FoundRecipe) => {
+		const here = savedHere.get(savedKey(recipe))
+
+		if (!here) return recipe.saved
+
+		if (shelf.dataUpdatedAt <= here.until) return here.saved
+		const id = recipe.recipeId ?? (recipe.url && resolved[recipe.url])
+
+		return shelfRecipes.some((kept) => kept.id === id)
+	}
+
 	// The option an action is running for, so it can say so.
 	const [busy, setBusy] = useState<string>()
 
@@ -360,7 +413,7 @@ export function useFinder({
 						.filter((recipe) => matchesRecipeQuery(recipe.title, trimmed))
 						.map(fromShelf)
 				: []
-			: online.results.filter((recipe) => recipe.saved)
+			: online.results.filter(isSaved)
 
 		section(
 			'on your shelf',
@@ -371,7 +424,7 @@ export function useFinder({
 			asOptions(
 				(() => {
 					const kept = narrowed(
-						online.results.filter((recipe) => !recipe.saved),
+						online.results.filter((recipe) => !isSaved(recipe)),
 					)
 
 					listable = kept.length
@@ -665,6 +718,75 @@ export function useFinder({
 		return recipe.id
 	}
 
+	// Puts a found recipe on the shelf without leaving the search: a site page
+	// is brought in and kept in one go.
+	const save = (recipe: FoundRecipe) => {
+		// Saved at the tap: a page can take a few seconds to bring in, and
+		// the row shows it saved meanwhile, unless it fails.
+		void run(`${optionKey({ kind: 'recipe', recipe })}:save`, async () => {
+			mark(recipe, true)
+
+			const known = idOf(recipe)
+
+			let id = known
+
+			try {
+				if (known) await saveRecipe({ data: { id: known } })
+				else if (recipe.url)
+					id = (await importRecipe({ data: { url: recipe.url, keep: true } }))
+						.id
+				else throw new Error("couldn't find that recipe")
+			} catch (error) {
+				mark(recipe, false, Date.now())
+				throw error
+			}
+
+			// A page brought in to be kept is known by its id from here on, so it
+			// can be taken off again even if no background read found it.
+			if (id && recipe.url) {
+				const { url } = recipe
+
+				setResolved((current) => ({ ...current, [url]: id }))
+			}
+
+			await Promise.all([
+				onShelfChange?.(),
+				client.invalidateQueries({ queryKey: ['shelf'] }),
+			])
+			mark(recipe, true, Date.now())
+			// At the bottom: on phones a toast at the top would cover the bar's
+			// way back while the search stays open.
+			toast.success('saved to your recipes', {
+				position: 'bottom-center',
+				action: id ? { label: 'open', onClick: () => onOpen(id) } : undefined,
+			})
+		})
+	}
+
+	// Takes a recipe back off the shelf, from its row.
+	const unsave = (recipe: FoundRecipe) => {
+		const known = idOf(recipe)
+
+		if (!known) return
+
+		void run(`${optionKey({ kind: 'recipe', recipe })}:save`, async () => {
+			mark(recipe, false)
+
+			try {
+				await removeSavedRecipe({ data: { id: known } })
+			} catch (error) {
+				mark(recipe, true, Date.now())
+				throw error
+			}
+
+			await Promise.all([
+				onShelfChange?.(),
+				client.invalidateQueries({ queryKey: ['shelf'] }),
+			])
+			mark(recipe, false, Date.now())
+		})
+	}
+
 	return {
 		trimmed,
 		url,
@@ -699,6 +821,9 @@ export function useFinder({
 		setSort,
 		idOf,
 		rated,
+		isSaved,
+		save,
+		unsave,
 		busy,
 		error,
 		setError,
