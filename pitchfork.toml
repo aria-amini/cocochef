@@ -3,8 +3,11 @@
 # The daemon namespace derives from the directory name, so each jj workspace
 # gets isolated daemons with its own ports from mise run bootstrap.
 
+# The project's own vp, by path: under pitchfork a bare `vp` is the machine's,
+# not the one mise.toml puts first in a shell, and `vp dev` from another Vite+
+# version refuses to serve this project.
 [daemons.dev]
-run = 'cd apps/web && APP_PORT="$PORT" exec vp dev --strictPort'
+run = 'cd apps/web && APP_PORT="$PORT" exec ./node_modules/.bin/vp dev --strictPort'
 mise = true
 auto = ["start", "stop"]
 retry = 3
