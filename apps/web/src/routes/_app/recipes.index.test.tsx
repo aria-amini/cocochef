@@ -21,7 +21,6 @@ type Recipe = Awaited<ReturnType<typeof listShelf>>['recipes'][number]
 
 type ShelfState = {
 	recipes: Recipe[]
-	signedIn: boolean
 	// Who the shelf says is asking; null leaves it to the browser's session.
 	viewerId: string | null
 	// The shelf never arrives, so the page stays on its skeleton.
@@ -35,7 +34,6 @@ type ShelfState = {
 
 const shelfState = vi.hoisted<ShelfState>(() => ({
 	recipes: [],
-	signedIn: true,
 	viewerId: null,
 	hang: false,
 	cooked: [],
@@ -101,7 +99,6 @@ vi.mock('@/lib/recipes/server', () => ({
 
 		return {
 			recipes,
-			signedIn: shelfState.signedIn,
 			viewerId: shelfState.viewerId,
 			inProgress: [],
 		}
@@ -170,7 +167,6 @@ const dal: Recipe = {
 describe('recipes shelf', () => {
 	beforeEach(() => {
 		shelfState.recipes = []
-		shelfState.signedIn = true
 		shelfState.viewerId = null
 		shelfState.hang = false
 		shelfState.read = undefined
@@ -350,13 +346,31 @@ describe('recipes shelf', () => {
 		await expect.poll(() => router.state.location.pathname).toBe('/recipes/new')
 	})
 
-	test('sends a visitor to sign in, then back to the shelf', async () => {
-		shelfState.signedIn = false
+	test('opens empty for a visitor, ready for a first recipe', async () => {
+		shelfState.recipes = []
 
-		const { router } = await renderRoute({ path: '/recipes' })
+		const { router, screen } = await renderRoute({ path: '/recipes' })
 
-		expect(router.state.location.pathname).toBe('/auth/login')
-		expect(router.state.location.search).toEqual({ redirect: '/recipes' })
+		await expect
+			.element(screen.getByRole('link', { name: 'add a recipe' }))
+			.toBeVisible()
+		expect(router.state.location.pathname).toBe('/recipes')
+	})
+
+	test('offers a guest no gallery to share to', async () => {
+		const guest = { ...testSession.user, isAnonymous: true }
+
+		const { screen } = await renderRoute({
+			path: '/recipes',
+			session: { ...testSession, user: guest },
+		})
+
+		await expect
+			.element(screen.getByRole('heading', { name: 'your recipes' }))
+			.toBeVisible()
+		await expect
+			.element(screen.getByRole('button', { name: 'share recipes' }))
+			.not.toBeInTheDocument()
 	})
 
 	test('takes a saved recipe off its tile, with undo', async () => {

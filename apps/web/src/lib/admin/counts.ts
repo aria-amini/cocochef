@@ -1,4 +1,4 @@
-import { countDistinct, eq, gt, isNotNull, isNull } from 'drizzle-orm'
+import { and, countDistinct, eq, gt, isNotNull, isNull } from 'drizzle-orm'
 
 import { getDb, type Database } from '@/db/connection'
 import {
@@ -14,7 +14,8 @@ import {
 } from '@/db/schema'
 
 // What the admin page shows. Only totals ever leave here: no names, emails,
-// titles or ids, and nothing split up by person.
+// titles or ids, and nothing split up by person. People are those with an account;
+// what guests keep is in the rest.
 export async function countEverything(
 	now = new Date(),
 	database: Database = getDb(),
@@ -28,7 +29,8 @@ export async function countEverything(
 		const [row] = await database
 			.select({ cooks: countDistinct(table.userId) })
 			.from(table)
-			.where(gt(since, weekAgo))
+			.innerJoin(user, eq(user.id, table.userId))
+			.where(and(eq(user.isAnonymous, false), gt(since, weekAgo)))
 
 		return row?.cooks ?? 0
 	}
@@ -48,8 +50,11 @@ export async function countEverything(
 		groceries,
 		agents,
 	] = await Promise.all([
-		database.$count(user),
-		database.$count(user, gt(user.createdAt, weekAgo)),
+		database.$count(user, eq(user.isAnonymous, false)),
+		database.$count(
+			user,
+			and(eq(user.isAnonymous, false), gt(user.createdAt, weekAgo)),
+		),
 		// A visit renews its session at most once a day, which is close enough.
 		distinctCooks(session, session.updatedAt),
 		database.$count(recipes, isNull(recipes.userId)),

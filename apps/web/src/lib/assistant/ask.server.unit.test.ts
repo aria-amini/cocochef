@@ -10,7 +10,7 @@ const auth = vi.hoisted(() => {
 })
 
 vi.mock('@/lib/auth/session', () => ({
-	getAccountId: async () => auth.accountId,
+	getMemberId: async () => auth.accountId,
 }))
 
 const model = vi.hoisted(() => ({ askModel: vi.fn(async () => 'answer') }))

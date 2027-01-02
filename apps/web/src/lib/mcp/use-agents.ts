@@ -9,12 +9,12 @@ export const agentsKey = ['connected-agents']
 // The agents that can see this kitchen. Kept per account, and asked for only once
 // the session says who it is.
 export function useAgents() {
-	const userId = authClient.useSession().data?.user.id
+	const user = authClient.useSession().data?.user
 
 	return useQuery({
-		queryKey: [...agentsKey, userId],
+		queryKey: [...agentsKey, user?.id],
 		queryFn: () => listAgents(),
-		enabled: !!userId,
+		enabled: !!user && !user.isAnonymous,
 		staleTime: 30_000,
 	})
 }

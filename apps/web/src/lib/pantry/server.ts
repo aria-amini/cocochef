@@ -9,6 +9,7 @@ import { ingredientCategory } from '@cocochef/shared/recipes/ingredient-groups'
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { z } from 'zod'
 
+import { keepsForCook } from '@/lib/auth/guest'
 import { getAccountId, requireAccountId } from '@/lib/auth/session'
 
 import {
@@ -76,6 +77,7 @@ export const pantryOnHand = createServerFn({ method: 'GET' }).handler(
 )
 
 export const createPantryItems = createServerFn({ method: 'POST' })
+	.middleware([keepsForCook])
 	.validator(insertPantryItems)
 	.handler(async ({ data }) =>
 		createPantryItemsForUser(await requireAccountId('keep ingredients'), data),
@@ -84,6 +86,7 @@ export const createPantryItems = createServerFn({ method: 'POST' })
 // A level or count says what's home; it never puts food on the list. Low
 // or out food is offered there, and the cook says yes.
 export const setPantryItemLevel = createServerFn({ method: 'POST' })
+	.middleware([keepsForCook])
 	.validator(
 		z.object({
 			id: z.string().min(1),
@@ -97,6 +100,7 @@ export const setPantryItemLevel = createServerFn({ method: 'POST' })
 	})
 
 export const setPantryItemCount = createServerFn({ method: 'POST' })
+	.middleware([keepsForCook])
 	.validator(z.object({ id: z.string().min(1), count: pantryCount }))
 	.handler(async ({ data }) => {
 		const accountId = await requireAccountId('keep ingredients')
@@ -106,6 +110,7 @@ export const setPantryItemCount = createServerFn({ method: 'POST' })
 
 // Bought more: back to plenty, dated today, with how many if counted.
 export const restockPantryItem = createServerFn({ method: 'POST' })
+	.middleware([keepsForCook])
 	.validator(z.object({ id: z.string().min(1), added: pantryCount.optional() }))
 	.handler(async ({ data }) =>
 		restockPantryItemForUser(
@@ -117,6 +122,7 @@ export const restockPantryItem = createServerFn({ method: 'POST' })
 
 // Past its days, but the cook says it is still there.
 export const keepPantryItem = createServerFn({ method: 'POST' })
+	.middleware([keepsForCook])
 	.validator(z.object({ id: z.string().min(1) }))
 	.handler(async ({ data }) =>
 		keepPantryItemForUser(await requireAccountId('keep ingredients'), data.id),
@@ -124,6 +130,7 @@ export const keepPantryItem = createServerFn({ method: 'POST' })
 
 // Put in the freezer, or taken out of it.
 export const setPantryItemFrozen = createServerFn({ method: 'POST' })
+	.middleware([keepsForCook])
 	.validator(z.object({ id: z.string().min(1), frozen: z.boolean() }))
 	.handler(async ({ data }) =>
 		setPantryItemFrozenForUser(
@@ -143,6 +150,7 @@ export const listBrands = createServerFn({ method: 'GET' }).handler(
 )
 
 export const setPantryItemBrand = createServerFn({ method: 'POST' })
+	.middleware([keepsForCook])
 	.validator(z.object({ id: z.string().min(1), brand: pantryBrand }))
 	.handler(async ({ data }) =>
 		setPantryItemBrandForUser(
@@ -153,6 +161,7 @@ export const setPantryItemBrand = createServerFn({ method: 'POST' })
 	)
 
 export const restorePantryItem = createServerFn({ method: 'POST' })
+	.middleware([keepsForCook])
 	.validator(
 		pantryItemInput.extend({
 			id: z.string().min(1),
@@ -168,6 +177,7 @@ export const restorePantryItem = createServerFn({ method: 'POST' })
 	)
 
 export const deletePantryItem = createServerFn({ method: 'POST' })
+	.middleware([keepsForCook])
 	.validator(z.object({ id: z.string().min(1) }))
 	.handler(async ({ data }) =>
 		deletePantryItemForUser(
@@ -179,6 +189,7 @@ export const deletePantryItem = createServerFn({ method: 'POST' })
 // The cook says a food is home: the pantry item for it is topped up, or one
 // is made, as putting shopping away does. "2 lb short ribs" is short ribs.
 export const haveFood = createServerFn({ method: 'POST' })
+	.middleware([keepsForCook])
 	.validator(z.object({ text: z.string().trim().min(1).max(200) }))
 	.handler(async ({ data }) =>
 		restockPantryForUser(await requireAccountId('keep ingredients'), [

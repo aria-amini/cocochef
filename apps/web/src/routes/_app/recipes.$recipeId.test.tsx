@@ -1,5 +1,4 @@
 import { idleHome } from '@tests/support/fixtures/home-now'
-import { getAuthMocks, setMockSession } from '@tests/support/mocks/browser'
 import { renderRoute } from '@tests/support/render/route'
 import {
 	expectIsolatedScreenshot,
@@ -57,8 +56,7 @@ vi.mock('@/lib/recipes/server', () => ({
 
 		return { id: data.id }
 	},
-	listShelf: () =>
-		Promise.resolve({ recipes: [], signedIn: true, inProgress: [] }),
+	listShelf: () => Promise.resolve({ recipes: [], inProgress: [] }),
 	getRecipe: () =>
 		recipeState.hang
 			? new Promise(() => {})
@@ -589,7 +587,6 @@ describe('recipe detail', () => {
 		updateCalls.deleted.length = 0
 		updateCalls.withGroceries.length = 0
 		updateCalls.saved.length = 0
-		sessionStorage.removeItem('after-sign-in')
 		updateCalls.exported.length = 0
 		recipeState.recipe = {
 			id: 'recipe-1',
@@ -818,20 +815,15 @@ describe('recipe detail', () => {
 			.toBeVisible()
 	})
 
-	test('offers a signed-out reader to make it, after making an account', async () => {
+	test('lets a visitor say what is home, with no account', async () => {
 		if (!recipeState.recipe) throw new Error('recipe was not seeded')
 		recipeState.recipe.ingredients = ['200 g pasta', '1 tbsp miso']
 
 		const { screen } = await renderRoute({ path: '/recipes/recipe-1' })
-		const asked = page.getByRole('dialog', { name: 'create an account' })
 
-		await screen.getByRole('button', { name: 'start cooking' }).click()
-		await expect.element(asked).toBeVisible()
-		await userEvent.keyboard('{Escape}')
-		await expect.element(asked).not.toBeInTheDocument()
-		// What's home is kept by an account too.
 		await have(screen, '1 tbsp miso').click()
-		await expect.element(asked).toBeVisible()
+		await expect.element(have(screen, '1 tbsp miso')).toBeChecked()
+		await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
 	})
 
 	test('says which food is here, and counts the rest for the list', async () => {
@@ -2953,7 +2945,7 @@ describe('recipe detail', () => {
 		await expect.poll(() => updateCalls.calls.at(-1)?.id).toBe('recipe-1')
 	})
 
-	describe('asked for before signing in', () => {
+	describe('a visitor, on a recipe from the web', () => {
 		beforeEach(() => {
 			if (!recipeState.recipe) throw new Error('recipe was not seeded')
 			Object.assign(recipeState.recipe, {
@@ -2964,79 +2956,23 @@ describe('recipe detail', () => {
 			})
 		})
 
-		async function signUpInDialog() {
-			getAuthMocks().signUpEmail.mockImplementationOnce(async () => {
-				setMockSession(session)
-
-				return { error: null }
-			})
-			const dialog = page.getByRole('dialog', { name: 'create an account' })
-			await dialog.getByLabelText('name').fill('Test User')
-			await dialog.getByLabelText('email').fill('test@example.com')
-			await dialog.getByLabelText('password').fill('password123')
-			await dialog
-				.getByRole('button', { name: 'create account', exact: true })
-				.click()
-		}
-
-		test('saves once the dialog signs the visitor in', async () => {
+		test('saves it', async () => {
 			const { screen } = await renderRoute({ path: '/recipes/recipe-1' })
 
 			await screen.getByRole('button', { name: /^save / }).click()
-			expect(updateCalls.saved).toEqual([])
-			await signUpInDialog()
-
 			await expect.poll(() => updateCalls.saved).toEqual(['recipe-1'])
 			await expect
 				.element(screen.getByRole('button', { name: /^unsave / }))
 				.toBeVisible()
 		})
 
-		test('saves when the page loads again after google sign-in', async () => {
-			const first = await renderRoute({ path: '/recipes/recipe-1' })
-
-			await first.screen.getByRole('button', { name: /^save / }).click()
-			await expect
-				.element(page.getByRole('dialog', { name: 'create an account' }))
-				.toBeVisible()
-			// Google sign-in leaves the page and loads it again signed in.
-			await first.screen.unmount()
-
-			const next = await renderRoute({ path: '/recipes/recipe-1', session })
-
-			await expect.poll(() => updateCalls.saved).toEqual(['recipe-1'])
-			await expect
-				.element(next.screen.getByRole('button', { name: /^unsave / }))
-				.toBeVisible()
-			expect(sessionStorage.getItem('after-sign-in')).toBeNull()
-		})
-
-		test('leaves a recipe alone when the account already has it', async () => {
-			const first = await renderRoute({ path: '/recipes/recipe-1' })
-
-			await first.screen.getByRole('button', { name: /^save / }).click()
-			await first.screen.unmount()
-			Object.assign(recipeState.recipe ?? {}, { saved: true })
-
-			const next = await renderRoute({ path: '/recipes/recipe-1', session })
-
-			await expect
-				.element(next.screen.getByRole('button', { name: /^unsave / }))
-				.toBeVisible()
-			expect(updateCalls.saved).toEqual([])
-			expect(sessionStorage.getItem('after-sign-in')).toBeNull()
-		})
-
-		test('opens the editor once the dialog signs the visitor in', async () => {
+		test('opens it in the editor, which copies nothing yet', async () => {
 			const { screen } = await renderRoute({ path: '/recipes/recipe-1' })
 
 			await openEditor(screen)
-			await signUpInDialog()
-
 			await expect
 				.element(screen.getByRole('button', { name: 'cancel' }))
 				.toBeVisible()
-			// Only editing was asked for: nothing is saved or copied yet.
 			expect(updateCalls.saved).toEqual([])
 			expect(updateCalls.calls).toEqual([])
 		})
