@@ -1,11 +1,14 @@
 name: CI
 
+# Runs once per push, on every branch. It doesn't hold up merges to main, where
+# `vp run verify` runs the same jobs first, so keep mise-tasks/verify.sh in step
+# with this file. A release can't ship without it.
 on:
   push:
-  pull_request:
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  # Each merge to main keeps its own result, to show which one broke it.
+  group: ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:

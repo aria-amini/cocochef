@@ -492,12 +492,16 @@ describe('groceries', () => {
 		})
 
 		list.signedOut = true
-		await screen.getByRole('checkbox', { name: '1 onion' }).click()
+
+		const box = screen.getByRole('checkbox', { name: '1 onion' })
+
+		await box.click()
 		await expect.poll(() => router.state.location.pathname).toBe('/auth/login')
+		await expect.element(box).not.toBeInTheDocument()
 		expect(list.items[0]?.checkedAt).toBeNull()
 
 		list.signedOut = false
-		window.dispatchEvent(new Event('online'))
+		await router.navigate({ to: '/groceries' })
 		await expect.poll(() => list.items[0]?.checkedAt).toBeInstanceOf(Date)
 	})
 
