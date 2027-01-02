@@ -22,9 +22,11 @@ where image_url !~ '^https?://'
 
 update grocery_items set recipe_title = null where recipe_id is null;
 
-delete from meal_tags
-where starts_with(key, 'recipe:')
-	and key not in (select 'recipe:' || id from recipes);
+-- Each is filed under its recipe's link, which can be one only its cook had.
+delete from meal_tags where key not in (
+	select source_url from recipes where source_url is not null
+	union all select 'recipe:' || id from recipes
+);
 
 -- Nor anything that lets its holder in, or that beta couldn't use: its keys and
 -- its /mcp are its own. A list shared there may have been stopped since.

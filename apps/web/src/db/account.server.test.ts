@@ -191,6 +191,13 @@ test('leaves beta one cook and the recipes everyone can search', async ({
 	const client = await db.$client.connect()
 
 	try {
+		// A page only they have, and what its recipe was tagged.
+		await client.query(`
+			insert into recipes (id, user_id, title, source_url, created_at)
+				values ('theirs', 'them', 'hidden', 'https://example.com/hidden-page', now());
+			insert into meal_tags (key, meal, model, tagged_at)
+				values ('https://example.com/hidden-page', true, 'm', now())`)
+
 		const keep = (cook: string) =>
 			client.query(`select set_config('cocochef.account', $1, false)`, [cook])
 

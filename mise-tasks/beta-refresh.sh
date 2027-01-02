@@ -27,7 +27,7 @@ admin=$(railway ssh "$@" "${project[@]}" --environment production \
 # The others are taken out in a database in memory that goes away afterwards.
 mine=$(mktemp)
 trial="cocochef-beta-copy-$$"
-trap 'rm -f "$mine"; docker rm -f "$trial" >/dev/null 2>&1 || true' EXIT
+trap 'rm -f "$mine" "$mine.sql"; docker rm -f "$trial" >/dev/null 2>&1 || true' EXIT
 
 docker run --detach --rm --name "$trial" --network none --tmpfs /var/lib/postgresql \
 	--env POSTGRES_PASSWORD=trial postgres:18-alpine >/dev/null
@@ -47,13 +47,14 @@ docker exec -i --env PGOPTIONS="-c cocochef.account=$admin -c client_min_message
 	<"$web/src/db/only-mine.sql"
 
 # Whatever the schema grows into, no one else may be in it.
-docker exec "$trial" pg_dump -U postgres postgres >"$mine"
-if [[ -n $others ]] && grep -qFf <(echo "$others") "$mine"; then
-	echo "Someone else is in the copy for beta." >&2
-	exit 1
-fi
-
 docker exec "$trial" pg_dump -U postgres --format=custom postgres >"$mine"
+if [[ -n $others ]]; then
+	found=0
+	docker exec -i "$trial" pg_restore --file=- <"$mine" >"$mine.sql"
+	grep -qFf <(echo "$others") "$mine.sql" || found=$?
+	# Only grep finding nothing ends in 1.
+	[[ $found == 1 ]] || { echo "Someone else is in the copy for beta." >&2; exit 1; }
+fi
 
 # Runs on the database's own machine, which has to say it is beta's. All of it
 # happens or none does.
@@ -74,9 +75,8 @@ echo "Loaded into $RAILWAY_ENVIRONMENT_NAME."
 
 base64 -w0 "$mine" | railway ssh "$@" "${beta[@]}" --service Postgres -- "$load"
 
+(cd "$web" && node mise-tasks/photos.ts beta "$@")
+
 # Deploying again runs the migrations main has and the real site doesn't.
 railway redeploy --yes "${beta[@]}" --service cocochef
 echo "Beta has the admin's data from ${copy##*/}, and is starting again."
-
-cd "$web"
-node mise-tasks/photos.ts beta "$@"
