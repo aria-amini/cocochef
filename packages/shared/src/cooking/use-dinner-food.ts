@@ -51,7 +51,13 @@ export function dinnerFood(
 	const fits = new Map<string, Missing['recipes']>()
 
 	for (const plan of plans) {
-		const shop = shopFor(plan.recipeId, plan.ingredients, pantry ?? [], lines)
+		const shop = shopFor(
+			plan.recipeId,
+			plan.ingredients,
+			pantry ?? [],
+			lines,
+			plan.skipped,
+		)
 
 		const lacking = pantry
 			? shop.missing.filter((row) => !plan.skipped.includes(row.line))

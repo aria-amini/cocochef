@@ -150,3 +150,17 @@ test('a tick made while the cook is still starting is kept when that fails', asy
 	expect(server.planned).toBe(true)
 	await expect.element(one.getByText('s0 done')).toBeVisible()
 })
+
+test('a tick made while the cook is starting does not start it again', async () => {
+	const land = holdStart()
+	const screen = await show()
+	const one = screen.getByRole('group', { name: 'one' })
+
+	await screen.getByRole('button', { name: 'start cooking' }).click()
+	await expect.poll(() => server.sent).toEqual(['cook'])
+	await one.getByRole('button', { name: /s0/ }).click()
+	land(true)
+
+	await expect.poll(() => server.checked).toEqual(['s0'])
+	expect(server.sent).toEqual(['cook', 's0'])
+})

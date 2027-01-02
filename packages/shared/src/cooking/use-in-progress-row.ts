@@ -25,7 +25,12 @@ function skippingLine(names: readonly string[]) {
 // A recipe being shopped for or still to cook: how far along its shop is,
 // and what's next for it: cooked, or not happening.
 export function useInProgressRow(planned: Planned) {
-	const shop = useRecipeShop(planned.recipeId, planned.ingredients, true)
+	const shop = useRecipeShop(
+		planned.recipeId,
+		planned.ingredients,
+		true,
+		planned.skipped,
+	)
 
 	const plans = usePlanWrites()
 	const skips = new Set(planned.skipped)
