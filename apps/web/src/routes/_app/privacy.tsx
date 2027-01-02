@@ -31,15 +31,16 @@ function Privacy() {
 			<Section title="who else sees it">
 				<p>
 					no one, unless you share it, apart from whoever runs cocochef: they
-					can reach its database and backups to keep it working. anyone can find
-					a recipe you publish and the profile it sits on; a grocery list you
-					share can be read by anyone with its link, until you stop sharing it.
-					a few services help run the app and see only what they need: Railway
-					hosts it, Sentry receives error reports and timings, and OpenRouter
-					reads a recipe&apos;s text when cocochef suggests tags or edits for
-					it. when you import a recipe by link, cocochef fetches that page for
-					you, and the recipe on it joins the ones everyone can search, without
-					your name.
+					can reach its database and backups to keep it working, and they copy
+					it, without passwords, to a test site where new versions are tried
+					first. anyone can find a recipe you publish and the profile it sits
+					on; a grocery list you share can be read by anyone with its link,
+					until you stop sharing it. a few services help run the app and see
+					only what they need: Railway hosts it, Sentry receives error reports
+					and timings, and OpenRouter reads a recipe&apos;s text when cocochef
+					suggests tags or edits for it. when you import a recipe by link,
+					cocochef fetches that page for you, and the recipe on it joins the
+					ones everyone can search, without your name.
 				</p>
 				<p>
 					cocochef has no ads, no trackers and no analytics, and never sells or
