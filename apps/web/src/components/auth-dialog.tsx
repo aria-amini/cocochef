@@ -12,6 +12,7 @@ import {
 	DialogTitle,
 } from '@/components/ui/dialog'
 import { authClient } from '@/lib/auth/client'
+import { forgetKitchen } from '@/lib/pantry/load-kitchen'
 
 type Mode = 'signup' | 'signin'
 
@@ -66,6 +67,7 @@ export function AuthDialog({
 			if (result.error)
 				setError(result.error.message ?? 'something went wrong — try again')
 			else {
+				forgetKitchen()
 				await session.refetch()
 				// Pages kept or preloaded while signed out show a visitor's view,
 				// such as a recipe's plain public page instead of the app's.

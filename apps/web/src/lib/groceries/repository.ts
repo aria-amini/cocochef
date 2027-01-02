@@ -171,13 +171,13 @@ export async function addGroceriesForUser(
 					.returning()
 			: []
 
-		const made = new Set(added.map((item) => item.id))
+		const mine = new Set([...waiting, ...added].map((item) => item.id))
 
 		// An id that was taken already may be another cook's line.
 		await markRecipes(
 			tx,
 			userId,
-			marks.filter((mark) => !mark.made || made.has(mark.itemId)),
+			marks.filter((mark) => mine.has(mark.itemId)),
 		)
 
 		return added
@@ -672,6 +672,28 @@ export async function restoreCartForUser(
 	database: Database = getDb(),
 ) {
 	return database.transaction(async (tx) => {
+		const back = undo.lines.length
+			? await tx
+					.insert(groceryItems)
+					.values(
+						undo.lines.map((line) => ({
+							id: line.id,
+							userId,
+							text: line.text,
+							category: ingredientCategory(line.text),
+							brand: line.brand ?? null,
+							checkedAt: line.checkedAt ? new Date(line.checkedAt) : null,
+							createdAt: new Date(line.createdAt),
+						})),
+					)
+					.onConflictDoNothing()
+					.returning()
+			: []
+
+		// Taken back already, and sent again by a phone that never heard so: the
+		// pantry may have changed since.
+		if (!back.length) return []
+
 		for (const { id, was } of undo.topped) await putBack(userId, id, was, tx)
 
 		if (undo.made.length)
@@ -683,24 +705,6 @@ export async function restoreCartForUser(
 						inArray(pantryItems.id, undo.made),
 					),
 				)
-
-		if (!undo.lines.length) return []
-
-		const back = await tx
-			.insert(groceryItems)
-			.values(
-				undo.lines.map((line) => ({
-					id: line.id,
-					userId,
-					text: line.text,
-					category: ingredientCategory(line.text),
-					brand: line.brand ?? null,
-					checkedAt: line.checkedAt ? new Date(line.checkedAt) : null,
-					createdAt: new Date(line.createdAt),
-				})),
-			)
-			.onConflictDoNothing()
-			.returning()
 
 		// Only the recipes still there, and only for the lines that came back.
 		const came = new Set(back.map((line) => line.id))

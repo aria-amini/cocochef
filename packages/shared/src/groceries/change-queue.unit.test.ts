@@ -139,6 +139,25 @@ describe('change queue', () => {
 		expect(before.read().stalled).toBe(false)
 	})
 
+	test('the next cook on the same page never sends the last one’s', async () => {
+		const queue = openApp()
+
+		world.signal = false
+		await queue.add('a')
+		queue.leave()
+		world.signal = true
+		// Before the page knows who signed in.
+		await queue.add('b')
+		queue.open('someone else')
+		await vi.advanceTimersByTimeAsync(60_000)
+		expect(world.sent).toEqual(['b'])
+
+		// Still there for the first, once they're back.
+		queue.open('cook')
+		await queue.settled()
+		expect(world.sent).toEqual(['b', 'a'])
+	})
+
 	test('drops only what the server refuses', async () => {
 		const queue = openApp()
 
