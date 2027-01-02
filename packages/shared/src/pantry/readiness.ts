@@ -1,9 +1,12 @@
+import { buyingAmount, buyingForAll } from '../groceries/amounts'
 import { groceryLine, shoppingLine } from '../groceries/list'
 import { sameItem } from '../groceries/model'
+import { freshHerb } from '../groceries/packs'
 import {
 	ingredientHeading,
 	ingredientSubject,
 } from '../recipes/ingredient-line'
+import { categoryKey } from './catalog'
 import { findInPantry, foodOf } from './foods'
 import { type KeptFood, lineStatus } from './status'
 
@@ -17,27 +20,83 @@ const isFood = (line: string) =>
 export const asksFor = (line: string, lines: readonly string[]) =>
 	lines.filter((each) => isFood(each) && foodKey(each) === foodKey(line))
 
-// The recipe's food, without its section names, and each food once, as the
-// list would take it: salt in the dough and the filling is one salt.
-export function foodsOf(lines: readonly string[]) {
-	const seen = new Set<string>()
+// The recipe's lines, without its section names, those bought as one together:
+// 2 sprigs of thyme for the sauce and 4 for the main are one thyme, and an onion
+// in each is 2 onions. Kinds the cook picks between (a red pepper and a green)
+// stay apart, as do amounts that don't add up (an onion, and a pound of them).
+export function foodGroups(lines: readonly string[]) {
+	const byFood = new Map<string, string[]>()
 
-	return lines.filter((line) => {
-		if (!isFood(line)) return false
+	for (const line of lines) {
+		if (!isFood(line)) continue
 
-		const key = sameItem(shoppingLine(line))
+		const food = foodKey(line)
+		const same = byFood.get(food)
 
-		if (seen.has(key)) return false
-		seen.add(key)
+		if (same) same.push(line)
+		else byFood.set(food, [line])
+	}
 
-		return true
-	})
+	return [...byFood.values()]
+		.flatMap((same) => (same.length > 1 ? boughtTogether(same) : [same]))
+		.sort(([a = ''], [b = '']) => lines.indexOf(a) - lines.indexOf(b))
 }
 
+// Lines for one food, those that can be one on the list together.
+function boughtTogether(lines: readonly string[]) {
+	const groups: { bought: string; kind: string; asks: string[] }[] = []
+
+	for (const line of lines) {
+		const bought = sameItem(shoppingLine(line))
+
+		// However its sprigs are put, a fresh herb is one kind.
+		const kind = freshHerb(line) ? '' : categoryKey(buyingAmount(line).name)
+
+		const group =
+			groups.find((each) => each.kind === kind && each.bought === bought) ??
+			groups.find(
+				(each) =>
+					each.kind === kind &&
+					buyingForAll([...each.asks, line]) !== undefined,
+			)
+
+		if (group) group.asks.push(line)
+		else groups.push({ bought, kind, asks: [line] })
+	}
+
+	return groups.map((group) => group.asks)
+}
+
+// The recipe's food, each once, by the first line that asks for it.
+export const foodsOf = (lines: readonly string[]) =>
+	foodGroups(lines).flatMap(([line]) => (line === undefined ? [] : [line]))
+
 // The food a line is for, to count it once: "1 onion" and "2 onions" are
-// both onions.
+// both onions. A fresh herb isn't its dried jar, said to be fresh or not: "4
+// sprigs thyme" is fresh thyme.
 export function foodKey(line: string) {
-	return foodOf(line)?.key ?? sameItem(ingredientSubject(groceryLine(line)))
+	const key = foodOf(line)?.key
+
+	if (key && freshHerb(line)) return `fresh ${key.replace(/^fresh /, '')}`
+
+	return key ?? sameItem(ingredientSubject(groceryLine(line)))
+}
+
+// Whether one of the list's lines is the food a recipe's line asks for.
+export function isListed(line: string, listed: readonly { text: string }[]) {
+	if (!listed.length) return false
+
+	const food = foodKey(line)
+
+	return (
+		listed.some((item) => foodKey(item.text) === food) ||
+		findInPantry(
+			line,
+			listed.map((item) => ({
+				name: ingredientSubject(groceryLine(item.text)),
+			})),
+		) !== undefined
+	)
 }
 
 // How ready a recipe is to cook, counted as its own page counts it: of the
@@ -52,10 +111,6 @@ export function readinessOf(
 	// What the cook is doing without, while it's in progress.
 	skipped: readonly string[] = [],
 ): Readiness | undefined {
-	const onList = listed.map((item) => ({
-		name: ingredientSubject(groceryLine(item.text)),
-	}))
-
 	const counted = new Set<string>()
 	let home = 0
 	let onIt = 0
@@ -71,7 +126,7 @@ export function readinessOf(
 
 		const have = findInPantry(line, kept)
 
-		if (findInPantry(line, onList)) onIt++
+		if (isListed(line, listed)) onIt++
 		else if (have && have.level !== 'out' && !have.stale) home++
 		// Skipped here, another line may still ask for it.
 		else if (skipped.includes(line)) continue

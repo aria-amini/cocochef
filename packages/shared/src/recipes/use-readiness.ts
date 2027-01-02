@@ -578,13 +578,15 @@ export function useFoodMarks(recipeId: string, shop: RecipeShop) {
 				await setSkipped(row, false)
 		})
 
-	// Two lines of one food are each their own, but a line the shop left out as a
-	// repeat goes by the food's. Nothing is known with no account to know it.
+	// Each line goes by the row it's bought in, which several can share. Nothing
+	// is known with no account to know it.
 	const foods = new Map(
 		shop.known
 			? [
 					...shop.rows.map((row) => [foodKey(row.line), row] as const),
-					...shop.rows.map((row) => [row.line, row] as const),
+					...shop.rows.flatMap((row) =>
+						row.asks.map((line) => [line, row] as const),
+					),
 				]
 			: [],
 	)
