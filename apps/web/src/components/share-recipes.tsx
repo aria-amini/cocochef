@@ -3,7 +3,6 @@ import {
 	type Picks,
 	usePublishing,
 } from '@cocochef/shared/sharing/use-publishing'
-import { goingPrivate } from '@cocochef/shared/sharing/use-recipe-share'
 import { ShareNetworkIcon } from '@phosphor-icons/react'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
@@ -45,8 +44,9 @@ export function ShareRecipes({
 		listed,
 		all,
 		live,
-		adding,
-		removing,
+		blocked,
+		changed,
+		ask,
 		toggle,
 		toggleAll,
 		save,
@@ -75,16 +75,6 @@ export function ShareRecipes({
 	})
 
 	const [asking, setAsking] = useState(false)
-
-	// Nothing goes public before the name it's under is shown.
-	const blocked = adding > 0 && !!unnamed
-
-	const change =
-		adding && removing
-			? `make ${adding} public and ${removing} private`
-			: adding
-				? `make ${adding} public`
-				: `make ${removing} private`
 
 	return (
 		<PageSection
@@ -191,22 +181,17 @@ export function ShareRecipes({
 				</Button>
 				<Button
 					disabled={save.isPending || blocked}
-					onClick={() => (adding || removing ? setAsking(true) : onClose())}
+					onClick={() => (changed ? setAsking(true) : onClose())}
 				>
-					{save.isPending ? 'saving…' : adding || removing ? 'save' : 'done'}
+					{save.isPending ? 'saving…' : changed ? 'save' : 'done'}
 				</Button>
 			</div>
 			{/* Either way has a catch for others, so both are asked about. Going back
 			    keeps the ticks, to leave some out. */}
 			<Dialog open={asking} onOpenChange={setAsking}>
 				<DialogContent>
-					<DialogTitle>{change}?</DialogTitle>
-					<DialogDescription>
-						{adding
-							? 'anyone will be able to read what you make public. your notes and cooking history stay private. '
-							: null}
-						{removing ? goingPrivate : null}
-					</DialogDescription>
+					<DialogTitle>{ask.title}?</DialogTitle>
+					<DialogDescription>{ask.says}</DialogDescription>
 					<div className="flex justify-end gap-2">
 						<Button variant="ghost" onClick={() => setAsking(false)}>
 							go back
@@ -218,7 +203,7 @@ export function ShareRecipes({
 								save.mutate()
 							}}
 						>
-							{adding && removing ? 'save changes' : change}
+							{ask.button}
 						</Button>
 					</div>
 				</DialogContent>

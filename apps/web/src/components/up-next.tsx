@@ -4,6 +4,7 @@ import {
 	useInProgressRow,
 } from '@cocochef/shared/cooking/use-in-progress-row'
 import { usePlanWrites } from '@cocochef/shared/cooking/use-plans'
+import type { KitchenFood } from '@cocochef/shared/pantry/use-food-picks'
 import { cookBy } from '@cocochef/shared/pantry/use-soon'
 import { TimerIcon, TrashIcon } from '@phosphor-icons/react'
 import { Link, useRouter } from '@tanstack/react-router'
@@ -16,7 +17,6 @@ import {
 	stepsFromHome,
 } from '@/components/dish-card'
 import { CountBubble } from '@/components/grocery-badge'
-import type { KitchenFood } from '@/components/kitchen-glance'
 import { RecipeMenu } from '@/components/recipe-menu'
 import { SiteName } from '@/components/site-icon'
 import { StageBadge } from '@/components/stage-badge'

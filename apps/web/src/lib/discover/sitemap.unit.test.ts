@@ -1,7 +1,7 @@
+import { recipeSites } from '@cocochef/shared/discover/sites'
 import { describe, expect, test } from 'vite-plus/test'
 
 import { parseSitemap, spreadEvenly, titleFromUrl } from './sitemap'
-import { recipeSites } from './sites'
 
 describe('parseSitemap', () => {
 	test('lists child sitemaps from an index', () => {
