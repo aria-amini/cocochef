@@ -47,10 +47,12 @@ test.each(['1 bunch thyme', '1 bunch fresh thyme', 'thyme'])(
 	},
 )
 
-test('dried thyme is not the bunch on the list', () => {
+test.each([
+	['1 tsp dried thyme', '1 bunch thyme'],
+	['4 sprigs thyme', 'dried thyme'],
+])('%s is not the %s on the list', (line, text) => {
 	expect(
-		shopFor('a', ['1 tsp dried thyme'], [], listed('1 bunch thyme')).rows[0]
-			?.elsewhere,
+		shopFor('a', [line], [], listed(text)).rows[0]?.elsewhere,
 	).toBeUndefined()
 })
 
