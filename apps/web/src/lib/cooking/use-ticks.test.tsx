@@ -1,3 +1,4 @@
+import { usePlanWrites } from '@cocochef/shared/cooking/use-plans'
 import { useTicks } from '@cocochef/shared/cooking/use-ticks'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, expect, test, vi } from 'vite-plus/test'
@@ -14,10 +15,22 @@ const server = vi.hoisted(() => {
 	// The first start waits here, then goes through or fails.
 	const first: HeldStart = {}
 
-	return { active: false, checked, sent, first }
+	return { active: false, planned: false, checked, sent, first }
 })
 
-vi.mock('@/lib/cooking/server', () => ({
+vi.mock('@/lib/cooking/server', async (original) => ({
+	...(await original<object>()),
+	startCook: async () => {
+		server.sent.push('cook')
+
+		const { start } = server.first
+		server.first.start = undefined
+
+		if (start && !(await start)) throw new Error('offline')
+
+		server.active = true
+		server.planned = true
+	},
 	getCooking: async () => ({
 		active: server.active,
 		checked: [...server.checked],
@@ -55,16 +68,28 @@ function Ticks({ name }: { name: string }) {
 	)
 }
 
+function Start() {
+	const { start } = usePlanWrites()
+
+	return (
+		<button type="button" onClick={() => void start('dal').catch(() => {})}>
+			start cooking
+		</button>
+	)
+}
+
 const show = () =>
 	render(
 		<QueryClientProvider client={new QueryClient()}>
 			<Ticks name="one" />
 			<Ticks name="two" />
+			<Start />
 		</QueryClientProvider>,
 	)
 
 beforeEach(() => {
 	server.active = false
+	server.planned = false
 	server.checked = []
 	server.sent = []
 	server.first.start = undefined
@@ -109,4 +134,33 @@ test('the same recipe shown twice agrees on what is ticked', async () => {
 	await expect.element(one.getByText('s0 done')).toBeVisible()
 	await expect.element(one.getByText('s1 done')).toBeVisible()
 	expect(server.sent).toEqual(['start', 's0', 's1'])
+})
+
+test('a tick made while the cook is still starting is kept when that fails', async () => {
+	const land = holdStart()
+	const screen = await show()
+	const one = screen.getByRole('group', { name: 'one' })
+
+	await screen.getByRole('button', { name: 'start cooking' }).click()
+	await expect.poll(() => server.sent).toEqual(['cook'])
+	await one.getByRole('button', { name: /s0/ }).click()
+	land(false)
+
+	await expect.poll(() => server.checked).toEqual(['s0'])
+	expect(server.planned).toBe(true)
+	await expect.element(one.getByText('s0 done')).toBeVisible()
+})
+
+test('a tick made while the cook is starting does not start it again', async () => {
+	const land = holdStart()
+	const screen = await show()
+	const one = screen.getByRole('group', { name: 'one' })
+
+	await screen.getByRole('button', { name: 'start cooking' }).click()
+	await expect.poll(() => server.sent).toEqual(['cook'])
+	await one.getByRole('button', { name: /s0/ }).click()
+	land(true)
+
+	await expect.poll(() => server.checked).toEqual(['s0'])
+	expect(server.sent).toEqual(['cook', 's0'])
 })

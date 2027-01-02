@@ -1,4 +1,5 @@
-import { siteLogoForUrl } from '@/lib/import/sites'
+import { siteLogoForUrl } from '@cocochef/shared/import/sites'
+
 import { cn } from '@/lib/utils/ui'
 
 // The small logo of the site a recipe came from, or nothing when we have none.

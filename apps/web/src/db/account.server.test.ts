@@ -14,9 +14,9 @@ const seed = sql`
 	insert into "user" (id, name, email, image, email_verified, created_at, updated_at) values
 		('me', 'Me', 'me@example.com', 'avatars/me-1', true, now(), now()),
 		('them', 'hidden', 'hidden@example.com', null, true, now(), now());
-	insert into account (id, user_id, account_id, provider_id, access_token, refresh_token, id_token, created_at, updated_at) values
-		('a-me', 'me', 'google-me', 'google', 'secret', 'secret', 'secret', now(), now()),
-		('a-them', 'them', 'hidden', 'google', 'secret', 'secret', 'secret', now(), now());
+	insert into account (id, user_id, account_id, provider_id, access_token, refresh_token, id_token, password, created_at, updated_at) values
+		('a-me', 'me', 'google-me', 'google', 'secret', 'secret', 'secret', 'secret', now(), now()),
+		('a-them', 'them', 'hidden', 'google', 'secret', 'secret', 'secret', 'secret', now(), now());
 	insert into session (id, user_id, token, expires_at, created_at, updated_at) values
 		('s-me', 'me', 'secret', now(), now(), now());
 	insert into recipes (id, user_id, forked_from_id, title, image_url, source_url, created_at) values

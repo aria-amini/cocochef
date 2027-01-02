@@ -16,9 +16,10 @@ copy=${copies[-1]}
 [[ -f $copy ]] || { echo "There is no backup to load." >&2; exit 1; }
 
 # Runs on the database's own machine, which has to say it is beta's. Everyone
-# has to sign in again: what let the real site act for them doesn't belong here,
-# and beta couldn't read the keys anyway. Agents' apps go too, as each is tied
-# to the real site's /mcp. All of it happens or none does.
+# has to sign in again, with Google, as passwords don't belong here. Nor does what
+# let the real site act for them, whose keys beta couldn't read anyway, or links
+# to grocery lists, which a cook may since have stopped there. Agents' apps go
+# too, as each is tied to the real site's /mcp. All of it happens or none does.
 load='
 set -eu
 [ "$RAILWAY_ENVIRONMENT_NAME" = beta ] || { echo "This is not beta." >&2; exit 1; }
@@ -28,8 +29,8 @@ base64 -d >"$copy"
 	echo "set client_min_messages = warning;"
 	echo "drop schema if exists public, drizzle cascade; create schema public;"
 	pg_restore --no-owner --no-acl --file=- "$copy"
-	echo "truncate public.session, public.verification, public.device_code, public.jwks, public.oauth_client, public.oauth_resource cascade;"
-	echo "update public.account set access_token = null, refresh_token = null, id_token = null;"
+	echo "truncate public.session, public.verification, public.device_code, public.jwks, public.oauth_client, public.oauth_resource, public.grocery_shares cascade;"
+	echo "update public.account set password = null, access_token = null, refresh_token = null, id_token = null;"
 } >"$copy.sql"
 psql --quiet --single-transaction --set=ON_ERROR_STOP=1 --output=/dev/null \
 	--username="$POSTGRES_USER" --dbname="$POSTGRES_DB" --file="$copy.sql"

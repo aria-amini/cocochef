@@ -68,13 +68,29 @@ describe('readinessOf', () => {
 	test('still counts a food that another part asks for after one skipped it', () => {
 		expect(
 			readinessOf(
-				['1 onion, diced', '2 onions, sliced'],
+				['1 red bell pepper', '1 green bell pepper'],
 				[],
 				[],
-				['1 onion, diced'],
+				['1 red bell pepper'],
 			),
 		).toEqual({ home: 0, listed: 0, total: 1 })
 	})
+
+	test.each([
+		// The sprigs are still to buy.
+		['1 jar thyme', 1],
+		['1 bunch thyme', 1],
+		['dried thyme', 1],
+		// Said no further, it's any thyme.
+		['thyme', 2],
+	])(
+		'counts %s on the list for %i of fresh and dried thyme',
+		(text, listed) => {
+			expect(
+				readinessOf(['4 sprigs thyme', '1 tsp dried thyme'], [], [{ text }]),
+			).toEqual({ home: 0, listed, total: 2 })
+		},
+	)
 
 	test('leaves out what the cook is doing without', () => {
 		const lines = ['1 lemon', '2 cloves garlic', '1 bunch parsley']

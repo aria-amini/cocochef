@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 
-import { getCooking, updateCooking } from '@/lib/cooking/server'
+import { getCooking, startCook, updateCooking } from '@/lib/cooking/server'
 
 export const cookingKey = ['cooking'] as const
 
@@ -28,6 +28,9 @@ type Queue = {
 	// Whether the server has it on the stove, which only a start that landed
 	// makes so.
 	started: boolean
+	// Whether it only shows as on the stove, with the start still to land. A tick
+	// made then starts it itself, as it can get there first, or the start can fail.
+	starting: boolean
 	watching: Set<() => void>
 }
 
@@ -42,6 +45,7 @@ function queueFor(recipeId: string) {
 		waiting: 0,
 		shown: undefined,
 		started: false,
+		starting: false,
 		watching: new Set(),
 	}
 
@@ -57,6 +61,19 @@ function show(queue: Queue, shown: Queue['shown']) {
 
 // Once every tick so far on a recipe has landed.
 export const ticksSettled = (recipeId: string) => queues.get(recipeId)?.last
+
+// Said as a recipe first shows as on the stove, before its start is sent.
+export function startShown(recipeId: string, starting: boolean) {
+	queueFor(recipeId).starting = starting
+}
+
+// The start landed, so a tick waiting behind it has no need to start it again.
+export function startLanded(recipeId: string) {
+	const queue = queueFor(recipeId)
+
+	queue.starting = false
+	queue.started = true
+}
 
 // Puts a recipe on the stove or takes it off, after the ticks made before and
 // ahead of any made meanwhile, which the server takes only once it's there.
@@ -106,7 +123,10 @@ export function useTicks(recipeId: string, enabled = true) {
 
 		if (done) next.push(item)
 
-		if (!queue.waiting) queue.started = !!stored?.active
+		// The cook pressed start, so it's to be one of the dinners too.
+		const { starting } = queue
+
+		if (!queue.waiting) queue.started = !!stored?.active && !starting
 		show(queue, next)
 
 		void client.cancelQueries({ queryKey: key })
@@ -115,7 +135,11 @@ export function useTicks(recipeId: string, enabled = true) {
 
 		queue.last = queue.last
 			.then(async () => {
-				if (!queue.started)
+				if (!queue.started && starting) {
+					await startCook({ data: { recipeId } })
+					queue.starting = false
+					void client.invalidateQueries({ queryKey: ['plans'] })
+				} else if (!queue.started)
 					await updateCooking({ data: { recipeId, action: 'start' } })
 				queue.started = true
 				await updateCooking({ data: { recipeId, action: 'check', item, done } })

@@ -14,7 +14,13 @@ import {
 
 import { groceryCountKey } from '../groceries/added'
 import { groceriesSettled, kitchenChanged } from '../groceries/in-turn'
-import { cookingKey, startAhead, ticksSettled } from './use-ticks'
+import {
+	cookingKey,
+	startAhead,
+	startLanded,
+	startShown,
+	ticksSettled,
+} from './use-ticks'
 
 export type Plan = {
 	skipped: string[]
@@ -134,6 +140,7 @@ export function usePlanWrites() {
 		const key = [...cookingKey, recipeId]
 
 		await client.cancelQueries({ queryKey: key })
+		startShown(recipeId, active)
 		client.setQueryData<{ active: boolean; checked: string[] } | null>(
 			key,
 			(now) => ({ checked: [], ...now, active }),
@@ -152,6 +159,7 @@ export function usePlanWrites() {
 	const start = (recipeId: string) =>
 		stove(recipeId, true, async () => {
 			await startCook({ data: { recipeId } })
+			startLanded(recipeId)
 		})
 
 	// Off the stove for now: still one of the dinners, with its groceries and

@@ -3,14 +3,16 @@ import {
 	groceryFields,
 	groceryInputs,
 } from '@cocochef/shared/groceries/input'
-import { groceryLine } from '@cocochef/shared/groceries/list'
 import { sameItem } from '@cocochef/shared/groceries/model'
-import { findInPantry, keptOnHand } from '@cocochef/shared/pantry/foods'
+import {
+	findForRecipe,
+	findInPantry,
+	keptOnHand,
+} from '@cocochef/shared/pantry/foods'
 import { pantryBrand } from '@cocochef/shared/pantry/input'
-import { foodsOf } from '@cocochef/shared/pantry/readiness'
+import { foodsOf, listedIn } from '@cocochef/shared/pantry/readiness'
 import { lineStatus } from '@cocochef/shared/pantry/status'
 import { ingredientCategory } from '@cocochef/shared/recipes/ingredient-groups'
-import { ingredientSubject } from '@cocochef/shared/recipes/ingredient-line'
 import {
 	and,
 	asc,
@@ -308,16 +310,16 @@ async function planWhatFor(userId: string, id: string, database: Queryable) {
 	const kept = pantry.filter((item) => item.level !== 'out')
 
 	const plans = ids.flatMap((recipeId) => {
-		const bought = listed
-			.filter((line) => line.recipeId === recipeId)
-			.map((line) => ({ name: ingredientSubject(groceryLine(line.text)) }))
+		const isListed = listedIn(
+			listed.filter((line) => line.recipeId === recipeId),
+		)
 
 		const unlisted = foodsOf(lines.get(recipeId) ?? []).filter(
 			(line) =>
 				// Water and the like are never bought.
 				lineStatus(line, [], []) &&
-				!findInPantry(line, bought) &&
-				!findInPantry(line, kept),
+				!isListed(line) &&
+				!findForRecipe(line, kept),
 		)
 
 		return unlisted.every((line) => keptOnHand(line, ingredientCategory(line)))

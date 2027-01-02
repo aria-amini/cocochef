@@ -1,5 +1,5 @@
 import type { PartCount } from '@cocochef/shared/assistant/meal-parts'
-import type { Craving } from '@cocochef/shared/discover/ideas'
+import { countriesShown, type Craving } from '@cocochef/shared/discover/ideas'
 import { sizedPhoto } from '@cocochef/shared/photos/sized'
 import { PlusIcon } from '@phosphor-icons/react'
 import { useState } from 'react'
@@ -7,10 +7,6 @@ import { useState } from 'react'
 import { CountryPicker } from '@/components/country-picker'
 import { Flag } from '@/components/meal-bubbles'
 import { cn } from '@/lib/utils/ui'
-
-export type FeelingKind = 'cuisine' | 'protein' | 'flavor' | 'effort'
-
-export type FeelingPick = { kind: FeelingKind; names: readonly string[] }
 
 // The countries whose food there is most of, each by the look of it, one picked
 // at a time; and the rest, and whole areas, behind a dashed one, as with food to
@@ -31,24 +27,14 @@ export function CountryPicks({
 	onPick: (country: string) => void
 }) {
 	const [choosing, setChoosing] = useState(false)
-	const shown = cravings.slice(0, 5)
 
-	// One from the whole list leads, so what's picked is always in sight.
-	const countries: {
-		part: Pick<PartCount, 'name' | 'flag'>
-		photo: string | null | undefined
-	}[] =
-		picked && !shown.some(({ part }) => part.name === picked)
-			? [
-					{
-						part: cuisines.find(({ name }) => name === picked) ?? {
-							name: picked,
-						},
-						photo: pickedPhoto,
-					},
-					...shown.slice(0, 4),
-				]
-			: shown
+	const countries = countriesShown({
+		cravings,
+		cuisines,
+		picked,
+		pickedPhoto,
+		room: 5,
+	})
 
 	return (
 		<>

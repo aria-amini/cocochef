@@ -73,7 +73,8 @@ export function GroceryTabIcon({
 	return (
 		<span className="relative inline-grid place-items-center">
 			<span
-				key={now?.at ?? 'still'}
+				// Unlike the count's below: two alike would leave old carts behind.
+				key={`cart ${now?.at ?? 'still'}`}
 				className={cn('inline-grid', now && 'motion-safe:animate-tip')}
 			>
 				<TabIcon size={size} weight={weight} aria-hidden />
@@ -91,7 +92,7 @@ export function GroceryTabIcon({
 			) : null}
 			{now ? (
 				<span
-					key={now.at}
+					key={`count ${now.at}`}
 					aria-hidden
 					className="bg-kitchen-yolk ring-background motion-safe:animate-in fade-in zoom-in-60 slide-in-from-bottom-1 absolute -top-2 -right-4 rounded-full px-1.5 text-xs leading-4 font-bold tabular-nums ring-2 duration-200"
 				>

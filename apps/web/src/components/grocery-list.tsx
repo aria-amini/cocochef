@@ -5,6 +5,11 @@ import { usePlanWrites } from '@cocochef/shared/cooking/use-plans'
 import { shelved } from '@cocochef/shared/groceries/aisles'
 import { shoppingUnitsFor } from '@cocochef/shared/groceries/amounts'
 import {
+	clearAllWords,
+	forSeveral,
+	listTitle,
+} from '@cocochef/shared/groceries/line-words'
+import {
 	byRecipe,
 	type GroceryItem as Item,
 	type useGroceryList,
@@ -37,7 +42,7 @@ import { pageFromHome } from '@/components/dish-card'
 import { FoodPicture } from '@/components/food-picture'
 import { EditLine } from '@/components/grocery-edit-line'
 import { useGroceryComposer } from '@/components/grocery-entry'
-import { forSeveral, GroceryLine } from '@/components/grocery-line'
+import { GroceryLine } from '@/components/grocery-line'
 import { GrocerySharing } from '@/components/grocery-sharing'
 import { ItemSheet, ItemSheetDone } from '@/components/item-sheet'
 import { PageFrame } from '@/components/page-frame'
@@ -79,15 +84,9 @@ export function GroceryPage(props: Props) {
 	const [sharing, setSharing] = useState(false)
 	const [clearing, setClearing] = useState(false)
 
-	const title = left
-		? `${left} to buy`
-		: inCart.length
-			? 'all in the cart'
-			: 'nothing to buy'
-
 	return (
 		<PageFrame
-			title={title}
+			title={listTitle(left, inCart.length)}
 			// Only once there's a list to clear or share.
 			end={
 				items.length ? (
@@ -114,13 +113,7 @@ export function GroceryPage(props: Props) {
 					<DialogHeader>
 						<DialogTitle>clear the whole list?</DialogTitle>
 						<DialogDescription>
-							{items.length === 1
-								? 'the one item on it comes off'
-								: `all ${items.length} items come off`}
-							{inCart.length
-								? ', and what you ticked won’t go in your pantry'
-								: ''}
-							.
+							{clearAllWords(items.length, inCart.length)}
 						</DialogDescription>
 					</DialogHeader>
 					<DialogFooter>

@@ -1,4 +1,4 @@
-import { type Dinner, dinnerFacts } from '@cocochef/shared/discover/ideas'
+import type { Dish } from '@cocochef/shared/discover/ideas'
 import { sizedPhoto } from '@cocochef/shared/photos/sized'
 import { tileColorFor, tileColors } from '@cocochef/shared/recipes/tile-color'
 import { Link } from '@tanstack/react-router'
@@ -8,21 +8,6 @@ import { RecipeGlyph } from '@/components/recipe-glyph'
 import { SiteName } from '@/components/site-icon'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils/ui'
-
-export type Dish = {
-	recipeId: string
-	title: string
-	imageUrl: string | null
-	detail: string
-	url: string | null | undefined
-	siteName: string | undefined
-}
-
-export const asDish = (dinner: Dinner): Dish => ({
-	...dinner,
-	url: dinner.url,
-	detail: dinnerFacts(dinner).join(' · '),
-})
 
 const gridClassName = 'grid grid-cols-2 gap-x-3 gap-y-5 md:grid-cols-3'
 

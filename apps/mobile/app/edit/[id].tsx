@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
+import { StatusBar } from 'expo-status-bar'
 
 import { getRecipe } from '@/lib/recipes/server'
 import { RecipeEditor } from '~/components/recipe-editor'
@@ -23,6 +24,8 @@ export default function EditRecipe() {
 
 	return (
 		<>
+			{/* This header is pale, as the editor's is. */}
+			<StatusBar style="dark" />
 			<Stack.Screen
 				options={{
 					headerLeft: () => (

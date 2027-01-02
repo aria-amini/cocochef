@@ -1,5 +1,7 @@
+import { mealLog } from '@cocochef/shared/cooking/meal-log'
 import { useCooked } from '@cocochef/shared/cooking/use-plans'
 import {
+	noneYet,
 	progressOf,
 	type ShelfKind,
 	shelfKinds,
@@ -223,11 +225,6 @@ function Shelf() {
 	)
 }
 
-const noneYet: Record<ShelfKind, string> = {
-	all: 'write your own, or bring one in from a link. recipes you save show here too',
-	cooked: 'recipes you finish cooking show here',
-}
-
 // Where the first recipe will go: dashed until there is one.
 function FirstRecipe({ children }: { children: React.ReactNode }) {
 	return (
@@ -249,23 +246,6 @@ function None({ children }: { children: React.ReactNode }) {
 	return <p className="text-muted-foreground py-2 text-base">{children}</p>
 }
 
-const weekday = new Intl.DateTimeFormat('en', { weekday: 'short' })
-
-const date = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' })
-
-const dateAndYear = new Intl.DateTimeFormat('en', {
-	month: 'short',
-	day: 'numeric',
-	year: 'numeric',
-})
-
-// "dec 28 mon", or with its year instead once that has passed.
-function dayOf(cookedAt: Date) {
-	return cookedAt.getFullYear() === new Date().getFullYear()
-		? { date: date.format(cookedAt), weekday: weekday.format(cookedAt) }
-		: { date: dateAndYear.format(cookedAt), weekday: undefined }
-}
-
 // What you cooked and when, a line each, newest first. A day is said once,
 // however much was cooked on it.
 function MealLog({
@@ -275,15 +255,17 @@ function MealLog({
 }) {
 	return (
 		<ol aria-label="cooked" className="divide-border w-full max-w-2xl divide-y">
-			{meals.map(
-				({ id, recipeId, cookedAt, title, imageUrl, siteName }, at) => {
-					const before = meals[at - 1]
-
-					const sameDay =
-						before?.cookedAt.toDateString() === cookedAt.toDateString()
-
-					const day = dayOf(cookedAt)
-
+			{mealLog(meals).map(
+				({
+					id,
+					recipeId,
+					cookedAt,
+					title,
+					imageUrl,
+					siteName,
+					day,
+					sameDay,
+				}) => {
 					return (
 						<li key={id}>
 							<Link

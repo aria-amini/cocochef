@@ -817,7 +817,7 @@ export function IngredientListField({
 			others,
 			at: others.findIndex((row) => row.id === gapNow.current?.after) + 1,
 			// Nothing goes above the first section, where no card is.
-			top: others[0]?.heading ? 1 : 0,
+			top: rows[0]?.heading ? 1 : 0,
 			middle: (index: number) => {
 				const box = sheet.current
 					?.querySelector(`[data-sortable-id="${others[index]?.id}"]`)

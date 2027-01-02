@@ -77,7 +77,7 @@ export function dinners(
 }
 
 // Its time.
-export function dinnerFacts(recipe: FoundRecipe) {
+function dinnerFacts(recipe: FoundRecipe) {
 	return [
 		recipe.totalMinutes
 			? recipe.totalMinutes < 120
@@ -86,6 +86,22 @@ export function dinnerFacts(recipe: FoundRecipe) {
 			: null,
 	].filter((fact) => fact !== null)
 }
+
+// A dinner as a picture to pick by, and the line under its name.
+export type Dish = {
+	recipeId: string
+	title: string
+	imageUrl: string | null
+	detail: string
+	url: string | null | undefined
+	siteName: string | undefined
+}
+
+export const asDish = (dinner: Dinner): Dish => ({
+	...dinner,
+	url: dinner.url,
+	detail: dinnerFacts(dinner).join(' · '),
+})
 
 export type Craving = { part: PartCount; photo: string }
 
@@ -120,4 +136,37 @@ export function cravings(
 			return [{ part, photo: dish.imageUrl }]
 		})
 		.slice(0, limit)
+}
+
+// The countries to show, as many as there's room for. One from the whole list
+// leads, so what's picked is always in sight.
+export function countriesShown({
+	cravings,
+	cuisines,
+	picked,
+	pickedPhoto,
+	room,
+}: {
+	cravings: readonly Craving[]
+	cuisines: readonly PartCount[]
+	// A country, or an area of them.
+	picked: string | undefined
+	// One of its dishes.
+	pickedPhoto: string | null | undefined
+	room: number
+}): {
+	part: Pick<PartCount, 'name' | 'flag'>
+	photo: string | null | undefined
+}[] {
+	const shown = cravings.slice(0, room)
+
+	if (!picked || shown.some(({ part }) => part.name === picked)) return shown
+
+	return [
+		{
+			part: cuisines.find(({ name }) => name === picked) ?? { name: picked },
+			photo: pickedPhoto,
+		},
+		...shown.slice(0, room - 1),
+	]
 }
