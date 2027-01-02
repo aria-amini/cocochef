@@ -33,7 +33,6 @@ import { MoreAsScrolled } from '@/components/more-as-scrolled'
 import { MoreButton, PageSection } from '@/components/page-section'
 import { Button } from '@/components/ui/button'
 import { CookingUpNext, RecipeUpNext } from '@/components/up-next'
-import { signInFirst } from '@/lib/auth/functions'
 import { dinnerRows, popularRecipes } from '@/lib/discover/server'
 import { homeNow } from '@/lib/home/server'
 import { useKeptMatch } from '@/lib/kept-match'
@@ -60,7 +59,7 @@ export const Route = createFileRoute('/_app/')({
 	// On a first load the dinners home offers come with the page, drawn by the
 	// server, and the list its search opens on. In the app, home opens without
 	// waiting for them.
-	loader: async ({ location }) => {
+	loader: async () => {
 		const first = typeof window === 'undefined'
 
 		// Only a head start: if one fails, the page asks for it again.
@@ -68,9 +67,6 @@ export const Route = createFileRoute('/_app/')({
 		const rows = first ? dinnerRows().catch(() => undefined) : undefined
 
 		const now = await homeNow()
-
-		// Nobody signed in has no use for the dinners, so doesn't wait for them.
-		if (!now.signedIn) throw signInFirst(location)
 
 		return { now, popular: await popular, rows: await rows }
 	},

@@ -11,13 +11,11 @@ import {
 	ShoppingCartIcon,
 	StopIcon,
 } from '@phosphor-icons/react'
-import { useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { CartStepper } from '@/components/cart-stepper'
 import { PantrySprite } from '@/components/pantry-sprite'
 import { PlusMark } from '@/components/plus-mark'
-import { SignInDialog } from '@/components/sign-in-dialog'
 import { Button } from '@/components/ui/button'
 import {
 	Dialog,
@@ -54,11 +52,14 @@ type Props = {
 // What's next for a recipe: to list its food, then to cook it, which is there
 // from the start for a cook who needn't shop. While either is underway, it says
 // how far along, and can be stopped.
-export function NextForRecipe(props: Props) {
-	return props.shop.signedOut ? <SignInFirst /> : <NextStep {...props} />
-}
-
-function NextStep({ recipeId, shop, steps, finishing, touched, bar }: Props) {
+export function NextForRecipe({
+	recipeId,
+	shop,
+	steps,
+	finishing,
+	touched,
+	bar,
+}: Props) {
 	const next = useNext(recipeId, steps, shop)
 	const { sheet, now, missing, start } = next
 
@@ -381,21 +382,5 @@ function LookOver({ sheet }: { sheet: Next['sheet'] }) {
 				</Button>
 			</DialogContent>
 		</Dialog>
-	)
-}
-
-// A visitor's way in: the list is kept by an account.
-function SignInFirst() {
-	const [open, setOpen] = useState(false)
-
-	return (
-		<>
-			<Button size="xl" className="w-full" onClick={() => setOpen(true)}>
-				<ShoppingCartIcon weight="bold" aria-hidden className="size-5" />
-				add to groceries
-			</Button>
-			<OrCook onClick={() => setOpen(true)} />
-			<SignInDialog open={open} onOpenChange={setOpen} />
-		</>
 	)
 }

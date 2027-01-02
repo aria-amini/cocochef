@@ -22,7 +22,7 @@ function takenWhole({ asks, name }: RecipeShop['rows'][number]) {
 // and the fresh food the amounts say it used up goes with it.
 export function useCookDone(recipeId: string, shop: RecipeShop) {
 	const plans = usePlanWrites()
-	const plan = usePlan(recipeId, shop.signedIn)
+	const plan = usePlan(recipeId, shop.ready)
 
 	// What was left out wasn't used up.
 	const used = shop.rows.filter((row) => !plan.data?.skipped.includes(row.line))
@@ -95,5 +95,5 @@ export function useCookDone(recipeId: string, shop: RecipeShop) {
 	}
 
 	// Until the plan is read, what was left out would count as used up.
-	return { cooked, reading: shop.signedIn && plan.isPending }
+	return { cooked, reading: shop.ready && plan.isPending }
 }

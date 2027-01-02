@@ -18,6 +18,8 @@ export const user = snakeCase.table(
 		email: text().notNull(),
 		emailVerified: boolean().default(false).notNull(),
 		image: text(),
+		// A guest: a visitor who kept something before making an account.
+		isAnonymous: boolean().default(false).notNull(),
 		createdAt: timestamp({ withTimezone: true }).notNull(),
 		updatedAt: timestamp({ withTimezone: true }).notNull(),
 	},

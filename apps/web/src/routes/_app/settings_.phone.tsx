@@ -16,7 +16,8 @@ export const Route = createFileRoute('/_app/settings_/phone')({
 	beforeLoad: async ({ location }) => {
 		const session = await getCurrentSession()
 
-		if (!session)
+		// A guest's kitchen is this browser's alone.
+		if (!session || session.user.isAnonymous)
 			throw redirect({
 				to: '/auth/login',
 				search: { redirect: location.href },

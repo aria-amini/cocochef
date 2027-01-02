@@ -7,8 +7,7 @@ vi.mock('@/lib/recipes/server', () => ({
 	deleteRecipes: () => Promise.resolve({ removed: 0 }),
 	removeSavedRecipe: () => Promise.resolve(null),
 	saveRecipe: () => Promise.resolve(null),
-	listShelf: () =>
-		Promise.resolve({ recipes: [], signedIn: true, inProgress: [] }),
+	listShelf: () => Promise.resolve({ recipes: [], inProgress: [] }),
 	getRecipe: () => Promise.resolve(null),
 	createRecipe: vi.fn(),
 	updateRecipe: vi.fn(),

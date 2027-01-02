@@ -9,10 +9,8 @@ import {
 } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
-import { useState } from 'react'
 
 import { Avatar } from '@/components/avatar'
-import { useEditShared } from '@/components/edit-shared-button'
 import { BackBar, BackLink, BackToSearch, PageTitle } from '@/components/page'
 import { RecipeMenu } from '@/components/recipe-menu'
 import { RecipeReader } from '@/components/recipe-reader'
@@ -21,6 +19,7 @@ import { SaveRecipeButton } from '@/components/save-recipe-button'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { authClient } from '@/lib/auth/client'
 import { getRecipe } from '@/lib/recipes/server'
+import { useEditShared } from '@/lib/recipes/use-edit-shared'
 import type {
 	readPublicProfile,
 	readRecipeAt,
@@ -149,7 +148,6 @@ export function PublicRecipePage({
 	recipe: PublicRecipe
 	unlisted?: boolean
 }) {
-	const [, refreshSession] = useState(0)
 	const account = authClient.useSession().data?.user
 
 	// Opened from home's search, the way back is to it.
@@ -172,10 +170,7 @@ export function PublicRecipePage({
 						unlisted ? undefined : (
 							<>
 								{saved.data?.owned ? null : (
-									<SaveRecipeButton
-										recipe={recipe}
-										onAuthenticated={() => refreshSession((value) => value + 1)}
-									/>
+									<SaveRecipeButton recipe={recipe} />
 								)}
 								<PublicRecipeTools
 									recipeId={recipe.id}
@@ -243,7 +238,7 @@ function PublicRecipeTools({
 	owned: boolean
 }) {
 	const navigate = useNavigate()
-	const shared = useEditShared({ recipeId })
+	const editShared = useEditShared({ recipeId })
 
 	return (
 		<>
@@ -264,8 +259,7 @@ function PublicRecipeTools({
 								key: 'edit',
 								label: 'edit a copy',
 								icon: PencilSimpleIcon,
-								onSelect: shared.edit,
-								disabled: shared.pending,
+								onSelect: editShared,
 							},
 					{
 						key: 'share',
@@ -275,7 +269,6 @@ function PublicRecipeTools({
 					},
 				]}
 			/>
-			{shared.dialog}
 		</>
 	)
 }

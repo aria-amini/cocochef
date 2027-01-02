@@ -371,6 +371,18 @@ export function createChangeQueue<Change, Result>({
 				else idle.push(done)
 			}),
 
+		// Tries everything now, without waiting out a retry. Whether it all went.
+		drain: async () => {
+			if (line.length) {
+				const done = new Promise<void>((resolve) => idle.push(resolve))
+
+				void pump()
+				await done
+			}
+
+			return !line.length
+		},
+
 		// Hears when changes that waited have all been sent.
 		onRecovered: (recovered: () => void) => {
 			recoveries.add(recovered)
@@ -419,6 +431,9 @@ export function createChangeQueue<Change, Result>({
 			})
 			void pump()
 		},
+
+		// Whether changes here are a cook's who has to sign in again to send them.
+		waitsForCook: () => owner !== undefined || keysUnder(`${name}:`).length > 0,
 
 		leave,
 

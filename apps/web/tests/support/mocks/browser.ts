@@ -6,6 +6,7 @@ export type MockSession = {
 		name: string
 		email: string
 		image?: string | null
+		isAnonymous?: boolean
 	}
 	session: { id: string; token: string }
 }
@@ -28,6 +29,7 @@ const authMocks = vi.hoisted(() => ({
 		data: null,
 		error: { message: 'stubbed' },
 	})),
+	startGuest: vi.fn(async () => undefined),
 	refetchSession: vi.fn(),
 	updateUser: vi.fn(async () => ({ error: null })),
 }))
@@ -63,6 +65,7 @@ vi.mock('@/lib/auth/client', () => ({
 			error: authState.sessionError,
 			refetch: authMocks.refetchSession,
 		}),
+		getSession: async () => ({ data: authState.session, error: null }),
 		signIn: {
 			email: authMocks.signInEmail,
 			social: authMocks.signInSocial,
@@ -77,6 +80,11 @@ vi.mock('@/lib/auth/client', () => ({
 	},
 }))
 
+vi.mock('@/lib/auth/guest', async (actual) => ({
+	...(await actual<typeof import('@/lib/auth/guest')>()),
+	startGuest: authMocks.startGuest,
+}))
+
 vi.mock('@/lib/auth/functions', async (actual) => ({
 	...(await actual<typeof import('@/lib/auth/functions')>()),
 	redirectAuthenticatedUsers: () => undefined,
@@ -89,6 +97,11 @@ vi.mock('@/lib/auth/session', () => ({
 		const user = authState.session?.user
 
 		return Promise.resolve(user ? user.id : null)
+	},
+	getMemberId: () => {
+		const user = authState.session?.user
+
+		return Promise.resolve(user && !user.isAnonymous ? user.id : null)
 	},
 	requireAccountId: (action: string) => {
 		const user = authState.session?.user

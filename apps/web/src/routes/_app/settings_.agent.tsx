@@ -17,11 +17,19 @@ export const Route = createFileRoute('/_app/settings_/agent')({
 		start: z.optional(z.string().check(z.maxLength(8000))),
 		request: z.optional(z.string().check(z.maxLength(8000))),
 	}),
-	beforeLoad: async ({ location }) => {
-		if (!(await getCurrentSession()))
+	beforeLoad: async ({ location, search }) => {
+		const session = await getCurrentSession()
+
+		if (!session || session.user.isAnonymous)
 			throw redirect({
 				to: '/auth/login',
-				search: { redirect: location.href },
+				search: {
+					// A guest was sent on to say yes. The request starts over for the
+					// account they sign in to.
+					redirect: search.request
+						? `/settings/agent?${new URLSearchParams({ start: search.request })}`
+						: location.href,
+				},
 			})
 	},
 	loaderDeps: ({ search }) => ({ request: search.request }),

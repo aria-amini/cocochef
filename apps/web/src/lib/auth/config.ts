@@ -7,6 +7,7 @@ import { mcp } from '@better-auth/mcp'
 import { phoneClientId } from '@cocochef/shared/phone/contract'
 import { betterAuth } from 'better-auth'
 import {
+	anonymous,
 	bearer,
 	deviceAuthorization,
 	jwt,
@@ -19,6 +20,7 @@ import * as schema from '@/db/schema/auth'
 import { serverEnv as env } from '@/env.server'
 
 import { agentIssuer, agentResource, agentScopes } from './agents'
+import { moveGuest } from './move-guest'
 import { proxyCredentials, proxyUrls } from './proxy-config'
 
 // Letters alone, without the two that look like digits: the code travels in a
@@ -136,6 +138,15 @@ function createAuth() {
 					workspaceUrl: env.BASE_URL,
 				}),
 				secret: proxySecret,
+			}),
+			// A visitor who keeps something gets a guest session (./guest.ts). Signing
+			// up or in, by any way, moves what they made to that account.
+			anonymous({
+				generateName: () => 'guest',
+				onLinkAccount: ({ anonymousUser, newUser }) =>
+					moveGuest(anonymousUser.user.id, newUser.user.id),
+				// The move does, in the one transaction.
+				disableDeleteAnonymousUser: true,
 			}),
 			// The phone app signs in by opening /settings/phone in the browser, where the
 			// cook approves it with whatever sign-in they use, and then keeps its

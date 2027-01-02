@@ -6,11 +6,9 @@ import {
 import { useEffect, useState } from 'react'
 import * as z from 'zod/mini'
 
-import { AuthDialog } from '@/components/auth-dialog'
 import { BackLink } from '@/components/page'
 import { useRecipeActions } from '@/components/recipe-actions'
 import { RecipeEditor } from '@/components/recipe-editor'
-import { buttonVariants } from '@/components/ui/button'
 import { authClient } from '@/lib/auth/client'
 import { ifValid } from '@/lib/utils/search'
 
@@ -30,8 +28,13 @@ export const Route = createFileRoute('/_app/recipes/new')({
 // Writing your own starts on a blank page and is saved explicitly.
 function NewRecipe() {
 	const navigate = useNavigate()
-	const session = authClient.useSession()
-	const [authOpen, setAuthOpen] = useState(true)
+	const { isPending } = authClient.useSession()
+	// Only the first answer is waited for: a visitor's session is asked for again
+	// whenever they come back to the page, with a recipe half written.
+	const [ready, setReady] = useState(!isPending)
+
+	if (!isPending && !ready) setReady(true)
+
 	const { importLink } = useRecipeActions()
 	const { title } = Route.useSearch()
 
@@ -39,58 +42,29 @@ function NewRecipe() {
 		select: (state) => state.location.state.pasted,
 	})
 
-	// OAuth navigates away from this page; session storage keeps a pending paste
-	// in this tab until the signed-in editor has received it.
-	const [pendingPaste, setPendingPaste] = useState(
-		() =>
-			pasted ??
-			(typeof window === 'undefined'
-				? undefined
-				: (sessionStorage.getItem('recipe-paste') ?? undefined)),
-	)
+	// Kept here as it leaves the address's state, so going back or reloading doesn't
+	// paste it again.
+	const [pendingPaste, setPendingPaste] = useState(pasted)
 
 	useEffect(() => {
 		if (!pasted) return
-		sessionStorage.setItem('recipe-paste', pasted)
-		// Keep newly delivered router state after replacing the history entry.
 		// oxlint-disable-next-line react/set-state-in-effect
 		setPendingPaste(pasted)
-	}, [pasted])
-	useEffect(() => {
-		if (session.isPending || !session.data?.user || !pendingPaste) return
-		sessionStorage.removeItem('recipe-paste')
-
-		if (pasted)
-			void navigate({
-				to: '/recipes/new',
-				search: (prev) => prev,
-				state: {},
-				replace: true,
-			})
-	}, [pendingPaste, pasted, navigate, session.isPending, session.data?.user])
+		void navigate({
+			to: '/recipes/new',
+			search: (prev) => prev,
+			state: {},
+			replace: true,
+		})
+	}, [pasted, navigate])
 
 	return (
 		<main className="flex-1">
 			<div className="mx-auto flex max-w-2xl flex-col gap-6 p-6 md:p-10">
 				<BackLink to="/recipes">recipes</BackLink>
 				<h1 className="sr-only">write a recipe</h1>
-				{session.isPending ? null : !session.data?.user ? (
-					<>
-						<p>create an account to write your recipes.</p>
-						<button
-							type="button"
-							className={buttonVariants({ className: 'self-start' })}
-							onClick={() => setAuthOpen(true)}
-						>
-							create an account
-						</button>
-						<AuthDialog
-							open={authOpen}
-							onOpenChange={setAuthOpen}
-							redirect="/recipes/new"
-						/>
-					</>
-				) : (
+				{/* Its rows get ids as it's drawn, so the server can't draw it. */}
+				{ready ? (
 					<RecipeEditor
 						onImportLink={importLink}
 						defaultTitle={title?.slice(0, 120) ?? ''}
@@ -98,14 +72,14 @@ function NewRecipe() {
 						// The saved recipe takes the blank one's place in history, so
 						// going back leaves it rather than opening the editor again.
 						onDone={(recipeId) =>
-							void navigate({
+							navigate({
 								to: '/recipes/$recipeId',
 								params: { recipeId },
 								replace: true,
 							})
 						}
 					/>
-				)}
+				) : null}
 			</div>
 		</main>
 	)

@@ -1,6 +1,5 @@
 import { ImageSquare, X } from '@phosphor-icons/react'
 import * as Sentry from '@sentry/tanstackstart-react'
-import { Link, useLocation } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -9,22 +8,14 @@ import { cn } from '@/lib/utils/ui'
 
 const maxBytes = 10 * 1024 * 1024
 
-// Stands where the photo field would when signed out, with no uploads: the slot
-// says why and links to sign-in, which returns here, instead of vanishing.
+// Stands where the photo field would for a cook with no account, who can't upload.
+// It doesn't offer to sign them in: that can leave the page, and the recipe being
+// written with it.
 export function GuestPhotoSlot() {
-	const location = useLocation()
-
 	return (
-		<Link
-			to="/auth/login"
-			search={{ redirect: location.href }}
-			className="border-input bg-background hover:bg-card text-foreground/60 grid size-20 shrink-0 place-items-center rounded-xl border border-dashed p-1 md:size-24"
-		>
-			<span className="flex flex-col items-center gap-1 text-center text-xs font-semibold">
-				<ImageSquare size={28} weight="duotone" aria-hidden />
-				sign in to add a photo
-			</span>
-		</Link>
+		<p className="border-input text-foreground/60 grid size-20 shrink-0 place-items-center rounded-xl border border-dashed p-1 text-center text-xs font-semibold md:size-24">
+			photos need an account
+		</p>
 	)
 }
 

@@ -37,7 +37,9 @@ const mocks = vi.hoisted(() => {
 	}
 })
 
-vi.mock('@/lib/auth/session', () => ({ readSession: mocks.session }))
+vi.mock('@/lib/auth/session', () => ({
+	getMemberId: async () => (await mocks.session())?.user.id ?? null,
+}))
 
 vi.mock('@aws-sdk/s3-request-presigner', () => ({ getSignedUrl: mocks.sign }))
 

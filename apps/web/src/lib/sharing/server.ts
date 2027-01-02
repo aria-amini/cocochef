@@ -4,7 +4,7 @@ import { setResponseHeader } from '@tanstack/react-start/server'
 import { z } from 'zod'
 
 import { getDb } from '@/db/connection'
-import { readSession } from '@/lib/auth/session'
+import { getMemberId, readSession } from '@/lib/auth/session'
 import { readRecipe } from '@/lib/recipes/server'
 import { resolveStoredImage } from '@/lib/s3'
 
@@ -34,11 +34,11 @@ import {
 } from './schema'
 
 async function accountId() {
-	const session = await readSession()
+	const memberId = await getMemberId()
 
-	if (!session) throw new Error('sign in to share recipes')
+	if (!memberId) throw new Error('sign in to share recipes')
 
-	return session.user.id
+	return memberId
 }
 
 // Visibility is checked on every read, including after unpublishing.
