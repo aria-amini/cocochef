@@ -48,10 +48,13 @@ const herbs = new Map<string, Pack>([
 const herbOf = (line: string) =>
 	herbs.get(foodOf(line)?.name.replace(/^fresh /, '') ?? '')
 
+// Whether a line names the dried kind: "dried thyme".
+export const saysDried = (line: string) => /\bdried\b/i.test(line)
+
 // Whether a line asks for one of those fresh.
 export const freshHerb = (line: string) =>
 	!!herbOf(line) &&
-	!/\bdried\b/i.test(line) &&
+	!saysDried(line) &&
 	/\b(?:fresh|sprigs?|stems?|leaves|bunch(?:es)?|cups?|chopped|minced)\b/i.test(
 		line,
 	)
