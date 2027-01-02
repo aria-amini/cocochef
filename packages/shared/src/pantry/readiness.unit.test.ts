@@ -68,10 +68,10 @@ describe('readinessOf', () => {
 	test('still counts a food that another part asks for after one skipped it', () => {
 		expect(
 			readinessOf(
-				['1 onion, diced', '2 onions, sliced'],
+				['1 red bell pepper', '1 green bell pepper'],
 				[],
 				[],
-				['1 onion, diced'],
+				['1 red bell pepper'],
 			),
 		).toEqual({ home: 0, listed: 0, total: 1 })
 	})

@@ -1,5 +1,6 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { linkFrom } from '@cocochef/shared/import/link'
+import { importSiteLogo, importSites } from '@cocochef/shared/import/sites'
 import { useRecipeImport } from '@cocochef/shared/import/use-recipe-import'
 import { XIcon } from '@phosphor-icons/react'
 import { useNavigate, useRouter } from '@tanstack/react-router'
@@ -10,7 +11,6 @@ import { AuthDialog } from '@/components/auth-dialog'
 import { FieldError, primaryActionClassName } from '@/components/recipe-form'
 import { fieldClassName, placeholderClassName } from '@/components/ui/input'
 import { authClient } from '@/lib/auth/client'
-import { importSiteLogo, importSites } from '@/lib/import/sites'
 import { cn } from '@/lib/utils/ui'
 
 // The sites the importer is checked against, and most others.

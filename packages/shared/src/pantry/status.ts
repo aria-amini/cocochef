@@ -1,6 +1,6 @@
 import { groceryLine } from '../groceries/list'
 import { ingredientSubject } from '../recipes/ingredient-line'
-import { findInPantry, neverBuy } from './foods'
+import { findForRecipe, findInPantry, neverBuy } from './foods'
 import type { PantryLevel } from './model'
 
 // A pantry item as a recipe sees it: how much is left, and whether the cook
@@ -35,7 +35,7 @@ export function lineStatus(
 
 	if (findInPantry(line, onList)) return { kind: 'list' }
 
-	const kept = findInPantry(line, pantry)
+	const kept = findForRecipe(line, pantry)
 
 	if (!kept || kept.level === 'out') return { kind: 'need' }
 

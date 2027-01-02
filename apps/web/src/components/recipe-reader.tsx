@@ -1,4 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog'
+import { importSiteForUrl, importSiteLogo } from '@cocochef/shared/import/sites'
 import { sizedPhoto } from '@cocochef/shared/photos/sized'
 import { recipeEffort } from '@cocochef/shared/recipes/effort'
 import { ingredientHeading } from '@cocochef/shared/recipes/ingredient-line'
@@ -20,7 +21,6 @@ import { PageTitle } from '@/components/page'
 import { RecipeBody } from '@/components/recipe-body'
 import { RecipeGlyph } from '@/components/recipe-glyph'
 import { RecipeRating } from '@/components/recipe-rating'
-import { importSiteForUrl, importSiteLogo } from '@/lib/import/sites'
 import { useScrolledPast } from '@/lib/use-scrolled-past'
 import { cn } from '@/lib/utils/ui'
 

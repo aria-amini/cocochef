@@ -1,20 +1,11 @@
+import { lineWords } from '@cocochef/shared/groceries/line-words'
 import { pantryNameOf } from '@cocochef/shared/groceries/list'
 import type { GroceryItem as Item } from '@cocochef/shared/groceries/use-grocery-list'
-import { foodOf } from '@cocochef/shared/pantry/foods'
 import { ingredientItemLook } from '@cocochef/shared/pantry/sprites'
-import {
-	ingredientSubject,
-	splitIngredientAmount,
-} from '@cocochef/shared/recipes/ingredient-line'
 
 import { FoodPicture } from '@/components/food-picture'
 import { TickBox } from '@/components/tick-box'
 import { cn } from '@/lib/utils/ui'
-
-// Which dish a food is for matters only with more than one.
-export const forSeveral = (items: readonly Item[]) =>
-	new Set(items.flatMap((item) => item.recipes.map((recipe) => recipe.id)))
-		.size > 1
 
 // A food to buy, the same on the list and in the shop: its plain name, how
 // much, and under it what tells it from the others on the shelf. All of it
@@ -35,18 +26,7 @@ export function GroceryLine({
 	onCheck: (checked: boolean) => void
 	onEdit?: () => void
 }) {
-	const { amount, name: whole } = splitIngredientAmount(item.text)
-	const name = foodOf(item.text)?.name ?? ingredientSubject(item.text)
-
-	const details = [
-		item.brand,
-		whole.toLowerCase() === name.toLowerCase() ? null : whole,
-		sayFor && item.recipes.length
-			? item.recipes.length > 1
-				? `for ${item.recipes.length} dishes`
-				: `for ${item.recipes[0]?.title.toLowerCase()}`
-			: null,
-	].filter(Boolean)
+	const { amount, name, detail } = lineWords(item, sayFor)
 
 	const tick = (
 		<GroceryTick id={id} item={item} checked={checked} onCheck={onCheck} />
@@ -64,9 +44,9 @@ export function GroceryLine({
 				>
 					{name}
 				</span>
-				{details.length ? (
+				{detail ? (
 					<span className="text-muted-foreground truncate text-sm">
-						{details.join(' · ')}
+						{detail}
 					</span>
 				) : null}
 			</span>

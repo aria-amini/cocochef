@@ -2,12 +2,12 @@ import {
 	useInProgressRow,
 	type Planned,
 } from '@cocochef/shared/cooking/use-in-progress-row'
+import type { KitchenFood } from '@cocochef/shared/pantry/use-food-picks'
 import { sizedPhoto } from '@cocochef/shared/photos/sized'
 import { tileColorFor, tileColors } from '@cocochef/shared/recipes/tile-color'
 import { TrashIcon } from '@phosphor-icons/react'
 import { Link, useRouter } from '@tanstack/react-router'
 
-import type { KitchenFood } from '@/components/kitchen-glance'
 import { RecipeGlyph } from '@/components/recipe-glyph'
 import { RecipeMenu } from '@/components/recipe-menu'
 import { SiteName } from '@/components/site-icon'

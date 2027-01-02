@@ -117,6 +117,12 @@ describe('writing steps', () => {
 			'',
 			'drain',
 		])
+		expect(texts(splitStep(rows, rows[0]!, 0, 5))).toEqual([
+			'',
+			'the pasta',
+			'salt it',
+			'drain',
+		])
 	})
 
 	test('steps out of an empty sub-step', () => {

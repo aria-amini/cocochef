@@ -1,4 +1,4 @@
-import { recipeSites } from '@/lib/discover/sites'
+import { recipeSites } from '../discover/sites'
 
 // Sites the link importer is verified against; most recipe sites work. Each id
 // matches its logo in public/import-sites and the site's `<id>.com` domain.

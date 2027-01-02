@@ -1,4 +1,4 @@
-import type { RecipeSite } from './sites'
+import type { RecipeSite } from '@cocochef/shared/discover/sites'
 
 // Reads the recipe sites' sitemaps for the seed script (scripts/recipe-data.ts),
 // which brings recipes into cocochef. The app itself searches only what is in

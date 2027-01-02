@@ -59,7 +59,7 @@ export function DoneCooking({
 				size="lg"
 				variant={left ? 'outline' : 'default'}
 				// What's home says which food it used up.
-				disabled={finishing || shop.reading}
+				disabled={finishing || shop.reading || cook.reading}
 				onClick={() => {
 					if (left) setAsking(true)
 					else void finish()

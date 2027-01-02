@@ -47,3 +47,9 @@ export function progressOf(written: ShelfRecipe['written']) {
 export const shelfKinds = ['all', 'cooked'] as const
 
 export type ShelfKind = (typeof shelfKinds)[number]
+
+// What each says with nothing to show yet.
+export const noneYet: Record<ShelfKind, string> = {
+	all: 'write your own, or bring one in from a link. recipes you save show here too',
+	cooked: 'recipes you finish cooking show here',
+}

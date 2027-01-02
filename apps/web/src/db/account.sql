@@ -5,7 +5,7 @@
 --
 -- Nothing of anyone else's may come along, so only the tables here are copied,
 -- and a row that points at another cook's recipe or photo is left out or loses
--- the pointer. So is anything that lets its holder in: sessions, tokens and
+-- the pointer. So is anything that lets its holder in: sessions, passwords, tokens and
 -- links to what is shared.
 with me as (
 	select current_setting('cocochef.account') as id
@@ -33,7 +33,7 @@ copied (position, name, item) as (
 	from "user" t, me where t.id = me.id
 	union all
 	select 2, 'account', to_jsonb(t)
-		|| '{"access_token": null, "refresh_token": null, "id_token": null}'
+		|| '{"password": null, "access_token": null, "refresh_token": null, "id_token": null}'
 	from account t, me where t.user_id = me.id
 	union all
 	select 3, 'recipes', to_jsonb(t) || jsonb_build_object(

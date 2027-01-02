@@ -27,5 +27,6 @@ describe('a break that turns up in the text', () => {
 	test('is not one that was there, or several pasted at once', () => {
 		expect(typedBreak('a\nb', 'a\nbc', 4)).toBeUndefined()
 		expect(typedBreak('', 'a\nb\n', 4)).toBeUndefined()
+		expect(typedBreak('', 'For sauce:\n2 eggs', 17)).toBeUndefined()
 	})
 })

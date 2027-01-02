@@ -248,6 +248,36 @@ describe('pantry', () => {
 		expect(await listPantryForUser(userId, db)).toEqual([out])
 	})
 
+	test('keeps each rice bought by its own name', async ({ db }) => {
+		const userId = await seedUser(db)
+
+		await createPantryItemForUser(
+			userId,
+			{ name: 'basmati rice', category: 'grains', level: 'out' },
+			db,
+		)
+
+		await restockPantryForUser(
+			userId,
+			['arborio rice', 'carnaroli rice', 'jasmine rice', 'rice'].map(
+				(name) => ({ text: `1 bag ${name}`, category: 'grains' as const }),
+			),
+			db,
+		)
+
+		const kept = await listPantryForUser(userId, db)
+
+		expect(
+			Object.fromEntries(kept.map((item) => [item.name, item.level])),
+		).toEqual({
+			'basmati rice': 'out',
+			'arborio rice': 'plenty',
+			'carnaroli rice': 'plenty',
+			'jasmine rice': 'plenty',
+			rice: 'plenty',
+		})
+	})
+
 	test('puts shopping away: tops up what is kept, adds the rest', async ({
 		db,
 	}) => {

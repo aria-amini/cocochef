@@ -7,6 +7,7 @@ import { useEffect } from 'react'
 import { PageTitle } from '@/components/page'
 import { PantrySprite } from '@/components/pantry-sprite'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { codeIsStale } from '@/lib/utils/new-code'
 
 // A missing or broken page: one food, one plain line, a way back.
 function ErrorPage({
@@ -58,7 +59,10 @@ export function ServerErrorComponent({ error, reset }: ErrorComponentProps) {
 			title="something boiled over"
 			actions={
 				<>
-					<Button type="button" onClick={reset}>
+					<Button
+						type="button"
+						onClick={() => (codeIsStale() ? window.location.reload() : reset())}
+					>
 						try again
 					</Button>
 					<Link to="/" className={buttonVariants({ variant: 'outline' })}>

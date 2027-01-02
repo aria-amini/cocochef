@@ -8,6 +8,7 @@ import {
 import { cuisinesIn } from '@cocochef/shared/discover/areas'
 import { quickMinutes } from '@cocochef/shared/discover/effort-choices'
 import { type Dinner, dinners } from '@cocochef/shared/discover/ideas'
+import { siteNameFor } from '@cocochef/shared/discover/sites'
 import { foodToUseSoon } from '@cocochef/shared/pantry/use-soon'
 import type { RecipeEffort } from '@cocochef/shared/recipes/effort'
 import { recipeSorts } from '@cocochef/shared/recipes/loved'
@@ -31,8 +32,6 @@ import {
 } from '@/lib/recipes/repository'
 import { resolveStoredImage } from '@/lib/s3'
 import { kept } from '@/lib/utils/kept'
-
-import { siteNameFor } from './sites'
 
 type SharedRecipe = Awaited<ReturnType<typeof popularSharedRecipes>>[number]
 
