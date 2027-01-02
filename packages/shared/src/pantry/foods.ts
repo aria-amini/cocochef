@@ -141,10 +141,12 @@ const riceOf = (name: string, doesFor?: string): Food => ({
 	doesFor,
 })
 
+const arborio = riceOf('arborio rice', 'carnaroli rice')
+
 // Kinds of rice, kept by their own names. Any risotto rice does for another, and
 // basmati for plain rice, but nobody makes a risotto with basmati.
 const riceKinds: readonly (readonly [RegExp, Food])[] = [
-	[/\b(?:arborio|risotto)\b/i, riceOf('arborio rice', 'carnaroli rice')],
+	[/\barborio\b/i, arborio],
 	[/\bcarnaroli\b/i, riceOf('carnaroli rice', 'arborio rice')],
 	[/\bbasmati\b/i, riceOf('basmati rice', 'rice')],
 	[/\bjasmine\b/i, riceOf('jasmine rice', 'rice')],
@@ -160,6 +162,9 @@ function riceNamed(line: string) {
 	const kinds = riceKinds.flatMap(([words, food]) =>
 		words.test(line) ? [food] : [],
 	)
+
+	// Risotto rice with no kind said.
+	if (!kinds.length && /\brisotto\b/i.test(line)) return arborio
 
 	const [first, ...others] = kinds
 

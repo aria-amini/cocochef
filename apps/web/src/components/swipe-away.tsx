@@ -75,7 +75,8 @@ export function SwipeAway({
 }
 
 // The same for a mouse or trackpad, which has no swipe: at a row's end, or
-// smaller in a picture's corner. On a phone only its screen reader has it.
+// smaller in a picture's corner. On a phone only its screen reader has it, or a
+// keyboard that reaches it.
 export function AwayButton({
 	label,
 	onAway,
@@ -91,7 +92,7 @@ export function AwayButton({
 		<Button
 			variant="ghost"
 			size={size}
-			className={cn('pointer-coarse:sr-only', className)}
+			className={cn('pointer-coarse:not-focus-visible:sr-only', className)}
 			aria-label={label}
 			onClick={onAway}
 		>

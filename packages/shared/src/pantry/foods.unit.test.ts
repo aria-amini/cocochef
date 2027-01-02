@@ -35,6 +35,7 @@ describe('foodOf', () => {
 		['1 ½ cups arborio rice', 'arborio rice'],
 		['300g risotto rice', 'arborio rice'],
 		['1 cup arborio', 'arborio rice'],
+		['1 cup carnaroli risotto rice', 'carnaroli rice'],
 		['1 cup carnaroli rice', 'carnaroli rice'],
 		['1 cup arborio or carnaroli rice', 'arborio rice'],
 		['2 cups basmati rice, rinsed', 'basmati rice'],
