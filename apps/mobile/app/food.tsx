@@ -1,5 +1,5 @@
 import { categorizeIngredient } from '@cocochef/shared/pantry/catalog'
-import type { PantryShelf } from '@cocochef/shared/pantry/kinds'
+import { type PantryShelf, pantryShelves } from '@cocochef/shared/pantry/kinds'
 import { shelvesToShow } from '@cocochef/shared/pantry/shelves'
 import { resolveSpriteLook } from '@cocochef/shared/pantry/sprites'
 import {
@@ -8,7 +8,7 @@ import {
 	type NewFood,
 	type PantryItem,
 } from '@cocochef/shared/pantry/use-kitchen'
-import { Stack } from 'expo-router'
+import { Stack, useLocalSearchParams } from 'expo-router'
 import {
 	CaretDownIcon,
 	CaretUpIcon,
@@ -73,9 +73,16 @@ function Shelves({ saved }: { saved: PantryItem[] }) {
 		refresh: useRefresh('pantry', 'groceries'),
 	})
 
+	// Come to add a food, it's typed right away.
+	const { find } = useLocalSearchParams<{ find?: string }>()
 	const [query, setQuery] = useState('')
 	const [editing, setEditing] = useState(false)
-	const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
+	// Shelves opened to their food, all of them to begin with; and shelves showing
+	// all the catalog offers.
+	const [expanded, setExpanded] = useState<ReadonlySet<string>>(
+		() => new Set(pantryShelves.map((shelf) => shelf.id)),
+	)
+
 	const [full, setFull] = useState<ReadonlySet<string>>(new Set())
 	const [openId, setOpenId] = useState<string>()
 	const open = kitchen.items.find((item) => item.id === openId)
@@ -118,6 +125,7 @@ function Shelves({ saved }: { saved: PantryItem[] }) {
 					</Text>
 				) : null}
 				<Field
+					autoFocus={!!find}
 					accessibilityLabel="find or add a food"
 					placeholder="find or add a food"
 					value={query}

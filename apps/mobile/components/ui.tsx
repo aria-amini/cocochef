@@ -4,24 +4,39 @@ import {
 	ActivityIndicator,
 	Pressable,
 	Text as NativeText,
-	TextInput,
+	TextInput as NativeTextInput,
 	View,
 	type TextProps,
 } from 'react-native'
 import { twMerge } from 'tailwind-merge'
 
+import { fontOf } from '~/lib/fonts'
 import { color } from '~/lib/theme'
 
 // Text in the app's ink. React Native text inherits nothing from the view
 // around it, so the look is said here.
-export function Text({ className, ...props }: TextProps) {
+export function Text({ className, style, ...props }: TextProps) {
 	return (
 		<NativeText
 			{...props}
+			style={[fontOf(className), style]}
 			className={twMerge('text-foreground text-base', className)}
 		/>
 	)
 }
+
+// Something typed, in the app's font too.
+export const TextInput = ({
+	className,
+	style,
+	...props
+}: ComponentProps<typeof NativeTextInput>) => (
+	<NativeTextInput
+		{...props}
+		style={[fontOf(className), style]}
+		{...(className === undefined ? {} : { className })}
+	/>
+)
 
 export function Button({
 	children,
@@ -30,8 +45,10 @@ export function Button({
 	busy = false,
 	disabled = false,
 	quiet = false,
+	soft = false,
 	danger = false,
 	small = false,
+	big = false,
 	label = children,
 	className,
 }: {
@@ -44,13 +61,17 @@ export function Button({
 	disabled?: boolean
 	// Outlined: beside the one solid button a screen has, or in its place.
 	quiet?: boolean
+	// Tinted: a second choice beside the page's own.
+	soft?: boolean
 	// Loud, or only tinted when it's quiet too.
 	danger?: boolean
 	small?: boolean
+	// The one thing a page is for.
+	big?: boolean
 	className?: string
 }) {
 	const off = busy || disabled
-	const ink = quiet ? color.ink : color.background
+	const ink = soft ? color.eggplant : quiet ? color.ink : color.background
 
 	return (
 		<Pressable
@@ -63,13 +84,16 @@ export function Button({
 			className={twMerge(
 				'min-h-12 flex-row items-center justify-center gap-2 rounded-md px-4 active:opacity-60 disabled:opacity-50',
 				small && 'min-h-9 px-3',
-				quiet
-					? danger
-						? 'bg-kitchen-tomato/20'
-						: 'border-input border'
-					: danger
-						? 'bg-destructive'
-						: 'bg-primary',
+				big && 'min-h-14 px-5',
+				soft
+					? 'bg-secondary'
+					: quiet
+						? danger
+							? 'bg-kitchen-tomato/20'
+							: 'border-input border'
+						: danger
+							? 'bg-destructive'
+							: 'bg-primary',
 				className,
 			)}
 		>
@@ -77,8 +101,13 @@ export function Button({
 				<ActivityIndicator color={ink} />
 			) : (
 				<>
-					{Mark ? <Mark size={16} weight="bold" color={ink} /> : null}
-					<Text className="text-sm font-semibold" style={{ color: ink }}>
+					{Mark ? (
+						<Mark size={big ? 20 : 16} weight="bold" color={ink} />
+					) : null}
+					<Text
+						className={big ? 'text-lg font-semibold' : 'text-sm font-semibold'}
+						style={{ color: ink }}
+					>
 						{children}
 					</Text>
 				</>
@@ -139,13 +168,11 @@ export function Tick({ on }: { on: boolean }) {
 	return (
 		<View
 			className={twMerge(
-				'border-input bg-card size-6 items-center justify-center rounded-md border-2',
-				on && 'border-kitchen-basil bg-kitchen-basil',
+				'border-foreground/40 size-6 items-center justify-center rounded-full border-2',
+				on && 'border-kitchen-basil bg-kitchen-basil/30',
 			)}
 		>
-			{on ? (
-				<CheckIcon size={16} weight="bold" color={color.background} />
-			) : null}
+			{on ? <CheckIcon size={14} weight="bold" color={color.ink} /> : null}
 		</View>
 	)
 }

@@ -15,7 +15,7 @@ import {
 import { typedBreak } from '@cocochef/shared/recipes/typed-break'
 import { TextIndentIcon, TextOutdentIcon, XIcon } from 'phosphor-react-native'
 import { useRef, useState } from 'react'
-import { TextInput, View } from 'react-native'
+import { View } from 'react-native'
 import type Animated from 'react-native-reanimated'
 import type { AnimatedRef } from 'react-native-reanimated'
 import Sortable from 'react-native-sortables'
@@ -23,7 +23,7 @@ import { twMerge } from 'tailwind-merge'
 
 import { AddButton, Grip } from '~/components/ingredient-editor'
 import { SectionTitle } from '~/components/section-title'
-import { IconButton, Text } from '~/components/ui'
+import { IconButton, Text, TextInput } from '~/components/ui'
 import { useRowFocus } from '~/lib/row-focus'
 import { color } from '~/lib/theme'
 

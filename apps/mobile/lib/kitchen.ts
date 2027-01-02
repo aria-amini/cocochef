@@ -1,13 +1,13 @@
 // What the app's screens read. Changes are made by the hooks shared with the
 // website (packages/shared), which say what to read again by these same keys.
+import { readGroceries } from '@cocochef/shared/groceries/in-turn'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createElement, useState } from 'react'
 import { RefreshControl } from 'react-native'
 
 import { getCurrentSession } from '@/lib/auth/session'
-import { listGroceries } from '@/lib/groceries/server'
 import { listPantry } from '@/lib/pantry/server'
-import { getRecipe, listShelf, listShelfReadiness } from '@/lib/recipes/server'
+import { getRecipe, listShelf } from '@/lib/recipes/server'
 
 export type Recipe = NonNullable<Awaited<ReturnType<typeof getRecipe>>>
 
@@ -23,13 +23,6 @@ export const useAccount = () =>
 export const useShelf = () =>
 	useQuery({ queryKey: ['shelf'], queryFn: () => listShelf() })
 
-// Under the pantry's key, so a change to what's home counts again.
-export const useShelfReadiness = () =>
-	useQuery({
-		queryKey: ['pantry', 'readiness'],
-		queryFn: () => listShelfReadiness(),
-	})
-
 export const useRecipe = (id: string) =>
 	useQuery({
 		queryKey: ['recipe', id],
@@ -39,7 +32,9 @@ export const useRecipe = (id: string) =>
 export const useGroceries = () =>
 	useQuery({
 		queryKey: ['groceries', 'list'],
-		queryFn: async () => (await listGroceries()) ?? [],
+		queryFn: async () => (await readGroceries()) ?? [],
+		// Each read is its own list, which says which changes it has.
+		structuralSharing: false,
 	})
 
 export const usePantryList = () =>
@@ -55,6 +50,7 @@ export const useWaiting = () =>
 type Part =
 	| 'account'
 	| 'cooking'
+	| 'dinner-rows'
 	| 'groceries'
 	| 'pantry'
 	| 'plans'
@@ -70,6 +66,10 @@ export function useRefresh(...parts: Part[]) {
 		await Promise.all(
 			parts.map((part) => queries.invalidateQueries({ queryKey: [part] })),
 		)
+
+		// Home's dinners go by what's in the kitchen. Nothing waits on them.
+		if (parts.includes('pantry') && !parts.includes('dinner-rows'))
+			void queries.invalidateQueries({ queryKey: ['dinner-rows'], exact: true })
 	}
 }
 

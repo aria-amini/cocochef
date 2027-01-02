@@ -37,7 +37,20 @@ const list = vi.hoisted(() => {
 	// Clearing the cart waits for this.
 	const clear: HeldRead = {}
 
-	return { items, signedOut: false, stocked, read, clear }
+	// Nothing reaches the server.
+	const noSignal = () => {
+		if (list.offline) throw new TypeError('Failed to fetch')
+	}
+
+	return {
+		items,
+		signedOut: false,
+		offline: false,
+		noSignal,
+		stocked,
+		read,
+		clear,
+	}
 })
 
 const make = (text: string, extra: Partial<Item> = {}): Item => ({
@@ -100,6 +113,8 @@ vi.mock('@/lib/groceries/server', () => ({
 	recipeLinesGoing: async () => 0,
 	// As the server has it when the read starts, however long it takes.
 	listGroceries: async () => {
+		list.noSignal()
+
 		const items = list.signedOut ? null : list.items
 
 		await list.read.held
@@ -109,17 +124,23 @@ vi.mock('@/lib/groceries/server', () => ({
 	countWaitingGroceries: () =>
 		Promise.resolve(list.items.filter((item) => !item.checkedAt).length),
 	// Under the id it was sent, as the server keeps it.
-	addGroceries: ({ data }: { data: { id: string; text: string }[] }) => {
+	addGroceries: async ({ data }: { data: { id: string; text: string }[] }) => {
+		list.noSignal()
 		const added = data.map((row) => make(row.text, { id: row.id }))
 		list.items = [...list.items, ...added]
 
-		return Promise.resolve(added)
+		return added
 	},
 	setGroceryChecked: async ({
 		data,
 	}: {
 		data: { id: string; checked: boolean }
 	}) => {
+		list.noSignal()
+
+		if (list.signedOut)
+			throw Object.assign(new Error('signed out'), { status: 401 })
+
 		list.items = list.items.map((item) =>
 			item.id === data.id
 				? { ...item, checkedAt: data.checked ? new Date() : null }
@@ -153,7 +174,7 @@ vi.mock('@/lib/groceries/server', () => ({
 			cleared: ticked.length,
 			restocked: 0,
 			added: ticked.length,
-			undo: { lines: [], topped: [], made: [] },
+			undo: { lines: ticked, topped: [], made: [] },
 		}
 	},
 	// What it hands back holds the lines, which undo puts back.
@@ -161,7 +182,7 @@ vi.mock('@/lib/groceries/server', () => ({
 		cleared.items = list.items
 		list.items = []
 
-		return { undo: { lines: [], topped: [], made: [] } }
+		return { undo: { lines: cleared.items, topped: [], made: [] } }
 	},
 	restoreCart: async () => {
 		list.items = [...list.items, ...cleared.items]
@@ -228,6 +249,7 @@ describe('groceries', () => {
 	beforeEach(() => {
 		list.items = []
 		list.signedOut = false
+		list.offline = false
 		list.read.held = undefined
 		list.clear.held = undefined
 		list.stocked.length = 0
@@ -411,6 +433,72 @@ describe('groceries', () => {
 		await new Promise((resolve) => setTimeout(resolve, 500))
 		expect(ticked('1 onion')).toBe(true)
 		expect(ticked('milk')).toBe(true)
+	})
+
+	test('keeps what changes with no signal, and sends it once there is one', async () => {
+		const onion = make('1 onion')
+		list.items = [onion]
+
+		const { screen, router } = await renderRoute({
+			path: '/groceries',
+			session,
+		})
+
+		const box = screen.getByRole('checkbox', { name: '1 onion' })
+
+		list.offline = true
+		await box.click()
+		await expect
+			.element(screen.getByText('no signal: 1 change waiting to send'))
+			.toBeVisible()
+		await expect.element(box).toBeChecked()
+
+		const field = await addField(screen)
+
+		await field.fill('milk')
+		await userEvent.keyboard('{Enter}')
+		await expect
+			.element(screen.getByText('no signal: 2 changes waiting to send'))
+			.toBeVisible()
+
+		// A read that can't be made leaves the list up, with its changes.
+		await router.invalidate({ sync: true })
+		await expect.element(box).toBeChecked()
+		await expect
+			.element(screen.getByRole('checkbox', { name: 'milk' }))
+			.toBeVisible()
+		expect(list.items).toEqual([onion])
+
+		list.offline = false
+		window.dispatchEvent(new Event('online'))
+		await expect
+			.poll(() => list.items.map((item) => [item.text, !!item.checkedAt]))
+			.toEqual([
+				['1 onion', true],
+				['milk', false],
+			])
+		await expect
+			.element(screen.getByText(/waiting to send/))
+			.not.toBeInTheDocument()
+		await expect.element(box).toBeChecked()
+	})
+
+	test('a tick once the session has ended leads to sign-in, and lands after it', async () => {
+		list.items = [make('1 onion')]
+
+		const { screen, router } = await renderRoute({
+			path: '/groceries',
+			session,
+		})
+
+		list.signedOut = true
+		await screen.getByRole('checkbox', { name: '1 onion' }).click()
+		await expect.poll(() => router.state.location.pathname).toBe('/auth/login')
+		expect(list.items[0]?.checkedAt).toBeNull()
+
+		list.signedOut = false
+		window.dispatchEvent(new Event('online'))
+		await expect.poll(() => list.items[0]?.checkedAt).toBeInstanceOf(Date)
 	})
 
 	test('editing, changes each item in place', async () => {

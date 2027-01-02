@@ -6,6 +6,7 @@ import { AuthField, AuthShell } from '@/components/auth-form'
 import { Button } from '@/components/ui/button'
 import { authClient } from '@/lib/auth/client'
 import { redirectAuthenticatedUsers, signInSearch } from '@/lib/auth/functions'
+import { forgetKitchen } from '@/lib/pantry/load-kitchen'
 
 export const Route = createFileRoute('/auth/login')({
 	beforeLoad: redirectAuthenticatedUsers,
@@ -34,7 +35,10 @@ function Login() {
 			})
 
 			if (result.error) toast.error(result.error.message)
-			else await navigate({ href: search.redirect ?? '/' })
+			else {
+				forgetKitchen()
+				await navigate({ href: search.redirect ?? '/' })
+			}
 		} catch {
 			toast.error("couldn't sign you in — try again")
 		} finally {

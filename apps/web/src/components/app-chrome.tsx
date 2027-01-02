@@ -1,3 +1,5 @@
+import { useGroceryQueue } from '@cocochef/shared/groceries/use-grocery-queue'
+
 import { AccountMenu } from '@/components/account-menu'
 import { AppNav, useTabBar } from '@/components/app-nav'
 import { AskAgent } from '@/components/ask-agent'
@@ -10,6 +12,8 @@ import { cn } from '@/lib/utils/ui'
 // recipe sits in the same app as the shelf.
 export function AppChrome({ children }: { children: React.ReactNode }) {
 	const tabBar = useTabBar()
+
+	useGroceryQueue()
 
 	return (
 		<RecipeActionsProvider>

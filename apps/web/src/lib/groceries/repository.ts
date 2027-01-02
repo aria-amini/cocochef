@@ -166,10 +166,19 @@ export async function addGroceriesForUser(
 							createdAt: new Date(now + index),
 						})),
 					)
+					// A phone that never heard the first answer sends it again.
+					.onConflictDoNothing()
 					.returning()
 			: []
 
-		await markRecipes(tx, userId, marks)
+		const mine = new Set([...waiting, ...added].map((item) => item.id))
+
+		// An id that was taken already may be another cook's line.
+		await markRecipes(
+			tx,
+			userId,
+			marks.filter((mark) => mine.has(mark.itemId)),
+		)
 
 		return added
 	})
@@ -497,17 +506,23 @@ export type PutAway = {
 
 // The cart put away: every ticked line goes into the pantry, topping up what
 // is there or adding what is not, and leaves the list. A line that already
-// filled the pantry when it was ticked is not counted twice.
+// filled the pantry when it was ticked is not counted twice. Given `ids`, only
+// those go: a clear sent late leaves what was ticked since.
 export async function clearCheckedGroceriesForUser(
 	userId: string,
 	database: Queryable = getDb(),
+	ids?: string[],
 ) {
 	return database.transaction(async (tx) => {
 		const ticked = await tx
 			.select()
 			.from(groceryItems)
 			.where(
-				and(eq(groceryItems.userId, userId), isNotNull(groceryItems.checkedAt)),
+				and(
+					eq(groceryItems.userId, userId),
+					isNotNull(groceryItems.checkedAt),
+					ids && inArray(groceryItems.id, ids),
+				),
 			)
 			// Locked, so two clears at once cannot both put the same line away.
 			.for('update')
@@ -604,16 +619,22 @@ const asTheyWere = (
 	})
 
 // The whole list thrown away, ticked or not. Nothing goes in the pantry: the
-// cook is starting over, not home from the shop.
+// cook is starting over, not home from the shop. Given `only`, just those go.
 export async function clearGroceriesForUser(
 	userId: string,
 	database: Queryable = getDb(),
+	only?: string[],
 ) {
 	return database.transaction(async (tx) => {
 		const lines = await tx
 			.select()
 			.from(groceryItems)
-			.where(eq(groceryItems.userId, userId))
+			.where(
+				and(
+					eq(groceryItems.userId, userId),
+					only && inArray(groceryItems.id, only),
+				),
+			)
 			.for('update')
 
 		const ids = lines.map((line) => line.id)
@@ -651,6 +672,35 @@ export async function restoreCartForUser(
 	database: Database = getDb(),
 ) {
 	return database.transaction(async (tx) => {
+		const ids = undo.lines.map((line) => line.id)
+
+		// Taken back already, and sent again by a phone that never heard so: the
+		// list and the pantry may have changed since.
+		const there = await tx.$count(groceryItems, inArray(groceryItems.id, ids))
+
+		if (there) return []
+
+		const back = undo.lines.length
+			? await tx
+					.insert(groceryItems)
+					.values(
+						undo.lines.map((line) => ({
+							id: line.id,
+							userId,
+							text: line.text,
+							category: ingredientCategory(line.text),
+							brand: line.brand ?? null,
+							checkedAt: line.checkedAt ? new Date(line.checkedAt) : null,
+							createdAt: new Date(line.createdAt),
+						})),
+					)
+					.onConflictDoNothing()
+					.returning()
+			: []
+
+		// Sent twice at once, the other took them back.
+		if (!back.length) return []
+
 		for (const { id, was } of undo.topped) await putBack(userId, id, was, tx)
 
 		if (undo.made.length)
@@ -662,24 +712,6 @@ export async function restoreCartForUser(
 						inArray(pantryItems.id, undo.made),
 					),
 				)
-
-		if (!undo.lines.length) return []
-
-		const back = await tx
-			.insert(groceryItems)
-			.values(
-				undo.lines.map((line) => ({
-					id: line.id,
-					userId,
-					text: line.text,
-					category: ingredientCategory(line.text),
-					brand: line.brand ?? null,
-					checkedAt: line.checkedAt ? new Date(line.checkedAt) : null,
-					createdAt: new Date(line.createdAt),
-				})),
-			)
-			.onConflictDoNothing()
-			.returning()
 
 		// Only the recipes still there, and only for the lines that came back.
 		const came = new Set(back.map((line) => line.id))

@@ -117,6 +117,10 @@ export function BringIn({
 				<FindSheet
 					named={named}
 					onClose={close}
+					onPaste={(text) => {
+						close()
+						onPaste(text)
+					}}
 					onStart={(start) => {
 						close()
 						onStart(start)
@@ -130,10 +134,12 @@ export function BringIn({
 function FindSheet({
 	named,
 	onClose,
+	onPaste,
 	onStart,
 }: {
 	named: string
 	onClose: () => void
+	onPaste: (text: string) => void
 	onStart: (start: StartingPoint) => void
 }) {
 	const mounted = useMounted()
@@ -142,6 +148,7 @@ function FindSheet({
 		<Sheet title="start from a recipe" onClose={onClose} scrolls={false}>
 			<Finder
 				initial={named}
+				onPaste={onPaste}
 				onUse={async ({ id, url }) => {
 					const recipe = await getRecipe({ data: { id } })
 

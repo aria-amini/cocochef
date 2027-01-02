@@ -251,6 +251,8 @@ export function useDinnerPicks({
 		setReason: (name: Reason) => pick({ reason: name, shown: dinnersShown }),
 		all: reason?.all,
 		dishes: reason?.dishes.slice(0, shown) ?? [],
+		// How many more lots were read, each of which may add none to those.
+		lotsRead: more?.data?.pages.length ?? 0,
 		// The first of them are on their way.
 		loading:
 			!reason?.dishes.length &&

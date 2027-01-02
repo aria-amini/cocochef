@@ -2,37 +2,33 @@ import {
 	foundLimit,
 	hostOf,
 	optionKey,
-	recipeNote,
 	useFinder,
 	type FinderFilters,
 	type FinderOption,
 } from '@cocochef/shared/discover/use-finder'
+import { isPastedRecipe } from '@cocochef/shared/recipes/paste'
 import { useRouter } from 'expo-router'
 import {
+	BookmarkSimpleIcon,
 	LinkSimpleIcon,
 	MagnifyingGlassIcon,
 	PlusIcon,
 	StarIcon,
 	XIcon,
 } from 'phosphor-react-native'
-import { useState, type ReactElement, type Ref } from 'react'
-import {
-	ActivityIndicator,
-	FlatList,
-	Pressable,
-	TextInput,
-	View,
-} from 'react-native'
+import { useState } from 'react'
+import { ActivityIndicator, FlatList, Pressable, View } from 'react-native'
 
 import type { FoundRecipe } from '@/lib/discover/server'
 import { importRecipe } from '@/lib/import/server'
 import { FilterRow } from '~/components/filters'
-import { RecipeTags } from '~/components/marks'
 import { RecipePicture } from '~/components/recipe-picture'
-import { SaveChip } from '~/components/save-chip'
-import { Text } from '~/components/ui'
-import { usePull, useRefresh } from '~/lib/kitchen'
+import { SiteName } from '~/components/site-name'
+import { Text, TextInput } from '~/components/ui'
+import { useRefresh } from '~/lib/kitchen'
+import { useMoreAsScrolled } from '~/lib/more-as-scrolled'
 import { useMounted } from '~/lib/mounted'
+import { handOver } from '~/lib/pasted'
 import { color } from '~/lib/theme'
 import { toast } from '~/shims/toast'
 
@@ -40,31 +36,28 @@ type Item =
 	| { key: string; label: string }
 	| { key: string; option: FinderOption }
 
-const compact = new Intl.NumberFormat('en', { notation: 'compact' })
-
 // Finding something to cook: any recipe by its name or what's in it, or a
-// link to bring one in. It is a screen's whole list, with what the screen
-// leads with above the box.
+// link to bring one in.
 export function Finder({
-	header,
-	refresh,
 	onUse,
+	onPaste,
 	initial = '',
+	initialFilters = { picks: {} },
 	focus = false,
-	listRef,
 }: {
-	header?: ReactElement
-	refresh?: () => Promise<unknown>
 	// Given, a recipe picked starts the one being written.
 	onUse?: (recipe: { id: string; url?: string | undefined }) => Promise<void>
+	// Given, a whole recipe pasted goes to the one being written.
+	onPaste?: (text: string) => void
 	// What the box already holds.
 	initial?: string
+	// What already narrows it.
+	initialFilters?: FinderFilters
 	focus?: boolean
-	listRef?: Ref<FlatList<Item>>
 }) {
 	const router = useRouter()
 	const [value, setValue] = useState(initial)
-	const [filters, setFilters] = useState<FinderFilters>({ picks: {} })
+	const [filters, setFilters] = useState(initialFilters)
 	const [shown, setShown] = useState(foundLimit)
 
 	const open = (id: string) =>
@@ -87,13 +80,11 @@ export function Finder({
 			setFilters(next)
 		},
 		shown,
+		leastToBuy: !onUse,
 		canWrite: !onUse,
-		onShelfChange: refreshShelf,
-		onOpen: open,
 	})
 
 	const { options, sections, busy, run } = finder
-	const pull = usePull(refresh ?? (async () => {}))
 
 	const items: Item[] = sections.flatMap(({ label, from, to }) => [
 		// A list alone needs no name; only side by side are lists told apart.
@@ -148,10 +139,13 @@ export function Finder({
 			}
 		})
 
+	const scrolled = useMoreAsScrolled(
+		finder.more ? () => setShown((count) => count + foundLimit) : undefined,
+		`${shown} ${options.length} ${finder.loading}`,
+	)
+
 	const box = (
 		<View className="gap-3 pb-2">
-			{/* Typing brings what is found up under the box. */}
-			{value ? null : header}
 			<View className="border-input bg-card min-h-13 flex-row items-center gap-2.5 rounded-xl border px-4">
 				{finder.url ? (
 					<LinkSimpleIcon size={20} weight="bold" color={color.ink} />
@@ -160,14 +154,31 @@ export function Finder({
 				)}
 				<TextInput
 					accessibilityLabel="find a recipe"
-					placeholder="search, or paste a link"
+					placeholder="search any recipe"
 					placeholderTextColor={color.muted}
 					value={value}
 					autoFocus={focus}
+					// A box of one line would drop the breaks a pasted recipe is known by.
+					multiline
+					scrollEnabled={false}
+					submitBehavior="blurAndSubmit"
 					onChangeText={(next) => {
 						setShown(foundLimit)
-						setValue(next)
 						finder.setError(undefined)
+
+						if (!isPastedRecipe(next)) {
+							setValue(next.replaceAll(/\s*\n\s*/g, ' ').slice(0, 2000))
+
+							return
+						}
+
+						setValue('')
+
+						if (onPaste) onPaste(next)
+						else {
+							handOver(next)
+							router.push('/new')
+						}
 					}}
 					onSubmitEditing={() => {
 						const [first] = options
@@ -178,8 +189,7 @@ export function Finder({
 					autoCapitalize="none"
 					autoCorrect={false}
 					returnKeyType="search"
-					maxLength={2000}
-					className="text-foreground min-h-12 flex-1 text-base font-semibold"
+					className="text-foreground min-h-12 flex-1 py-3 text-base font-semibold"
 				/>
 				{value ? (
 					<Pressable
@@ -214,7 +224,6 @@ export function Finder({
 
 	return (
 		<FlatList
-			ref={listRef ?? null}
 			data={items}
 			keyExtractor={(item) => item.key}
 			ListHeaderComponent={box}
@@ -238,30 +247,14 @@ export function Finder({
 						option={item.option}
 						busy={busy === item.key}
 						off={busy !== undefined}
-						saved={
-							item.option.kind === 'recipe' &&
-							finder.isSaved(item.option.recipe)
-						}
 						onPress={() => pick(item.option)}
-						onSave={
-							onUse
-								? undefined
-								: (recipe) =>
-										finder.isSaved(recipe)
-											? finder.unsave(recipe)
-											: finder.save(recipe)
-						}
 					/>
 				)
 			}
-			onEndReached={() => {
-				if (finder.more) setShown((count) => count + foundLimit)
-			}}
-			onEndReachedThreshold={0.6}
+			{...scrolled}
 			contentContainerClassName="p-4 pb-10"
 			keyboardShouldPersistTaps="handled"
 			keyboardDismissMode="on-drag"
-			{...(refresh ? { refreshControl: pull } : {})}
 		/>
 	)
 }
@@ -270,17 +263,13 @@ function Row({
 	option,
 	busy,
 	off,
-	saved,
 	onPress,
-	onSave,
 }: {
 	option: FinderOption
 	busy: boolean
 	// Something is under way, here or on another row.
 	off: boolean
-	saved: boolean
 	onPress: () => void
-	onSave?: ((recipe: FoundRecipe) => void) | undefined
 }) {
 	if (option.kind !== 'recipe') {
 		const link = option.kind === 'link'
@@ -321,77 +310,96 @@ function Row({
 		)
 	}
 
-	const { recipe } = option
+	return (
+		<FoundRow recipe={option.recipe} busy={busy} off={off} onPress={onPress} />
+	)
+}
+
+// A found recipe, said quietly: its picture, its name, whose it is, and one line
+// of why it is here and how it was rated. A bookmark marks one already kept;
+// keeping one is done on its own page.
+function FoundRow({
+	recipe,
+	busy,
+	off,
+	onPress,
+}: {
+	recipe: FoundRecipe
+	busy: boolean
+	off: boolean
+	onPress: () => void
+}) {
 	const { rating } = recipe
-	const note = recipeNote(recipe)
+
+	const words = [
+		recipe.saved && recipe.draft && 'draft',
+		// Why it is here, when its name doesn't say.
+		recipe.ingredientMatches.length > 0 &&
+			`has ${recipe.ingredientMatches.join(', ')}`,
+	]
+		.filter(Boolean)
+		.join(' · ')
 
 	return (
 		<Pressable
 			accessibilityRole="button"
 			accessibilityLabel={[
 				recipe.title,
-				note,
-				rating ? `rated ${rating.value.toFixed(1)}` : 'not rated yet',
-			].join(', ')}
+				recipe.siteName,
+				rating && `rated ${rating.value.toFixed(1)}`,
+				words,
+				recipe.saved && 'saved',
+			]
+				.filter(Boolean)
+				.join(', ')}
 			disabled={off}
 			onPress={onPress}
-			className="flex-row gap-3 py-2 active:opacity-60"
+			className="border-border flex-row items-center gap-3 border-t py-2.5 active:opacity-60"
 		>
-			<View className="relative">
+			<View>
 				<RecipePicture
 					id={recipe.recipeId}
 					title={recipe.title}
 					imageUrl={recipe.imageUrl}
-					className="size-24"
+					glyph={26}
+					className="size-14"
 				/>
 				{busy ? (
 					<View className="bg-background/60 absolute inset-0 items-center justify-center rounded-xl">
 						<ActivityIndicator color={color.ink} />
 					</View>
-				) : onSave ? (
-					<SaveChip
-						title={recipe.title}
-						saved={saved}
-						busy={off}
-						onPress={() => onSave(recipe)}
-					/>
 				) : null}
 			</View>
-			<View className="flex-1 gap-1">
-				<View className="flex-row gap-3">
-					<Text numberOfLines={2} className="flex-1 font-bold">
-						{recipe.title.toLowerCase()}
-					</Text>
-					{rating ? (
-						<View className="items-end">
-							<View className="flex-row items-center gap-1">
-								<StarIcon size={13} weight="fill" color={color.yolk} />
-								<Text className="font-bold tabular-nums">
+			<View className="flex-1 gap-0.5">
+				<Text numberOfLines={2} className="leading-snug font-bold">
+					{recipe.title.toLowerCase()}
+				</Text>
+				<SiteName url={recipe.url} name={recipe.siteName} />
+				{words || rating ? (
+					<View className="flex-row items-center gap-1">
+						{rating ? (
+							<>
+								<Text className="text-muted-foreground text-sm font-semibold tabular-nums">
 									{rating.value.toFixed(1)}
 								</Text>
-							</View>
-							<Text className="text-muted-foreground text-xs font-semibold">
-								{compact.format(rating.count).toLowerCase()}{' '}
-								{rating.count === 1 ? 'vote' : 'votes'}
+								<StarIcon size={12} weight="fill" color={color.muted} />
+							</>
+						) : null}
+						{words ? (
+							<Text
+								numberOfLines={1}
+								className="text-muted-foreground shrink text-sm font-semibold"
+							>
+								{rating ? '· ' : ''}
+								{words}
 							</Text>
-						</View>
-					) : null}
-				</View>
-				{note ? (
-					<Text
-						numberOfLines={1}
-						className="text-muted-foreground text-sm font-semibold"
-					>
-						{note.toLowerCase()}
-					</Text>
+						) : null}
+					</View>
 				) : null}
-				<RecipeTags
-					brief
-					title={recipe.title}
-					tags={recipe.tags}
-					effort={recipe.effort}
-				/>
 			</View>
+			{recipe.saved ? (
+				<BookmarkSimpleIcon size={16} weight="fill" color={color.eggplant} />
+			) : null}
 		</Pressable>
 	)
 }
