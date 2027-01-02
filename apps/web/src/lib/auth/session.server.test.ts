@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vite-plus/test'
 
-import { requireAccountId } from './session'
+import { getMemberId, requireAccountId } from './session'
 
 const asked = vi.hoisted(() => ({
 	request: new Request('http://localhost'),
@@ -20,7 +20,7 @@ vi.mock('./config', () => ({
 			getSession: async ({ headers }: { headers: Headers }) => {
 				const id = headers.get('cookie')
 
-				return id ? { user: { id } } : null
+				return id ? { user: { id, isAnonymous: id === 'guest' } } : null
 			},
 		},
 	}),
@@ -43,4 +43,12 @@ test('a change is taken only as the cook who made it', async () => {
 		await expect(ask(headers)).rejects.toThrow('sign in to keep a grocery list')
 		expect(asked.status).toBe(401)
 	}
+})
+
+test('a guest keeps things, but is not an account', async () => {
+	expect(await ask({ cookie: 'guest' })).toBe('guest')
+	expect(await getMemberId()).toBeNull()
+
+	await ask({ cookie: 'ana' })
+	expect(await getMemberId()).toBe('ana')
 })

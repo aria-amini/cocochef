@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
 
@@ -12,6 +13,7 @@ import {
 	DialogTitle,
 } from '@/components/ui/dialog'
 import { authClient } from '@/lib/auth/client'
+import { guestSaved } from '@/lib/auth/guest-saved'
 import { forgetKitchen } from '@/lib/pantry/load-kitchen'
 
 type Mode = 'signup' | 'signin'
@@ -37,6 +39,8 @@ export function AuthDialog({
 	const [error, setError] = useState<string>()
 	const session = authClient.useSession()
 	const router = useRouter()
+	const client = useQueryClient()
+	const isGuest = !!session.data?.user.isAnonymous
 
 	// A password typed into a closed dialog should not be waiting when it reopens.
 	function reset() {
@@ -55,6 +59,8 @@ export function AuthDialog({
 		setError(undefined)
 
 		try {
+			await guestSaved()
+
 			const result =
 				mode === 'signup'
 					? await authClient.signUp.email({ name, email, password })
@@ -67,7 +73,7 @@ export function AuthDialog({
 			if (result.error)
 				setError(result.error.message ?? 'something went wrong — try again')
 			else {
-				forgetKitchen()
+				forgetKitchen(client)
 				await session.refetch()
 				// Pages kept or preloaded while signed out show a visitor's view,
 				// such as a recipe's plain public page instead of the app's.
@@ -101,9 +107,11 @@ export function AuthDialog({
 						{mode === 'signup' ? 'create an account' : 'sign in'}
 					</DialogTitle>
 					<DialogDescription>
-						{mode === 'signup'
-							? 'keep your recipes and kitchen on any device.'
-							: 'welcome back to your kitchen.'}
+						{isGuest
+							? "what you've made here comes with you."
+							: mode === 'signup'
+								? 'keep your recipes and kitchen on any device.'
+								: 'welcome back to your kitchen.'}
 					</DialogDescription>
 				</DialogHeader>
 				<GoogleAuthButton fallbackRedirect={redirect} className="w-full" />

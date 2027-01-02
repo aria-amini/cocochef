@@ -10,8 +10,8 @@ import type { RecipeShop } from './use-recipe-shop'
 // list and it off the dinners; stopping a cook keeps both, and what's ticked.
 export function useNext(recipeId: string, steps: string[], shop: RecipeShop) {
 	const sheet = useReadiness(recipeId, shop)
-	const { cooking, reading, checked } = useTicks(recipeId, shop.signedIn)
-	const dinner = useDinner(recipeId, shop.signedIn)
+	const { cooking, reading, checked } = useTicks(recipeId, shop.ready)
+	const dinner = useDinner(recipeId, shop.ready)
 	const toDo = checkableStepIndexes(steps)
 	const missing = sheet.missing.length
 

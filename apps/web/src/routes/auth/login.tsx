@@ -1,4 +1,10 @@
-import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
+import { useQueryClient } from '@tanstack/react-query'
+import {
+	Link,
+	createFileRoute,
+	useNavigate,
+	useRouter,
+} from '@tanstack/react-router'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
@@ -6,6 +12,7 @@ import { AuthField, AuthShell } from '@/components/auth-form'
 import { Button } from '@/components/ui/button'
 import { authClient } from '@/lib/auth/client'
 import { redirectAuthenticatedUsers, signInSearch } from '@/lib/auth/functions'
+import { guestSaved } from '@/lib/auth/guest-saved'
 import { forgetKitchen } from '@/lib/pantry/load-kitchen'
 
 export const Route = createFileRoute('/auth/login')({
@@ -16,6 +23,8 @@ export const Route = createFileRoute('/auth/login')({
 
 function Login() {
 	const navigate = useNavigate()
+	const router = useRouter()
+	const client = useQueryClient()
 	const search = Route.useSearch()
 	const [email, setEmail] = useState('')
 	const [password, setPassword] = useState('')
@@ -28,6 +37,8 @@ function Login() {
 		setPending(true)
 
 		try {
+			await guestSaved()
+
 			const result = await authClient.signIn.email({
 				email,
 				password,
@@ -36,7 +47,9 @@ function Login() {
 
 			if (result.error) toast.error(result.error.message)
 			else {
-				forgetKitchen()
+				forgetKitchen(client)
+				// Pages kept from before are a visitor's or a guest's.
+				router.clearCache()
 				await navigate({ href: search.redirect ?? '/' })
 			}
 		} catch {

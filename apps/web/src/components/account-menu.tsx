@@ -1,7 +1,13 @@
 import { Menu } from '@base-ui/react/menu'
 import { groceryChanges } from '@cocochef/shared/groceries/in-turn'
 import { useAvatarUrl } from '@cocochef/shared/use-avatar-url'
-import { GearIcon, SignOutIcon, UserCircleIcon } from '@phosphor-icons/react'
+import {
+	GearIcon,
+	SignInIcon,
+	SignOutIcon,
+	UserCircleIcon,
+	UserPlusIcon,
+} from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
@@ -55,6 +61,45 @@ export function AccountMenu() {
 			</Link>
 		)
 	}
+
+	// Signing out would throw away what they made, so they aren't offered it.
+	if (user.isAnonymous)
+		return (
+			<AccountMenuShell
+				label="Account"
+				trigger={<AccountIcon />}
+				header={
+					<>
+						<p className="text-sm font-bold">guest</p>
+						<p className="text-muted-foreground mt-1 text-xs font-semibold">
+							your kitchen is only saved in this browser.
+						</p>
+					</>
+				}
+			>
+				<Menu.LinkItem
+					className={itemClassName}
+					render={<Link to="/auth/signup" />}
+				>
+					<UserPlusIcon size={16} weight="bold" aria-hidden />
+					create an account
+				</Menu.LinkItem>
+				<Menu.LinkItem
+					className={itemClassName}
+					render={<Link to="/auth/login" />}
+				>
+					<SignInIcon size={16} weight="bold" aria-hidden />
+					sign in
+				</Menu.LinkItem>
+				<Menu.LinkItem
+					className={itemClassName}
+					render={<Link to="/settings" />}
+				>
+					<GearIcon size={16} weight="bold" aria-hidden />
+					settings
+				</Menu.LinkItem>
+			</AccountMenuShell>
+		)
 
 	return (
 		<AccountMenuShell

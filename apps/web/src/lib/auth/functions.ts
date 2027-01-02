@@ -13,7 +13,8 @@ export const signInSearch = z.object({
 export async function redirectAuthenticatedUsers() {
 	const session = await getCurrentSession()
 
-	if (session) {
+	// A guest signs in or up from here, and what they made comes along.
+	if (session && !session.user.isAnonymous) {
 		throw redirect({ to: '/' })
 	}
 }

@@ -16,7 +16,6 @@ import { DoneCooking } from '@/components/done-cooking'
 import { IngredientText } from '@/components/ingredient-text'
 import { PantrySprite } from '@/components/pantry-sprite'
 import { PlusMark } from '@/components/plus-mark'
-import { SignInDialog } from '@/components/sign-in-dialog'
 import { TickBox } from '@/components/tick-box'
 import { Button } from '@/components/ui/button'
 import {
@@ -80,7 +79,6 @@ export function RecipeBody({
 		tracked,
 	)
 
-	const [signingIn, setSigningIn] = useState(false)
 	const [leaving, setLeaving] = useState<Food>()
 
 	const still = useReducedMotion()
@@ -165,15 +163,13 @@ export function RecipeBody({
 															own ? `have ${row.text}` : `use ${row.text}`
 														}
 														checked={row.ticked}
-														disabled={
-															finishing || (own && !food && !shopFor.signedOut)
-														}
+														disabled={finishing || (own && !food)}
 														onChange={() => {
 															if (!own) row.use()
 															else if (food) {
 																onTouched()
 																void kitchen.mark(food, !row.ticked)
-															} else setSigningIn(true)
+															}
 														}}
 													/>
 												)}
@@ -246,8 +242,6 @@ export function RecipeBody({
 
 	return (
 		<>
-			{/* What's home is kept by an account. */}
-			<SignInDialog open={signingIn} onOpenChange={setSigningIn} />
 			<NotBuying
 				food={leaving}
 				onClose={() => setLeaving(undefined)}

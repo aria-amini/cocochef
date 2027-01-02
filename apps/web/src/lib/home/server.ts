@@ -18,7 +18,6 @@ export const homeNow = createServerFn({ method: 'GET' }).handler(async () => {
 
 	if (!accountId)
 		return {
-			signedIn: false,
 			cooking: null,
 			shopping: null,
 			waiting: 0,
@@ -82,7 +81,6 @@ export const homeNow = createServerFn({ method: 'GET' }).handler(async () => {
 		: null
 
 	return {
-		signedIn: true,
 		cooking,
 		shopping,
 		waiting: left.length,

@@ -67,6 +67,26 @@ function Profile() {
 		)
 	}
 
+	if (user.isAnonymous) {
+		return (
+			<main className={pageClassName}>
+				<PageTitle>settings</PageTitle>
+				<p>
+					your recipes, groceries and pantry are only saved in this browser.
+					make an account to have them on any device. what you&apos;ve made here
+					comes with you.
+				</p>
+				<Link
+					to="/auth/signup"
+					className={buttonVariants({ className: 'self-start' })}
+				>
+					create an account
+				</Link>
+				<RecipeTransfer />
+			</main>
+		)
+	}
+
 	return (
 		<AccountProfile
 			userId={user.id}

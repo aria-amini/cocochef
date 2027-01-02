@@ -1,5 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 
+import { keepsForCook } from '@/lib/auth/guest'
 import { getAccountId, requireAccountId } from '@/lib/auth/session'
 
 import { cookedWithPhotos, inProgressWithPhotos } from './in-progress'
@@ -21,13 +22,17 @@ import {
 	unfinishCookInput,
 } from './schema'
 
+// What's ticked off a recipe; nothing for a visitor.
 export const getCooking = createServerFn({ method: 'GET' })
 	.validator(cookingId)
-	.handler(async ({ data }) =>
-		getCookingForUser(await requireAccountId('keep your place'), data.recipeId),
-	)
+	.handler(async ({ data }) => {
+		const accountId = await getAccountId()
+
+		return accountId ? getCookingForUser(accountId, data.recipeId) : null
+	})
 
 export const updateCooking = createServerFn({ method: 'POST' })
+	.middleware([keepsForCook])
 	.validator(cookingCommand)
 	.handler(async ({ data }) =>
 		updateCookingForUser(await requireAccountId('keep your place'), data),
@@ -61,18 +66,21 @@ export const getPlan = createServerFn({ method: 'GET' })
 	})
 
 export const planCook = createServerFn({ method: 'POST' })
+	.middleware([keepsForCook])
 	.validator(cookPlanInput)
 	.handler(async ({ data }) =>
 		planCookForUser(await requireAccountId('plan a meal'), data),
 	)
 
 export const startCook = createServerFn({ method: 'POST' })
+	.middleware([keepsForCook])
 	.validator(cookingId)
 	.handler(async ({ data }) =>
 		startCookForUser(await requireAccountId('plan a meal'), data.recipeId),
 	)
 
 export const dropPlan = createServerFn({ method: 'POST' })
+	.middleware([keepsForCook])
 	.validator(dropPlanInput)
 	.handler(async ({ data }) =>
 		dropPlanForUser(
@@ -84,12 +92,14 @@ export const dropPlan = createServerFn({ method: 'POST' })
 	)
 
 export const finishCook = createServerFn({ method: 'POST' })
+	.middleware([keepsForCook])
 	.validator(finishCookInput)
 	.handler(async ({ data }) =>
 		finishCookForUser(await requireAccountId('plan a meal'), data),
 	)
 
 export const unfinishCook = createServerFn({ method: 'POST' })
+	.middleware([keepsForCook])
 	.validator(unfinishCookInput)
 	.handler(async ({ data }) =>
 		unfinishCookForUser(await requireAccountId('plan a meal'), data),

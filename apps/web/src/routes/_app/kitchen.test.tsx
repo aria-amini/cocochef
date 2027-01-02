@@ -200,21 +200,16 @@ describe('pantry and groceries', () => {
 	})
 
 	test.each([
-		{ path: '/pantry', back: '/pantry' },
-		{ path: '/pantry/bulk', back: '/pantry/staples' },
-		{ path: '/groceries', back: '/groceries' },
-	])(
-		'asks a signed-out visitor to sign in before $path, then brings them back',
-		async ({ path, back }) => {
-			state.signedOut = true
-			const { router } = await renderRoute({ path })
+		{ path: '/pantry', at: '/pantry' },
+		{ path: '/pantry/bulk', at: '/pantry/staples' },
+		{ path: '/groceries', at: '/groceries' },
+	])('opens $path empty for a visitor', async ({ path, at }) => {
+		state.signedOut = true
+		const { router, screen } = await renderRoute({ path })
 
-			await expect
-				.poll(() => router.state.location.pathname)
-				.toBe('/auth/login')
-			expect(router.state.location.search).toMatchObject({ redirect: back })
-		},
-	)
+		await expect.element(screen.getByRole('main')).toBeVisible()
+		expect(router.state.location.pathname).toBe(at)
+	})
 
 	test('lays fresh food out soonest first, then what to get, then staples', async () => {
 		state.items = [

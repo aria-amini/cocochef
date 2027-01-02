@@ -51,7 +51,7 @@ export const getCurrentSession = createServerFn({ method: 'GET' }).handler(() =>
 	readSession(),
 )
 
-// The signed-in account, if any.
+// The signed-in account, if any, or the guest's.
 export const getAccountId = createServerOnlyFn(async () => {
 	const agentsCook = agentsCooks.get(getRequest())
 
@@ -60,6 +60,18 @@ export const getAccountId = createServerOnlyFn(async () => {
 	const session = await readSession()
 
 	return session ? session.user.id : null
+})
+
+// The same, but null for a guest: for what costs money, stores files or goes out
+// under the cook's name, which take an account made with an email or Google.
+export const getMemberId = createServerOnlyFn(async () => {
+	const agentsCook = agentsCooks.get(getRequest())
+
+	if (agentsCook) return agentsCook
+
+	const session = await readSession()
+
+	return session && !session.user.isAnonymous ? session.user.id : null
 })
 
 // Who is looking: the account's id, or a stable stand-in for a visitor with

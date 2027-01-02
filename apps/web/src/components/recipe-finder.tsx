@@ -64,6 +64,7 @@ import { RecipeReader } from '@/components/recipe-reader'
 import { RecipeThumb } from '@/components/recipe-thumb'
 import { SiteIcon, SiteName } from '@/components/site-icon'
 import { Skeleton } from '@/components/ui/skeleton'
+import { startGuest } from '@/lib/auth/guest'
 import type { FoundRecipe, popularRecipes } from '@/lib/discover/server'
 import { importRecipe } from '@/lib/import/server'
 import { getRecipe } from '@/lib/recipes/server'
@@ -493,6 +494,8 @@ export function FinderPanel({
 					})
 
 				return void run(optionKey(option), async () => {
+					await startGuest()
+
 					const recipe = await importRecipe({ data: { url: link, keep: true } })
 
 					toast.success(`${recipe.title} is on your shelf`)

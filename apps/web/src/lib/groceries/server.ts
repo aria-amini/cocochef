@@ -6,6 +6,7 @@ import { setResponseHeader } from '@tanstack/react-start/server'
 import { z } from 'zod'
 
 import { getDb } from '@/db/connection'
+import { keepsForCook } from '@/lib/auth/guest'
 import { getAccountId, requireAccountId } from '@/lib/auth/session'
 import { sharedGroceriesInput } from '@/lib/sharing/list-address'
 
@@ -52,12 +53,14 @@ export const countWaitingGroceries = createServerFn({ method: 'GET' }).handler(
 )
 
 export const addGroceries = createServerFn({ method: 'POST' })
+	.middleware([keepsForCook])
 	.validator(groceryInputs)
 	.handler(async ({ data }) =>
 		addGroceriesForUser(await requireAccountId('keep a grocery list'), data),
 	)
 
 export const setGroceryChecked = createServerFn({ method: 'POST' })
+	.middleware([keepsForCook])
 	.validator(itemId.extend({ checked: z.boolean() }))
 	.handler(async ({ data }) =>
 		setGroceryCheckedForUser(
@@ -68,6 +71,7 @@ export const setGroceryChecked = createServerFn({ method: 'POST' })
 	)
 
 export const renameGrocery = createServerFn({ method: 'POST' })
+	.middleware([keepsForCook])
 	.validator(itemId.extend({ text: groceryFields.text }))
 	.handler(async ({ data }) =>
 		renameGroceryForUser(
@@ -78,6 +82,7 @@ export const renameGrocery = createServerFn({ method: 'POST' })
 	)
 
 export const setGroceryBrand = createServerFn({ method: 'POST' })
+	.middleware([keepsForCook])
 	.validator(itemId.extend({ brand: pantryBrand }))
 	.handler(async ({ data }) =>
 		setGroceryBrandForUser(
@@ -88,6 +93,7 @@ export const setGroceryBrand = createServerFn({ method: 'POST' })
 	)
 
 export const deleteGrocery = createServerFn({ method: 'POST' })
+	.middleware([keepsForCook])
 	.validator(itemId)
 	.handler(async ({ data }) =>
 		deleteGroceryForUser(
@@ -98,6 +104,7 @@ export const deleteGrocery = createServerFn({ method: 'POST' })
 
 // More recipes on a line that's there already, with enough on it for them all.
 export const joinGrocery = createServerFn({ method: 'POST' })
+	.middleware([keepsForCook])
 	.validator(
 		itemId.extend({
 			recipeIds: z.array(z.string().min(1)).min(1).max(20),
@@ -115,6 +122,7 @@ export const joinGrocery = createServerFn({ method: 'POST' })
 
 // One recipe's share taken off a line others still want.
 export const leaveGrocery = createServerFn({ method: 'POST' })
+	.middleware([keepsForCook])
 	.validator(
 		itemId.extend({ recipeId: z.string().min(1), text: groceryFields.text }),
 	)
@@ -135,6 +143,7 @@ const clearing = z
 
 // Clears the cart, putting every ticked line away in the pantry.
 export const clearCheckedGroceries = createServerFn({ method: 'POST' })
+	.middleware([keepsForCook])
 	.validator(clearing)
 	.handler(async ({ data }) =>
 		clearCheckedGroceriesForUser(
@@ -146,6 +155,7 @@ export const clearCheckedGroceries = createServerFn({ method: 'POST' })
 
 // Empties the list, ticked or not, and leaves the pantry alone.
 export const clearGroceries = createServerFn({ method: 'POST' })
+	.middleware([keepsForCook])
 	.validator(clearing)
 	.handler(async ({ data }) =>
 		clearGroceriesForUser(
@@ -188,6 +198,7 @@ const putAway = z.object({
 
 // Takes a clear back: the lines as they were, and the pantry as it stood.
 export const restoreCart = createServerFn({ method: 'POST' })
+	.middleware([keepsForCook])
 	.validator(putAway)
 	.handler(async ({ data }) =>
 		restoreCartForUser(await requireAccountId('keep a grocery list'), data),
@@ -214,15 +225,17 @@ export const getMyGroceryShare = createServerFn({ method: 'GET' }).handler(
 	},
 )
 
-export const shareGroceries = createServerFn({ method: 'POST' }).handler(
-	async () =>
+export const shareGroceries = createServerFn({ method: 'POST' })
+	.middleware([keepsForCook])
+	.handler(async () =>
 		shareGroceriesForUser(await requireAccountId('share a grocery list')),
-)
+	)
 
-export const stopSharingGroceries = createServerFn({ method: 'POST' }).handler(
-	async () =>
+export const stopSharingGroceries = createServerFn({ method: 'POST' })
+	.middleware([keepsForCook])
+	.handler(async () =>
 		stopSharingGroceriesForUser(await requireAccountId('share a grocery list')),
-)
+	)
 
 // Anyone with the link can read it, so it is read fresh every time, never
 // cached, and never passed on to a page it links to.

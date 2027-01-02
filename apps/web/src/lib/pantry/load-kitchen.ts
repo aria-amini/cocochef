@@ -5,6 +5,7 @@ import {
 	groceryChanges,
 	readGroceries,
 } from '@cocochef/shared/groceries/in-turn'
+import type { QueryClient } from '@tanstack/react-query'
 import * as z from 'zod/mini'
 
 import { signInFirst } from '@/lib/auth/functions'
@@ -28,7 +29,14 @@ export type KitchenView = 'groceries' | 'pantry'
 async function readKitchen() {
 	const [pantry, groceries] = await Promise.all([listPantry(), readGroceries()])
 
-	return pantry && groceries ? { pantry, groceries } : undefined
+	if (pantry && groceries) return { pantry, groceries }
+
+	// Nobody is signed in. With changes still here to send, a cook's session ran
+	// out; otherwise it's a visitor, whose kitchen is empty until they keep
+	// something.
+	return typeof window !== 'undefined' && groceryChanges.waitsForCook()
+		? undefined
+		: { pantry: [], groceries: [] }
 }
 
 // The kitchen as the page last showed it, however it was loaded. Only a page
@@ -40,14 +48,15 @@ export function rememberKitchen(kitchen: NonNullable<typeof shown>) {
 }
 
 // Said as someone signs in: what's here may be the last cook's, whose session
-// ran out.
-export function forgetKitchen() {
+// ran out, or a guest's, which their account has now.
+export function forgetKitchen(client: QueryClient) {
 	shown = undefined
 	groceryChanges.leave()
+	void client.invalidateQueries()
 }
 
 // What both pages read: what is in the kitchen, and the list of what it
-// needs. Both are kept by an account.
+// needs.
 export async function loadKitchen({
 	location,
 }: {
