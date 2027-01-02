@@ -6,6 +6,7 @@ import { AuthField, AuthShell } from '@/components/auth-form'
 import { Button } from '@/components/ui/button'
 import { authClient } from '@/lib/auth/client'
 import { redirectAuthenticatedUsers, signInSearch } from '@/lib/auth/functions'
+import { forgetKitchen } from '@/lib/pantry/load-kitchen'
 
 export const Route = createFileRoute('/auth/signup')({
 	beforeLoad: redirectAuthenticatedUsers,
@@ -31,7 +32,10 @@ function Signup() {
 			const { error } = await authClient.signUp.email({ name, email, password })
 
 			if (error) toast.error(error.message)
-			else await navigate({ href: search.redirect ?? '/' })
+			else {
+				forgetKitchen()
+				await navigate({ href: search.redirect ?? '/' })
+			}
 		} catch {
 			toast.error("couldn't create your account — try again")
 		} finally {

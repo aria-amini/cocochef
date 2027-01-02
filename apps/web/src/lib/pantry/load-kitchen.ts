@@ -2,6 +2,7 @@ import { plansSettled } from '@cocochef/shared/cooking/use-plans'
 import { unreachable } from '@cocochef/shared/groceries/change-queue'
 import {
 	groceriesSettled,
+	groceryChanges,
 	readGroceries,
 } from '@cocochef/shared/groceries/in-turn'
 import * as z from 'zod/mini'
@@ -36,6 +37,13 @@ let shown: Awaited<ReturnType<typeof readKitchen>>
 
 export function rememberKitchen(kitchen: NonNullable<typeof shown>) {
 	shown = kitchen
+}
+
+// Said as someone signs in: what's here may be the last cook's, whose session
+// ran out.
+export function forgetKitchen() {
+	shown = undefined
+	groceryChanges.leave()
 }
 
 // What both pages read: what is in the kitchen, and the list of what it
