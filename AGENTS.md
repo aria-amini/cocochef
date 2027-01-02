@@ -70,27 +70,40 @@ environment of its own, with a copy of the real site's data that
 lacks, so nothing done there lasts or reaches the real site. It holds every
 cook's private data, though not their passwords, so treat it like the real one.
 
-- A pull request merges to `main` on green CI, without CodeRabbit.
-- CodeRabbit refuses a release of more than 100 files, and review fixes add
-  some. So before merging to `main`, count what a release would hold with your
-  branch, up to date with `main`, in it:
-  `git fetch origin && git diff --name-only origin/production HEAD | wc -l`.
-  Past about 80, ask Aria to release what's on `main` first. Split a pull
-  request too big for one release.
+- A pull request to `main` doesn't need CodeRabbit, and doesn't wait for CI or
+  E2E. `vp run verify` takes CI's place: it runs CI's jobs on this machine, and
+  has to pass on the commit being merged.
+- CI and the beta deploy then run on `main`. Look at the last of each that
+  finished before merging, and if one is red, merge nothing but its fix. Nothing
+  before the merge builds the site unless you wait for the preview, so do wait
+  when a change could break the build, and for CI when it changes `verify` or
+  CI.
+- A release, which is a pull request to `production`, still needs green CI and
+  E2E, not `verify`.
+- CodeRabbit skips a release of more than 100 files, and review fixes add some.
+  `git fetch origin && git diff --name-only origin/production origin/main | wc -l`
+  counts what the next one holds. Past about 80, suggest to Aria cutting it now.
+  Split a pull request too big for one release.
 - To cut a release, freeze `main` as one commit on top of `production`, then
   open a pull request from it to `production` that lists what's new, and ask
-  CodeRabbit to review it. Work merged later waits for the next release.
+  CodeRabbit to review it. Work merged later waits for the next release. A
+  scheduled task does this daily; otherwise, only when Aria asks.
 
   ```sh
   git fetch origin
   git push origin "$(git commit-tree 'origin/main^{tree}' -p origin/production -m 'Release <date>'):refs/heads/release/<date>"
   ```
 
-- Fix what the review finds on `main` first, then `git cherry-pick -x` it onto
-  the release branch.
-- Once CodeRabbit approves and CI is green, squash-merge it, but only when Aria
-  says to. Never commit to `production` any other way: the next release would
-  undo it. To take a release back, revert its commit there and on `main`.
+- CodeRabbit is advisory on a release: ask for one review, and a second only as
+  the `ship` skill allows. Fix the critical and major bugs it's right about
+  before shipping, on `main` first, then `git cherry-pick -x` them onto the
+  release branch. The rest go in the next release. List every finding still open
+  at the top of the pull request, as nothing else stops a release that has one.
+- Squash-merge it only when Aria says to, CI and E2E are green, and its newest
+  work has been deployed on beta for a few hours. Point out anything in it that
+  touches sign-in, migrations or private data, so they can look at that first.
+  Never commit to `production` any other way: the next release would undo it. To
+  take a release back, revert its commit there and on `main`.
 
 Each night the home server copies production's database to `~/backups/cocochef`
 and checks that the copy restores (`mise-tasks/backup.sh`; the timer is in

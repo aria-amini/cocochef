@@ -1,0 +1,6 @@
+# The rest is set on CodeRabbit's site.
+inheritance: true
+reviews:
+  # Its reviews are advice: "changes requested" would block a release even once
+  # every finding is answered (AGENTS.md, "Releases").
+  request_changes_workflow: false
