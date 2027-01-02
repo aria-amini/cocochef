@@ -23,15 +23,21 @@ export async function send(
 		token,
 		body,
 		timeoutMs = defaultTimeoutMs,
+		signal,
 	}: {
 		method?: string
 		token?: string | null
 		body?: unknown
 		timeoutMs?: number
+		// The caller's own way to give up sooner.
+		signal?: AbortSignal | undefined
 	} = {},
 ) {
 	const giveUp = new AbortController()
-	const timer = setTimeout(() => giveUp.abort(), timeoutMs)
+	const stop = () => giveUp.abort()
+	const timer = setTimeout(stop, timeoutMs)
+
+	signal?.addEventListener('abort', stop)
 
 	try {
 		const response = await fetch(`${serverUrl}${path}`, {
@@ -51,9 +57,16 @@ export async function send(
 
 		return { response, text }
 	} catch {
-		throw new ServerError("can't reach cocochef", 0)
+		// It may still go through: asked again at once, it could be done twice.
+		throw new ServerError(
+			giveUp.signal.aborted
+				? 'that took too long — look for it in a minute before trying again'
+				: "can't reach cocochef",
+			0,
+		)
 	} finally {
 		clearTimeout(timer)
+		signal?.removeEventListener('abort', stop)
 	}
 }
 

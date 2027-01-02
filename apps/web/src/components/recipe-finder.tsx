@@ -303,8 +303,6 @@ export function FinderPanel({
 		startsOn: search?.popular,
 		leastToBuy: flat,
 		canWrite: !onUse,
-		onShelfChange: () => router.invalidate(),
-		onOpen: (id) => void go(id),
 	})
 
 	const { trimmed, url, options, sections, busy, error, lookErrors } = finder
@@ -549,11 +547,9 @@ export function FinderPanel({
 		onMouseDown: (event: React.MouseEvent) => event.preventDefault(),
 		// Laid flat, a tap opens the recipe, so it starts loading at the touch,
 		// as a link does; the tap a moment later finds it read. Not for a
-		// button in the row, like saving: the read would be from before it,
-		// and the recipe opened right after would say it is not saved.
+		// button in the row, which does something else.
 		onPointerDown: (event: React.PointerEvent) => {
-			// Nor while a save or unsave is still on its way, for the same
-			// reason: the read could be from before it lands.
+			// Nor while another row is still opening.
 			if (
 				busy !== undefined ||
 				(event.target instanceof Element && event.target.closest('button'))
@@ -777,7 +773,7 @@ export function FinderPanel({
 											'pointer-events-none opacity-50',
 										)}
 									>
-										<RecipeRow recipe={recipe} saved={finder.isSaved(recipe)} />
+										<RecipeRow recipe={recipe} />
 									</li>
 								))
 							: null}
@@ -803,7 +799,6 @@ export function FinderPanel({
 								busy={busy}
 								optionProps={optionProps}
 								rowClassName={rowClassName}
-								isSaved={finder.isSaved}
 							/>
 						))}
 					</ul>
@@ -878,7 +873,6 @@ function SectionRows({
 	busy,
 	optionProps,
 	rowClassName,
-	isSaved,
 }: {
 	label: string
 	options: FinderOption[]
@@ -886,7 +880,6 @@ function SectionRows({
 	busy: string | undefined
 	optionProps: (index: number, option: FinderOption) => object
 	rowClassName: (index: number) => string
-	isSaved: (recipe: FoundRecipe) => boolean
 }) {
 	return (
 		<>
@@ -904,7 +897,7 @@ function SectionRows({
 							{...optionProps(index, option)}
 							className={rowClassName(index)}
 						>
-							<RecipeRow recipe={recipe} saved={isSaved(recipe)} />
+							<RecipeRow recipe={recipe} />
 						</li>
 					)
 				}
@@ -1269,7 +1262,7 @@ function SortLine({
 // A found recipe, said quietly: its picture, its name, whose it is, and one line
 // of why it is here and how it was rated. A bookmark marks one already kept; keeping one
 // is done on its own page.
-function RecipeRow({ recipe, saved }: { recipe: FoundRecipe; saved: boolean }) {
+function RecipeRow({ recipe }: { recipe: FoundRecipe }) {
 	const { rating } = recipe
 
 	const words = [
@@ -1315,7 +1308,7 @@ function RecipeRow({ recipe, saved }: { recipe: FoundRecipe; saved: boolean }) {
 					</span>
 				) : null}
 			</span>
-			{saved ? (
+			{recipe.saved ? (
 				<BookmarkSimpleIcon
 					size={16}
 					weight="fill"

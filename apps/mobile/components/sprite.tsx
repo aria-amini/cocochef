@@ -1,14 +1,14 @@
-import {
-	isTintedSprite,
-	type SpriteLook,
-} from '@cocochef/shared/pantry/tinted-sprites'
+import type { SpriteLook } from '@cocochef/shared/pantry/tinted-sprites'
 import { Image } from 'expo-image'
-import { StyleSheet, View } from 'react-native'
+import { BowlFoodIcon } from 'phosphor-react-native'
+import { useState } from 'react'
+import { View } from 'react-native'
 
-import { serverUrl } from '~/lib/server'
+import { photoUrl } from '~/lib/server'
+import { color } from '~/lib/theme'
 
-// A food's pixel picture. A recolourable one is its fill, painted, with the
-// outline drawn over it, as on the web (apps/web/src/components/pantry-sprite.tsx).
+// The picture for a food: its photo, or a plain bowl where there is none, or
+// none that loads, as on the web (apps/web/src/components/pantry-sprite.tsx).
 export function Sprite({
 	look,
 	size = 28,
@@ -16,37 +16,31 @@ export function Sprite({
 	look: SpriteLook | undefined
 	size?: number
 }) {
+	const [missing, setMissing] = useState<string>()
+
 	const box = { width: size, height: size }
 
 	if (!look) return <View style={box} />
 
-	const folder = `${serverUrl}/sprites/pantry`
+	const { photo } = look
 
-	if (!look.tint || !isTintedSprite(look.key))
+	if (photo && photo !== missing)
 		return (
 			<Image
-				source={`${folder}/${look.key}.png`}
+				source={photoUrl(photo, 400)}
 				style={box}
 				contentFit="contain"
+				onError={() => setMissing(photo)}
 				accessible={false}
 			/>
 		)
 
 	return (
-		<View style={box}>
-			<Image
-				source={`${folder}/tint/${look.key}.fill.png`}
-				tintColor={look.tint}
-				style={StyleSheet.absoluteFill}
-				contentFit="fill"
-				accessible={false}
-			/>
-			<Image
-				source={`${folder}/tint/${look.key}.png`}
-				style={StyleSheet.absoluteFill}
-				contentFit="contain"
-				accessible={false}
-			/>
+		<View
+			style={box}
+			className="bg-secondary items-center justify-center rounded-full"
+		>
+			<BowlFoodIcon weight="fill" size={size * 0.6} color={color.eggplant} />
 		</View>
 	)
 }

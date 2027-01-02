@@ -9,6 +9,7 @@ import {
 import { datesOf, getsMore } from '@cocochef/shared/pantry/words'
 import { withAmountSaid } from '@cocochef/shared/recipes/use-recipe-shop'
 import {
+	MagnifyingGlassIcon,
 	MinusIcon,
 	PlusIcon,
 	ShoppingCartIcon,
@@ -21,6 +22,7 @@ import { twMerge } from 'tailwind-merge'
 
 import { BrandField } from '~/components/brand-field'
 import { FoodPicture } from '~/components/food-picture'
+import { openSearch } from '~/components/search-box'
 import { Sheet } from '~/components/sheet'
 import { ListStepper } from '~/components/stepper'
 import { Button, IconButton, Text } from '~/components/ui'
@@ -115,6 +117,16 @@ export function PantryDetails({
 						{item.frozenAt ? 'take out' : 'freeze it'}
 					</Button>
 				) : null}
+				<Button
+					quiet
+					icon={MagnifyingGlassIcon}
+					onPress={() => {
+						onClose()
+						openSearch({ words: item.name, filters: { picks: {} } })
+					}}
+				>
+					dinners with it
+				</Button>
 			</View>
 			<View className="border-border gap-1.5 border-t pt-3">
 				{[

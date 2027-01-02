@@ -47,7 +47,7 @@ import {
 	XIcon,
 } from 'phosphor-react-native'
 import { useRef, useState, type ReactNode } from 'react'
-import { Pressable, ScrollView, TextInput, View } from 'react-native'
+import { Pressable, ScrollView, View } from 'react-native'
 import type Animated from 'react-native-reanimated'
 import type { AnimatedRef } from 'react-native-reanimated'
 import Sortable from 'react-native-sortables'
@@ -58,7 +58,7 @@ import { Chip } from '~/components/chip'
 import { showMenu } from '~/components/menu'
 import { SectionTitle } from '~/components/section-title'
 import { Sprite } from '~/components/sprite'
-import { Button, IconButton, Text } from '~/components/ui'
+import { Button, IconButton, Text, TextInput } from '~/components/ui'
 import { useRowFocus } from '~/lib/row-focus'
 import { color } from '~/lib/theme'
 

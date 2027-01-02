@@ -5,20 +5,20 @@ import { twMerge } from 'tailwind-merge'
 
 import { color } from '~/lib/theme'
 
-// The bookmark on a recipe's corner, or beside its name: filled once it's on the
-// shelf.
+// The bookmark on a recipe's corner, raised off it, or in the bar over its page:
+// filled once it's on the shelf.
 export function SaveChip({
 	title,
 	saved,
 	busy = false,
-	beside = false,
+	bare = false,
 	onPress,
 }: {
 	title: string
 	saved: boolean
 	busy?: boolean
-	// Across from the recipe's name, not on its picture.
-	beside?: boolean
+	// In a bar with other marks, not on a picture.
+	bare?: boolean
 	onPress: () => void
 }) {
 	return (
@@ -35,12 +35,15 @@ export function SaveChip({
 				onPress()
 			}}
 			className={twMerge(
-				'border-border items-center justify-center rounded-md border active:opacity-60',
-				beside ? 'size-11' : 'bg-card/90 absolute top-1.5 right-1.5 size-9',
+				'items-center justify-center rounded-full active:opacity-60',
+				bare
+					? 'size-11'
+					: 'bg-card border-border absolute -top-2 -left-2 size-8 border shadow-md',
+				!bare && saved && 'border-kitchen-eggplant/40',
 			)}
 		>
 			<BookmarkSimpleIcon
-				size={beside ? 20 : 18}
+				size={bare ? 20 : 16}
 				weight={saved ? 'fill' : 'bold'}
 				color={saved ? color.eggplant : color.ink}
 			/>

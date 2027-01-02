@@ -1,3 +1,4 @@
+import { groceryChanges } from '@cocochef/shared/groceries/in-turn'
 import {
 	CameraIcon,
 	PencilSimpleIcon,
@@ -151,6 +152,7 @@ function AccountProfile({
 			const { error } = await authClient.signOut()
 
 			if (error) throw new Error(error.message)
+			groceryChanges.forget()
 			// A full load, not a navigation: the router's cached and preloaded
 			// pages and the query cache were read for this account.
 			window.location.assign('/')

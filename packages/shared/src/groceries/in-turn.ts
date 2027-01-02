@@ -1,18 +1,39 @@
+import { toast } from 'sonner'
+
+import { listGroceries } from '@/lib/groceries/server'
+
+import { createChangeQueue } from './change-queue'
+import { markRead, parseChange, sendChange } from './changes'
+
 // Every change to the list, from any page, reaches the server in the order made:
 // a tick right after an add finds it there, and one made on home doesn't land
 // after its untick in the shop.
-let last: Promise<unknown> = Promise.resolve()
+export const groceryChanges = createChangeQueue({
+	name: 'cocochef-grocery-change-1',
+	send: sendChange,
+	parse: parseChange,
+	store: () => localStorage,
+	onRefused: () => toast.error("couldn't update the list — try again"),
+})
 
-export function inTurn<T>(send: () => Promise<T>): Promise<T> {
-	const sent = last.then(send)
+export const inTurn = groceryChanges.inTurn
 
-	last = sent.catch(() => undefined)
+// Once every change so far has landed, or is waiting for a signal.
+export const groceriesSettled = groceryChanges.settled
 
-	return sent
+// The list for useGroceryList, marked with the changes it has.
+export async function readGroceries() {
+	const landings = groceryChanges.landings()
+	const read = await listGroceries()
+
+	if (!read) return read
+
+	const items = [...read]
+
+	markRead(items, landings)
+
+	return items
 }
-
-// Once every change so far has landed.
-export const groceriesSettled = () => last
 
 // The pages open now that read the kitchen with their route, which a query
 // marked stale doesn't reach.

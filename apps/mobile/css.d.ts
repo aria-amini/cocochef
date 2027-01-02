@@ -7,3 +7,9 @@ declare module '*?raw' {
 	const text: string
 	export default text
 }
+
+// A picture bundled with the app.
+declare module '*.webp' {
+	const picture: number
+	export default picture
+}

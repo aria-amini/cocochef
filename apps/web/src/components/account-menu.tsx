@@ -1,4 +1,5 @@
 import { Menu } from '@base-ui/react/menu'
+import { groceryChanges } from '@cocochef/shared/groceries/in-turn'
 import { useAvatarUrl } from '@cocochef/shared/use-avatar-url'
 import { GearIcon, SignOutIcon, UserCircleIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
@@ -131,6 +132,7 @@ function SignOutItem() {
 			const { error } = await authClient.signOut()
 
 			if (error) throw new Error(error.message)
+			groceryChanges.forget()
 			// A full load, not a navigation: the router's cached and preloaded
 			// pages and the query cache were read for this account.
 			window.location.assign('/')

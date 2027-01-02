@@ -1,0 +1,374 @@
+// Changes sent to the server one after another, in the order made. One the
+// server can't be reached for waits, on this device too, so it outlives the page
+// or the app, and is sent once there's a signal. It may be sent twice, when only
+// the answer was lost, so sending one again must do nothing more.
+
+// How long one send gets. Bad store wifi often neither answers nor fails.
+const deadline = 15_000
+
+const retryAfter = [2_000, 4_000, 8_000, 16_000, 30_000]
+
+// Landed changes kept to show over a list read before them.
+const landedKept = 200
+
+export const unreachableStatus = new Set<number | undefined>([
+	0, 408, 429, 502, 503, 504,
+])
+
+// Whether the server was never reached, rather than said no. A browser's fetch
+// fails with a TypeError; what the server throws arrives as a plain Error. The
+// phone app's errors say their status, 0 when nothing answered.
+export const unreachable = (error: Error & { status?: number }) =>
+	error instanceof TypeError ||
+	error.name === 'AbortError' ||
+	unreachableStatus.has(error.status)
+
+// 'waiting' is kept here until there's a signal.
+export type Outcome = 'saved' | 'refused' | 'waiting'
+
+export type Sent<Change> = {
+	change: Change
+	// Which landing it was, counted from one; not there until it lands.
+	landed?: number
+}
+
+type Kept<Change, Result> = {
+	change: Change
+	// Where it's kept on the device.
+	key: string | undefined
+	settle: (outcome: Outcome) => void
+	onLanded?: ((result: Result) => void) | undefined
+}
+
+// Work only this page can do, such as a recipe's own writes. It takes its turn,
+// but can't be kept: with no signal it fails.
+type Passing = { run: () => Promise<void>; fail: (error: Error) => void }
+
+type Store = Pick<
+	Storage,
+	'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'
+>
+
+type State<Change> = { changes: readonly Sent<Change>[]; stalled: boolean }
+
+export function createChangeQueue<Change, Result>({
+	name,
+	send,
+	parse,
+	store,
+	onRefused,
+}: {
+	name: string
+	send: (change: Change, signal: AbortSignal) => Promise<Result>
+	// A change as it was kept, or undefined if it can't be read.
+	parse: (kept: string) => Change | undefined
+	store: () => Store
+	onRefused: () => void
+}) {
+	const none: State<Change> = { changes: [], stalled: false }
+	let state = none
+	let line: (Kept<Change, Result> | Passing)[] = []
+	let owner: string | undefined
+	let landings = 0
+	let sending = false
+	let failures = 0
+	// Something was kept from before, or waited: pages that showed without it
+	// are to read again once all is sent.
+	let behind = false
+	let timer: ReturnType<typeof setTimeout> | undefined
+	let lastStamp = 0
+
+	const redraws = new Set<() => void>()
+	const recoveries = new Set<() => void>()
+	let idle: (() => void)[] = []
+
+	function show(next: Partial<State<Change>>) {
+		state = { ...state, ...next }
+		redraws.forEach((redraw) => redraw())
+	}
+
+	const prefix = (of: string) => `${name}:${of}:`
+
+	// Each under a key of its own, in order, so two tabs never write over
+	// each other's.
+	function keep(change: Change) {
+		if (!owner) return undefined
+
+		lastStamp = Math.max(Date.now(), lastStamp + 1)
+
+		const key = `${prefix(owner)}${lastStamp}:${Math.random().toString(36).slice(2)}`
+
+		try {
+			store().setItem(key, JSON.stringify(change))
+
+			return key
+		} catch {
+			// No room, or no storage: it lasts as long as the page.
+			return undefined
+		}
+	}
+
+	function stored(key: string) {
+		try {
+			return store().getItem(key)
+		} catch {
+			return null
+		}
+	}
+
+	function unkeep(key: string | undefined) {
+		if (!key) return
+
+		try {
+			store().removeItem(key)
+		} catch {
+			// No storage.
+		}
+	}
+
+	function keysUnder(start: string) {
+		try {
+			const kept = store()
+
+			return Array.from({ length: kept.length }, (_, at) => kept.key(at))
+				.filter((key) => key !== null)
+				.filter((key) => key.startsWith(start))
+				.sort()
+		} catch {
+			return []
+		}
+	}
+
+	function settleIdle() {
+		idle.forEach((done) => done())
+		idle = []
+	}
+
+	function land(item: Kept<Change, Result>) {
+		landings++
+		unkeep(item.key)
+
+		const changes = state.changes.map((each) =>
+			each.change === item.change ? { ...each, landed: landings } : each,
+		)
+
+		show({
+			stalled: false,
+			changes: changes.filter(
+				({ landed }) => landed === undefined || landed > landings - landedKept,
+			),
+		})
+	}
+
+	function stall() {
+		behind = true
+
+		const passing = line.filter((item) => 'run' in item)
+
+		line = line.filter((item) => !('run' in item))
+		show({ stalled: true })
+
+		for (const item of line) if ('settle' in item) item.settle('waiting')
+
+		for (const item of passing) item.fail(new TypeError('no signal'))
+
+		timer = setTimeout(
+			retry,
+			retryAfter[Math.min(failures, retryAfter.length - 1)],
+		)
+		failures++
+		settleIdle()
+	}
+
+	async function sendOne(item: Kept<Change, Result>) {
+		const giveUp = new AbortController()
+		const late = setTimeout(() => giveUp.abort(), deadline)
+
+		try {
+			return await send(item.change, giveUp.signal)
+		} finally {
+			clearTimeout(late)
+		}
+	}
+
+	// Whether it was sent, or the server said no; undefined with no signal. One
+	// forgotten on its way changes nothing.
+	async function deliver(item: Kept<Change, Result>) {
+		// Another tab sent it.
+		if (item.key && stored(item.key) === null) {
+			land(item)
+			item.settle('saved')
+
+			return true
+		}
+
+		let result: Result
+
+		try {
+			result = await sendOne(item)
+		} catch (error) {
+			if (line[0] !== item) return false
+
+			if (error instanceof Error && unreachable(error)) return undefined
+
+			unkeep(item.key)
+			show({
+				changes: state.changes.filter((each) => each.change !== item.change),
+			})
+			onRefused()
+			item.settle('refused')
+
+			return false
+		}
+
+		if (line[0] !== item) return true
+
+		failures = 0
+		land(item)
+		item.onLanded?.(result)
+		item.settle('saved')
+
+		return true
+	}
+
+	// Sends until there's nothing left or no signal.
+	async function pump() {
+		if (sending) return
+
+		sending = true
+		clearTimeout(timer)
+
+		for (let item = line[0]; item; item = line[0]) {
+			if ('run' in item) await item.run()
+			else if ((await deliver(item)) === undefined) {
+				sending = false
+				stall()
+
+				return
+			}
+
+			// Forgotten meanwhile, the line is another one.
+			if (line[0] === item) line.shift()
+		}
+
+		sending = false
+		show({ stalled: false })
+		settleIdle()
+
+		if (!behind) return
+
+		behind = false
+		recoveries.forEach((recovered) => recovered())
+	}
+
+	function retry() {
+		if (line.length) void pump()
+	}
+
+	return {
+		subscribe: (redraw: () => void) => {
+			redraws.add(redraw)
+
+			return () => {
+				redraws.delete(redraw)
+			}
+		},
+		read: () => state,
+		// What a server draws, which has nobody's changes.
+		readNone: () => none,
+		// How many have landed, to say which a read begun now will have.
+		landings: () => landings,
+
+		// Shown at once. Settles once it's sent, or is waiting for a signal;
+		// `onLanded` hears what came of it, however late, while the page is open.
+		add: (change: Change, onLanded?: (result: Result) => void) =>
+			new Promise<Outcome>((settle) => {
+				line.push({ change, settle, onLanded, key: keep(change) })
+				show({ changes: [...state.changes, { change }] })
+				void pump()
+			}),
+
+		// Runs in turn with the changes, and isn't kept.
+		inTurn: <T>(work: () => Promise<T>) =>
+			new Promise<T>((resolve, reject) => {
+				line.push({
+					run: async () => {
+						try {
+							resolve(await work())
+						} catch (error) {
+							reject(error)
+						}
+					},
+					fail: reject,
+				})
+				void pump()
+			}),
+
+		// Once every change so far is sent, or is waiting for a signal.
+		settled: () =>
+			new Promise<void>((done) => {
+				if (!line.length || state.stalled) done()
+				else idle.push(done)
+			}),
+
+		// Hears when changes that waited have all been sent.
+		onRecovered: (recovered: () => void) => {
+			recoveries.add(recovered)
+
+			return () => {
+				recoveries.delete(recovered)
+			}
+		},
+
+		retry,
+
+		// Takes up what this cook left unsent here.
+		open: (next: string) => {
+			if (owner === next) return
+
+			owner = next
+
+			const found = keysUnder(prefix(next)).flatMap((key) => {
+				const change = parse(stored(key) ?? '')
+
+				if (!change) unkeep(key)
+
+				return change ? [{ key, change, settle: () => undefined }] : []
+			})
+
+			if (!found.length) return
+
+			behind = true
+			// One being sent keeps its place; the rest were made later than these.
+			const at = sending ? 1 : 0
+
+			line.splice(at, 0, ...found)
+			show({
+				changes: [...found.map(({ change }) => ({ change })), ...state.changes],
+			})
+			void pump()
+		},
+
+		// Signed out: the next cook here mustn't send this one's.
+		forget: () => {
+			clearTimeout(timer)
+
+			for (const item of line) {
+				if ('settle' in item) item.settle('refused')
+				// The first is running already, and will say how it went.
+				else if (item !== line[0]) item.fail(new Error('signed out'))
+			}
+
+			// Whoever's they are: a sign-out cut short is finished when the app is
+			// next opened, before it knows whose.
+			keysUnder(`${name}:`).forEach(unkeep)
+			owner = undefined
+			line = []
+			failures = 0
+			behind = false
+			state = none
+			show({})
+			settleIdle()
+		},
+	}
+}

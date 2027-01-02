@@ -1,28 +1,25 @@
-import { useAvatarUrl } from '@cocochef/shared/use-avatar-url'
 import { Link } from 'expo-router'
+import { UserCircleIcon } from 'phosphor-react-native'
 import { Pressable } from 'react-native'
 
-import { Avatar } from '~/components/avatar'
-import { useAccount } from '~/lib/kitchen'
+import { color } from '~/lib/theme'
 
-// The way to settings, from the corner of a tab.
-export function AccountButton() {
-	const user = useAccount().data
-
-	return (
-		<Link href="/settings" asChild>
-			<Pressable
-				accessibilityRole="link"
-				accessibilityLabel="settings"
-				hitSlop={8}
-				className="mr-4 active:opacity-60"
-			>
-				<Avatar
-					name={user?.name ?? ''}
-					src={useAvatarUrl(user?.image)}
-					className="size-9"
-				/>
-			</Pressable>
-		</Link>
-	)
-}
+// The way to settings, from the corner of a page. Never the cook's own picture,
+// whose colors may clash with the blue; settings has that.
+export const AccountButton = ({
+	tint = color.frameInk,
+	className = 'mr-4',
+}: {
+	tint?: string
+	className?: string
+}) => (
+	<Link href="/settings" asChild>
+		<Pressable
+			accessibilityRole="link"
+			accessibilityLabel="settings"
+			className={`size-11 items-center justify-center active:opacity-60 ${className}`}
+		>
+			<UserCircleIcon size={34} weight="fill" color={tint} />
+		</Pressable>
+	</Link>
+)
