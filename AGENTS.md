@@ -65,9 +65,9 @@ had them, run `vp config`, or git skips the hook silently.
 ## Releases
 
 `main` is the beta site and `production` is the real one. Beta is a Railway
-environment of its own, with a copy of the real site's data that
-`vp run beta:refresh` replaces with the latest backup, adding the photos it
-lacks, so nothing done there lasts or reaches the real site.
+environment of its own, with Aria's account and the shared recipes, which
+`vp run beta:refresh` replaces from the latest backup, so nothing done there
+lasts or reaches the real site. No other cook's data goes there.
 
 - A pull request merges to `main` on green CI, without CodeRabbit.
 - CodeRabbit refuses a release of more than 100 files, and review fixes add
@@ -95,8 +95,8 @@ Each night the home server copies production's database to `~/backups/cocochef`
 and checks that the copy restores (`mise-tasks/backup.sh`; the timer is in
 Aria's dotfiles). The copies hold every cook's private data and the key opens
 production, so use them only for this, `vp run beta:refresh`, and the copy of
-Aria's own account that the backup saves for development. That copy must never
-hold anything of another cook's.
+Aria's own account that the backup saves for development. Neither that copy nor
+beta may ever hold anything of another cook's.
 
 ## Phone app
 

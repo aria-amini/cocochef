@@ -174,3 +174,64 @@ test('copies one cook alone, and refreshes them without touching anyone else', a
 		await rm(folder, { recursive: true })
 	}
 })
+
+test('leaves beta one cook and the recipes everyone can search', async ({
+	db,
+}) => {
+	await db.execute(
+		sql`delete from "user"; delete from recipes; delete from meal_tags`,
+	)
+	await db.execute(seed)
+
+	const script = await readFile(
+		join(import.meta.dirname, 'only-mine.sql'),
+		'utf8',
+	)
+
+	const client = await db.$client.connect()
+
+	try {
+		const keep = (cook: string) =>
+			client.query(`select set_config('cocochef.account', $1, false)`, [cook])
+
+		await keep('nobody')
+		await expect(client.query(script)).rejects.toThrow('no such cook')
+		await keep('me')
+		await client.query(script)
+
+		const { rows: tables } = await client.query<{ name: string }>(
+			`select table_name as name from information_schema.tables
+			where table_schema = 'public'`,
+		)
+
+		const left: string[] = []
+
+		for (const { name } of tables) {
+			const { rows } = await client.query<{ row: string }>(
+				`select to_jsonb(t)::text as row from "${name}" t`,
+			)
+
+			left.push(...rows.map(({ row }) => `${name} ${row}`))
+		}
+
+		// A page's recipe is everyone's, whoever brought it.
+		const others = left.filter((row) => !row.includes('"hidden-web"'))
+
+		expect(others.join('\n')).not.toMatch(/hidden|them|secret/)
+		expect(
+			await db.execute(sql`select id from recipes order by id`),
+		).toMatchObject({
+			rows: [
+				{ id: 'copy' },
+				{ id: 'hidden-web' },
+				{ id: 'mine' },
+				{ id: 'web' },
+			],
+		})
+		expect(
+			left.filter((row) => /^(pantry|grocery)_items /.test(row)),
+		).toHaveLength(2)
+	} finally {
+		client.release(true)
+	}
+})
