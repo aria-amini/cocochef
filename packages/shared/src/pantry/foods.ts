@@ -17,7 +17,14 @@ export type Food = {
 	kind: 'stock' | 'count'
 	staple: boolean
 	packs: readonly number[]
+	// The catalog's food it's a kind of, sold, kept and measured the same way.
+	kindOf?: string
+	// The food it does for where a recipe asks for that.
+	doesFor?: string | undefined
 }
+
+// The name the catalog's facts about a food go by: arborio keeps as rice does.
+export const catalogName = (food: Food) => food.kindOf ?? food.name
 
 // Fresh food is bought for a meal, unless it is one of the few a kitchen
 // keeps on hand.
@@ -123,6 +130,44 @@ function mushroomNamed(line: string) {
 		: mushroom(dried ? `dried ${name}` : name)
 }
 
+const riceOf = (name: string, doesFor?: string): Food => ({
+	key: categoryKey(name),
+	name,
+	category: 'grains',
+	kind: 'stock',
+	staple: true,
+	packs: [],
+	kindOf: 'rice',
+	doesFor,
+})
+
+// Kinds of rice, kept by their own names. Any risotto rice does for another, and
+// basmati for plain rice, but nobody makes a risotto with basmati.
+const riceKinds: readonly (readonly [RegExp, Food])[] = [
+	[/\b(?:arborio|risotto)\b/i, riceOf('arborio rice', 'carnaroli rice')],
+	[/\bcarnaroli\b/i, riceOf('carnaroli rice', 'arborio rice')],
+	[/\bbasmati\b/i, riceOf('basmati rice', 'rice')],
+	[/\bjasmine\b/i, riceOf('jasmine rice', 'rice')],
+	[/\bsushi\b/i, riceOf('sushi rice')],
+	[/\b(?:sticky|glutinous)\s+rice\b/i, riceOf('sticky rice')],
+	[/\bwild\s+rice\b/i, riceOf('wild rice')],
+	[/\b(?:black|forbidden)\s+rice\b/i, riceOf('black rice')],
+]
+
+// Which rice a line asks for, when it isn't plain. One that takes any of several
+// ("basmati or jasmine") asks for rice, unless each does for the first.
+function riceNamed(line: string) {
+	const kinds = riceKinds.flatMap(([words, food]) =>
+		words.test(line) ? [food] : [],
+	)
+
+	const [first, ...others] = kinds
+
+	return others.every((food) => food.doesFor === first?.name)
+		? first
+		: undefined
+}
+
 const foods: readonly Food[] = catalogSections.flatMap(({ id, items }) =>
 	items.map((name) => ({
 		key: categoryKey(name),
@@ -185,6 +230,12 @@ function foodNamed(line: string) {
 
 	if (food?.name === 'mushrooms') return mushroomNamed(line) ?? food
 
+	if (food?.name === 'rice') return riceNamed(line) ?? food
+
+	// Named for short: "1 cup arborio".
+	if (!food && /\b(?:arborio|carnaroli|basmati)\b/i.test(line))
+		return riceNamed(line)
+
 	// Whole in a braise, never chopped in for an onion.
 	if (food?.name === 'onions' && /\bpearl\b/i.test(line)) return pearlOnions
 
@@ -231,6 +282,37 @@ export function findInPantry<Item extends { name: string }>(
 
 		return name.length > 0 && words.includes(` ${name} `)
 	})
+}
+
+type HeldItem = { name: string; level: PantryLevel; stale?: boolean }
+
+const isHome = (item: HeldItem) => item.level !== 'out' && !item.stale
+
+// What's home that does for a recipe's food without being it: "1 cup rice" takes
+// the basmati. Only for asking what's home: bought or typed in, rice is never the
+// basmati.
+export function standInsFor<Item extends HeldItem>(
+	line: string,
+	pantry: readonly Item[],
+) {
+	const food = foodOf(line)
+
+	return food
+		? pantry.filter(
+				(item) => isHome(item) && foodOfItem(item)?.doesFor === food.name,
+			)
+		: []
+}
+
+// The pantry item a recipe's line would use: its own food, or when that isn't
+// home, one that does for it.
+export function findForRecipe<Item extends HeldItem>(
+	line: string,
+	pantry: readonly Item[],
+) {
+	const own = findInPantry(line, pantry)
+
+	return own && isHome(own) ? own : (standInsFor(line, pantry)[0] ?? own)
 }
 
 // About how many days a food keeps from the day it is bought, stored as a
@@ -443,7 +525,7 @@ export function shelfLife(name: string, category: PantryCategory) {
 	const food = foodOf(name)
 
 	return (
-		(food && shelfByFood.get(food.name)) ??
+		(food && shelfByFood.get(catalogName(food))) ??
 		shelfByCategory[food?.category ?? category]
 	)
 }

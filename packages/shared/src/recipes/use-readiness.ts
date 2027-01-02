@@ -202,28 +202,24 @@ function useShopTaps(recipeId: string) {
 		setGone(withLine(row.line))
 
 		try {
-			const item = row.item
+			// None of what does for it is home either, or it would still show as had.
+			const items = row.item ? [row.item, ...row.standIns] : []
 
 			// One kept too long to show is there still, and is said to be out too.
-			const { addedIds: made, restockedIds: found } = item
-				? { addedIds: [], restockedIds: [item.id] }
+			const { addedIds: made, restockedIds: found } = items.length
+				? { addedIds: [], restockedIds: items.map((item) => item.id) }
 				: await haveFood({ data: { text: row.line.slice(0, 200) } })
 
-			await Promise.all(
-				[...made, ...found].map((id) =>
-					setPantryItemLevel({ data: { id, level: 'out' } }),
-				),
-			)
-			await client.invalidateQueries({ queryKey: ['pantry'] })
-			// Read again, the pantry says it: what it says from here on wins.
-			setGone(withoutLines([row.line]))
-
 			// Home again as it was, with its count and the day it was bought.
-			return async () => {
-				if (item)
-					await restorePantryItem({
-						data: { ...item, spriteKey: item.spriteKey ?? undefined },
-					})
+			const takeBack = async () => {
+				if (items.length)
+					await Promise.all(
+						items.map((item) =>
+							restorePantryItem({
+								data: { ...item, spriteKey: item.spriteKey ?? undefined },
+							}),
+						),
+					)
 				else
 					await Promise.all([
 						...made.map((id) => deletePantryItem({ data: { id } })),
@@ -234,6 +230,26 @@ function useShopTaps(recipeId: string) {
 
 				setGone(withoutLines([row.line]))
 			}
+
+			const done = await Promise.allSettled(
+				[...made, ...found].map((id) =>
+					setPantryItemLevel({ data: { id, level: 'out' } }),
+				),
+			)
+
+			const failed = done.find((each) => each.status === 'rejected')
+
+			// All of them out, or none.
+			if (failed) {
+				await takeBack()
+				throw failed.reason
+			}
+
+			await client.invalidateQueries({ queryKey: ['pantry'] })
+			// Read again, the pantry says it: what it says from here on wins.
+			setGone(withoutLines([row.line]))
+
+			return takeBack
 		} catch {
 			toast.error(`couldn't mark ${row.name} out — try again`)
 			setGone(withoutLines([row.line]))
@@ -447,7 +463,7 @@ export function useFoodMarks(recipeId: string, shop: RecipeShop) {
 
 			if (!before) return undefined
 
-			const rest = before.skipped.filter((line) => line !== row.line)
+			const rest = before.skipped.filter((line) => !row.asks.includes(line))
 
 			const saved = await taps.plan(skip ? [...rest, row.line] : rest, before)
 
@@ -578,13 +594,15 @@ export function useFoodMarks(recipeId: string, shop: RecipeShop) {
 				await setSkipped(row, false)
 		})
 
-	// Two lines of one food are each their own, but a line the shop left out as a
-	// repeat goes by the food's. Nothing is known with no account to know it.
+	// Each line goes by the row it's bought in, which several can share. Nothing
+	// is known with no account to know it.
 	const foods = new Map(
 		shop.known
 			? [
 					...shop.rows.map((row) => [foodKey(row.line), row] as const),
-					...shop.rows.map((row) => [row.line, row] as const),
+					...shop.rows.flatMap((row) =>
+						row.asks.map((line) => [line, row] as const),
+					),
 				]
 			: [],
 	)

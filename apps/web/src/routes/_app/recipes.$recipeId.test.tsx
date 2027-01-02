@@ -1453,6 +1453,28 @@ describe('recipe detail', () => {
 		await expect.element(have(screen, '2 lemons')).toBeChecked()
 	})
 
+	test('marks out all that does for a food, and puts it all back', async () => {
+		if (!recipeState.recipe) throw new Error('recipe was not seeded')
+		recipeState.recipe.ingredients = ['1 cup rice']
+		pantryState.items = [
+			kept('rice'),
+			kept('basmati rice', 'low'),
+			kept('arborio rice'),
+		]
+		picked()
+
+		const levels = () => pantryState.items.map((item) => item.level)
+		const { screen } = await renderRoute({ path: '/recipes/recipe-1', session })
+
+		await expect.element(have(screen, '1 cup rice')).toBeChecked()
+		await tap(have(screen, '1 cup rice'))
+		await expect.poll(levels).toEqual(['out', 'out', 'plenty'])
+		await expect.element(have(screen, '1 cup rice')).not.toBeChecked()
+		await tap(have(screen, '1 cup rice'))
+		await expect.poll(levels).toEqual(['plenty', 'low', 'plenty'])
+		await expect.element(have(screen, '1 cup rice')).toBeChecked()
+	})
+
 	test('takes back what was said of food kept too long to trust', async () => {
 		if (!recipeState.recipe) throw new Error('recipe was not seeded')
 		recipeState.recipe.ingredients = ['2 lemons']

@@ -7,11 +7,18 @@ import {
 	isContainer,
 	stepShopping,
 } from '../groceries/amounts'
-import { groceryLine, shoppingLine } from '../groceries/list'
+import { groceryLine } from '../groceries/list'
 import { sameItem } from '../groceries/model'
 import { freshHerb } from '../groceries/packs'
-import { findInPantry, foodOf, isBasic, keptOnHand } from '../pantry/foods'
-import { asksFor, foodsOf } from '../pantry/readiness'
+import {
+	findForRecipe,
+	findInPantry,
+	foodOf,
+	isBasic,
+	keptOnHand,
+	standInsFor,
+} from '../pantry/foods'
+import { asksFor, foodGroups, foodKey } from '../pantry/readiness'
 import { lineStatus } from '../pantry/status'
 import { useGroceryLines, usePantry } from '../pantry/use-pantry'
 import { ingredientCategory } from './ingredient-groups'
@@ -79,17 +86,23 @@ function lineFor<Line extends { text: string; name: string }>(
 	adds: string,
 	among: readonly Line[],
 ) {
-	const food = foodOf(line)?.key
+	const keyOf = (text: string) => foodOf(text) && foodKey(text)
+	const food = keyOf(line)
 	const name = sameItem(ingredientSubject(groceryLine(adds)))
-	const said = among.map((item) => ({ item, food: foodOf(item.text)?.key }))
+	const said = among.map((item) => ({ item, food: keyOf(item.text) }))
 
 	return (
 		said.find((each) => food && each.food === food) ??
 		said.find(
 			(each) =>
-				name &&
-				sameItem(each.item.name) === name &&
-				each.food === foodOf(adds)?.key,
+				name && sameItem(each.item.name) === name && each.food === keyOf(adds),
+		) ??
+		// "thyme" typed with no more said is any thyme.
+		said.find(
+			(each) =>
+				freshHerb(line) &&
+				!amountOf(each.item.text) &&
+				each.food === food?.replace(/^fresh /, ''),
 		) ??
 		said.find(
 			(each) =>
@@ -125,17 +138,13 @@ export function shopFor(
 		item.recipes.some((recipe) => recipe.id === recipeId),
 	)
 
-	const rows = foodsOf(lines).flatMap((line) => {
+	const rows = foodGroups(lines).flatMap((asks) => {
+		const [line = ''] = asks
 		const status = lineStatus(line, kept, waitingTexts)
 
 		if (!status) return []
 
 		const bought = buyingAmount(line)
-
-		// This line and the ones folded into it: cloves for the sauce and the rub.
-		const asks = asksFor(line, lines).filter(
-			(each) => sameItem(shoppingLine(each)) === sameItem(shoppingLine(line)),
-		)
 
 		const adds = `${buyingForAll(asks) ?? bought.amount} ${bought.name}`
 
@@ -144,7 +153,7 @@ export function shopFor(
 		// recipe's can of tomatoes isn't this one's.
 		const onList = lineFor(line, adds, mine) ?? lineFor(line, adds, carted)
 		const elsewhere = onList ? undefined : lineFor(line, adds, items)
-		const have = findInPantry(line, kept)
+		const have = findForRecipe(line, kept)
 
 		// Salt and the like are home until the cook says they're out.
 		// A fresh herb isn't kept as its dried jar is.
@@ -163,6 +172,7 @@ export function shopFor(
 				// in the amount the recipe needs ("2 lb ground beef", "1 jar
 				// cumin").
 				adds,
+				// This line and the ones folded into it: cloves for the sauce and the rub.
 				asks,
 				onList,
 				elsewhere,
@@ -175,6 +185,8 @@ export function shopFor(
 				// The pantry's item for it, home or not, so the cook can say
 				// it isn't after all.
 				item: have,
+				// What else is home that does for it, as basmati does for rice.
+				standIns: standInsFor(line, kept).filter((item) => item !== have),
 				// Kept on hand, as salt is: one not bought is most likely home.
 				staple: have?.staple ?? keptOnHand(line, ingredientCategory(line)),
 			},
@@ -226,15 +238,18 @@ export function wantedBy(
 
 		if (!plan) return undefined
 
-		// Lines folded into a skipped one are skipped with it.
+		// Skipping a row skips every line folded into it. A line skipped on its own,
+		// before it was folded, is skipped alone.
 		const skipped = new Set(
-			plan.skipped.map((each) => sameItem(shoppingLine(each))),
+			foodGroups(plan.ingredients).flatMap((asks) =>
+				asks[0] !== undefined && plan.skipped.includes(asks[0])
+					? asks
+					: asks.filter((each) => plan.skipped.includes(each)),
+			),
 		)
 
 		wanted.push(
-			...asksFor(line, plan.ingredients).filter(
-				(each) => !skipped.has(sameItem(shoppingLine(each))),
-			),
+			...asksFor(line, plan.ingredients).filter((each) => !skipped.has(each)),
 		)
 	}
 

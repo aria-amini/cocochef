@@ -1,10 +1,22 @@
 import { toast } from 'sonner'
 
+import { buyingAmount, buyingForAll } from '../groceries/amounts'
 import { foodOf } from '../pantry/foods'
 import type { RecipeShop } from '../recipes/use-recipe-shop'
 import { undoToast } from '../utils/undo-toast'
 import { boughtMore, leavesSome } from './leftovers'
 import { usePlan, usePlanWrites } from './use-plans'
+
+// What the lines folded into a row take whole. A spoonful takes none of another
+// bunch: what it's bought as isn't what it uses.
+function takenWhole({ asks, name }: RecipeShop['rows'][number]) {
+	const whole = asks.filter((line) => !leavesSome(line))
+	const [first] = whole
+
+	return first === undefined
+		? []
+		: [`${buyingForAll(whole) ?? buyingAmount(first).amount} ${name}`]
+}
 
 // The end of a cook, wherever it's said: the recipe comes off what's in progress,
 // and the fresh food the amounts say it used up goes with it.
@@ -19,7 +31,9 @@ export function useCookDone(recipeId: string, shop: RecipeShop) {
 	// left, as with parsley for a garnish. What a kitchen keeps on hand stays.
 	const fresh = new Map<string, { some: boolean }>()
 
-	for (const { home, item, line } of used) {
+	for (const row of used) {
+		const { home, item } = row
+
 		if (!home || !item?.spoils || item.staple || item.level === 'out') continue
 
 		// Four avocados at home, for its one.
@@ -27,14 +41,14 @@ export function useCookDone(recipeId: string, shop: RecipeShop) {
 			!!item.quantity &&
 			boughtMore(
 				`${item.quantity} ${item.name}`,
-				used.flatMap((row) =>
-					row.item?.id === item.id && !leavesSome(row.line) ? [row.adds] : [],
+				used.flatMap((each) =>
+					each.item?.id === item.id ? takenWhole(each) : [],
 				),
 			)
 
 		// Asked for twice, one line that takes all of it is enough.
 		const some =
-			spare || (leavesSome(line) && (fresh.get(item.id)?.some ?? true))
+			spare || (!takenWhole(row).length && (fresh.get(item.id)?.some ?? true))
 
 		fresh.set(item.id, { some })
 	}
@@ -42,27 +56,25 @@ export function useCookDone(recipeId: string, shop: RecipeShop) {
 	// What it used up goes, from the pantry and from the cart. The rest of a bottle or a bunch stays in the cart,
 	// for clearing it to put away. Whether it was saved.
 	async function cooked() {
-		// A spoonful takes none of another bunch: what it's bought as isn't what it
-		// uses.
 		const neededOf = (id: string) =>
-			used.flatMap((row) =>
-				row.onList?.id === id && !leavesSome(row.line) ? [row.adds] : [],
-			)
+			used.flatMap((row) => (row.onList?.id === id ? takenWhole(row) : []))
 
 		try {
 			const done = await plans.finish(
 				recipeId,
 				[...fresh].flatMap(([id, { some }]) => (some ? [] : [id])),
-				used.flatMap(({ line, onList }) =>
-					onList?.inCart &&
-					onList.recipes.length === 1 &&
-					// A food the catalog doesn't know goes by its amount alone.
-					!foodOf(line)?.staple &&
-					!leavesSome(line) &&
-					!boughtMore(onList.text, neededOf(onList.id))
+				used.flatMap((row) => {
+					const { line, onList } = row
+
+					return onList?.inCart &&
+						onList.recipes.length === 1 &&
+						// A food the catalog doesn't know goes by its amount alone.
+						!foodOf(line)?.staple &&
+						takenWhole(row).length &&
+						!boughtMore(onList.text, neededOf(onList.id))
 						? [onList.id]
-						: [],
-				),
+						: []
+				}),
 			)
 
 			if (done)
