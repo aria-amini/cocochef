@@ -42,7 +42,7 @@ export function NextForRecipe({
 
 	if (now.at === 'ready')
 		return (
-			<Button icon={CookingPotIcon} className="min-h-14" onPress={start}>
+			<Button big icon={CookingPotIcon} onPress={start}>
 				start cooking
 			</Button>
 		)
@@ -52,11 +52,7 @@ export function NextForRecipe({
 			{now.at === 'shopping' ? (
 				<Underway now={now} />
 			) : (
-				<Button
-					icon={ShoppingCartIcon}
-					className="min-h-14"
-					onPress={sheet.openSheet}
-				>
+				<Button big icon={ShoppingCartIcon} onPress={sheet.openSheet}>
 					{`add ${missing} to groceries`}
 				</Button>
 			)}
@@ -66,7 +62,9 @@ export function NextForRecipe({
 					{`add ${missing} more to groceries`}
 				</TextButton>
 			) : null}
-			<TextButton onPress={start}>or start cooking</TextButton>
+			<TextButton lead="or " onPress={start}>
+				start cooking
+			</TextButton>
 			{sheet.open ? <LookOver sheet={sheet} /> : null}
 		</View>
 	)
@@ -126,9 +124,12 @@ export function NextBar({
 }
 
 const TextButton = ({
+	lead,
 	children,
 	onPress,
 }: {
+	// A word before it that isn't the button's.
+	lead?: string
 	children: string
 	onPress: () => void
 }) => (
@@ -137,7 +138,10 @@ const TextButton = ({
 		onPress={onPress}
 		className="min-h-11 items-center justify-center active:opacity-60"
 	>
-		<Text className="font-semibold underline">{children}</Text>
+		<Text className="text-muted-foreground">
+			{lead}
+			<Text className="font-semibold underline">{children}</Text>
+		</Text>
 	</Pressable>
 )
 

@@ -488,22 +488,15 @@ export function useGroceryList(saved: Item[], refresh: () => Promise<void>) {
 		})
 	}
 
-	// What is still to find, by aisle; what is ticked, last ticked first.
+	// What is still to find, by aisle.
 	const placeOf = (item: Item) => held?.get(item.id) ?? tickedAt(item)
 
-	const isCompleted = (item: Item) => placeOf(item) > 0
-
-	const toFind = items.filter((item) => !isCompleted(item))
-
-	const completed = items
-		.filter(isCompleted)
-		.sort((a, b) => placeOf(b) - placeOf(a))
+	const toFind = items.filter((item) => placeOf(item) === 0)
 
 	return {
 		items,
 		inCart,
 		toFind,
-		completed,
 		fresh,
 		sortable,
 		sorting,

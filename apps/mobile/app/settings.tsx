@@ -1,3 +1,4 @@
+import { useRecipeTransfer } from '@cocochef/shared/recipes/use-transfer'
 import { handleFrom } from '@cocochef/shared/sharing/handle'
 import { galleryKey } from '@cocochef/shared/sharing/use-publishing'
 import { useAvatarUrl } from '@cocochef/shared/use-avatar-url'
@@ -6,15 +7,18 @@ import * as WebBrowser from 'expo-web-browser'
 import {
 	ArrowSquareOutIcon,
 	CameraIcon,
+	DownloadSimpleIcon,
 	ExportIcon,
 	PencilSimpleIcon,
 	SignOutIcon,
+	UploadSimpleIcon,
 	type Icon,
 } from 'phosphor-react-native'
 import { useState, type ReactNode } from 'react'
 import {
 	ActivityIndicator,
 	Alert,
+	Linking,
 	Pressable,
 	ScrollView,
 	Share,
@@ -34,6 +38,7 @@ import {
 	Text,
 } from '~/components/ui'
 import { updateAccount } from '~/lib/auth'
+import { keepFile, pickRecipeFile } from '~/lib/files'
 import { useAccount, useRefresh } from '~/lib/kitchen'
 import { pickPhoto, uploadPhoto } from '~/lib/photo'
 import { serverUrl } from '~/lib/server'
@@ -57,7 +62,7 @@ export default function Settings() {
 		<ScrollView
 			automaticallyAdjustKeyboardInsets
 			keyboardShouldPersistTaps="handled"
-			contentContainerClassName="gap-8 p-4 pb-12"
+			contentContainerClassName="gap-8 px-6 pt-6 pb-12"
 		>
 			{account.data ? (
 				<>
@@ -70,15 +75,21 @@ export default function Settings() {
 					retry={() => void account.refetch()}
 				/>
 			)}
-			<Group title="more">
+			<RecipeFiles />
+			<Group
+				title="agents"
+				hint="opens the website, where you may need to sign in again."
+			>
 				<Row
 					icon={ArrowSquareOutIcon}
 					onPress={() =>
 						void WebBrowser.openBrowserAsync(`${serverUrl}/settings`)
 					}
 				>
-					import or export recipe files
+					connect Claude or another agent
 				</Row>
+			</Group>
+			<Group>
 				<Row
 					icon={SignOutIcon}
 					onPress={() =>
@@ -95,6 +106,16 @@ export default function Settings() {
 					sign out
 				</Row>
 			</Group>
+			<Text className="text-muted-foreground text-sm">
+				food photos from{' '}
+				<Text
+					accessibilityRole="link"
+					className="text-muted-foreground text-sm underline"
+					onPress={() => void Linking.openURL('https://www.themealdb.com')}
+				>
+					TheMealDB
+				</Text>
+			</Text>
 		</ScrollView>
 	)
 }
@@ -104,41 +125,92 @@ const Group = ({
 	hint,
 	children,
 }: {
-	title: string
+	title?: string
 	hint?: string
 	children: ReactNode
 }) => (
 	<View className="gap-2">
-		<Text accessibilityRole="header" className="text-lg font-semibold">
-			{title}
-		</Text>
+		{title ? (
+			<Text accessibilityRole="header" className="px-1 text-sm font-bold">
+				{title}
+			</Text>
+		) : null}
 		<View className="border-border bg-card overflow-hidden rounded-xl border">
 			{children}
 		</View>
 		{hint ? (
-			<Text className="text-muted-foreground text-sm">{hint}</Text>
+			<Text className="text-muted-foreground px-1 text-sm">{hint}</Text>
 		) : null}
 	</View>
 )
 
 const Row = ({
 	icon: Mark,
+	disabled = false,
 	onPress,
 	children,
 }: {
 	icon: Icon
+	disabled?: boolean
 	onPress: () => void
 	children: string
 }) => (
 	<Pressable
 		accessibilityRole="button"
+		accessibilityState={{ disabled }}
+		disabled={disabled}
 		onPress={onPress}
-		className="border-border min-h-13 flex-row items-center border-b px-4 active:opacity-60"
+		className="border-border min-h-13 flex-row items-center border-b px-4 active:opacity-60 disabled:opacity-50"
 	>
 		<Text className="flex-1 font-semibold">{children}</Text>
 		<Mark size={18} weight="bold" color={color.muted} />
 	</Pressable>
 )
+
+// All of your recipes out as a file, and a file back in.
+function RecipeFiles() {
+	const { busy, result, exportAll, importFile } = useRecipeTransfer(keepFile)
+
+	const pick = async () => {
+		try {
+			const file = await pickRecipeFile()
+
+			if (file) await importFile(file)
+		} catch {
+			toast("couldn't open that file — try again")
+		}
+	}
+
+	return (
+		<Group
+			title="recipe files"
+			hint="a file of all your recipes, to bring into another account. cooking history stays behind."
+		>
+			<Row
+				icon={DownloadSimpleIcon}
+				disabled={!!busy}
+				onPress={() => void exportAll()}
+			>
+				{busy === 'export' ? 'exporting…' : 'export all recipes'}
+			</Row>
+			<Row
+				icon={UploadSimpleIcon}
+				disabled={!!busy}
+				onPress={() => void pick()}
+			>
+				{busy === 'import' ? 'importing…' : 'import recipes'}
+			</Row>
+			{result ? (
+				<Text
+					accessibilityRole={result.failed ? 'alert' : 'text'}
+					className={`px-4 py-3 text-sm ${result.failed ? 'font-semibold' : ''}`}
+				>
+					{result.text}
+				</Text>
+			) : null}
+		</Group>
+	)
+}
 
 // The cook's photo and name, each changed by a tap.
 function You({ account }: { account: Account }) {
@@ -196,9 +268,9 @@ function You({ account }: { account: Account }) {
 				className="active:opacity-60"
 			>
 				<Avatar
-					name={account.name}
 					src={useAvatarUrl(account.image)}
-					className="size-20"
+					size={64}
+					className="rounded-xl"
 				/>
 				<View className="bg-card border-border absolute -right-1.5 -bottom-1.5 size-8 items-center justify-center rounded-full border">
 					{photo.isPending ? (

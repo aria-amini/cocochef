@@ -1,20 +1,22 @@
 import { Image } from 'expo-image'
+import { UserIcon } from 'phosphor-react-native'
 import { View } from 'react-native'
 import { twMerge } from 'tailwind-merge'
 
-import { Text } from '~/components/ui'
+import { color } from '~/lib/theme'
 
-// The cook's photo when there is one, otherwise their initial on yolk.
+// The cook's photo when there is one, otherwise a person on yolk.
 export const Avatar = ({
-	name,
 	src,
+	size,
 	className,
 }: {
-	name: string
 	src: string | null | undefined
+	size: number
 	className?: string
 }) => (
 	<View
+		style={{ width: size, height: size }}
 		className={twMerge(
 			'border-border bg-kitchen-yolk items-center justify-center overflow-hidden rounded-md border',
 			className,
@@ -28,7 +30,7 @@ export const Avatar = ({
 				accessible={false}
 			/>
 		) : (
-			<Text className="font-bold">{name.charAt(0).toUpperCase()}</Text>
+			<UserIcon weight="fill" size={size * 0.6} color={color.ink} />
 		)}
 	</View>
 )

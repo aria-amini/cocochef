@@ -7,6 +7,7 @@ import {
 	QueryClient,
 } from '@tanstack/react-query'
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
+import { useFonts } from 'expo-font'
 import { Stack } from 'expo-router'
 import * as SplashScreen from 'expo-splash-screen'
 import { StatusBar } from 'expo-status-bar'
@@ -15,6 +16,7 @@ import { Alert, AppState } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { fromJSON, toJSON } from 'seroval'
 
+import { fonts } from '~/lib/fonts'
 import { ServerError, serverUrl } from '~/lib/server'
 import { SessionProvider, useSession } from '~/lib/session'
 import { color } from '~/lib/theme'
@@ -132,7 +134,9 @@ const paper = {
 
 function Screens() {
 	const { token } = useSession()
-	const known = token !== undefined
+	const [fontsIn, fontsFailed] = useFonts(fonts)
+	// Without them, the phone's own font will do.
+	const known = token !== undefined && (fontsIn || !!fontsFailed)
 
 	useEffect(() => {
 		if (known) void SplashScreen.hideAsync()
@@ -145,6 +149,7 @@ function Screens() {
 			screenOptions={{
 				headerStyle: { backgroundColor: color.frame },
 				headerTintColor: color.frameInk,
+				headerTitleStyle: { fontFamily: 'Figtree_700Bold' },
 				headerShadowVisible: false,
 				headerBackButtonDisplayMode: 'minimal',
 				contentStyle: { backgroundColor: color.background },
@@ -152,8 +157,9 @@ function Screens() {
 		>
 			<Stack.Protected guard={!!token}>
 				<Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+				<Stack.Screen name="search" options={{ title: 'find a recipe' }} />
 				<Stack.Screen name="food" options={{ title: 'all your food' }} />
-				<Stack.Screen name="recipe/[id]" options={{ title: '' }} />
+				<Stack.Screen name="recipe/[id]" options={{ headerShown: false }} />
 				<Stack.Screen name="settings" options={{ title: 'settings' }} />
 				{/* Over everything, with its own way out: leaving can lose work. */}
 				<Stack.Screen

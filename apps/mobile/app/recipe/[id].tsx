@@ -18,11 +18,12 @@ import {
 	useRecipeShop,
 } from '@cocochef/shared/recipes/use-recipe-shop'
 import { useSaveRecipe } from '@cocochef/shared/recipes/use-save'
+import { exportTo } from '@cocochef/shared/recipes/use-transfer'
 import { Image } from 'expo-image'
 import { useKeepAwake } from 'expo-keep-awake'
-import { Redirect, Stack, useLocalSearchParams, useRouter } from 'expo-router'
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router'
 import {
-	ArrowsOutSimpleIcon,
+	GlobeHemisphereWestIcon,
 	PlusIcon,
 	StarIcon,
 	XIcon,
@@ -35,12 +36,17 @@ import {
 	ScrollView,
 	Share,
 	View,
+	useWindowDimensions,
 } from 'react-native'
 import Animated, {
 	LinearTransition,
 	ReduceMotion,
 } from 'react-native-reanimated'
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
+import {
+	SafeAreaProvider,
+	SafeAreaView,
+	useSafeAreaInsets,
+} from 'react-native-safe-area-context'
 import { twMerge } from 'tailwind-merge'
 
 import { DoneCooking } from '~/components/done-cooking'
@@ -49,7 +55,9 @@ import { NextBar, NextForRecipe } from '~/components/next-for-recipe'
 import { useRecipeRefresh } from '~/components/recipe-editor'
 import { RecipePicture } from '~/components/recipe-picture'
 import { RecipeShareSheet } from '~/components/recipe-share'
+import { RecipeTop, recipeTopHeight } from '~/components/recipe-top'
 import { SaveChip } from '~/components/save-chip'
+import { SiteIcon } from '~/components/site-name'
 import { Sprite } from '~/components/sprite'
 import {
 	Broken,
@@ -60,10 +68,12 @@ import {
 	Text,
 	Tick,
 } from '~/components/ui'
+import { keepFile } from '~/lib/files'
 import { useRecipe, type Recipe } from '~/lib/kitchen'
 import { useLetGo } from '~/lib/let-go'
 import { fullPhotoUrl, photoUrl, serverUrl } from '~/lib/server'
 import { color } from '~/lib/theme'
+import { toast } from '~/shims/toast'
 
 const slide = LinearTransition.duration(250).reduceMotion(ReduceMotion.System)
 
@@ -71,18 +81,24 @@ export default function RecipeScreen() {
 	const { id } = useLocalSearchParams<{ id: string }>()
 	const recipe = useRecipe(id)
 
-	if (recipe.isPending) return <Loading />
-
 	// One still being written stays in the editor until it is finished.
 	if (recipe.data?.owned && !recipe.data.finalizedAt)
 		return <Redirect href={{ pathname: '/edit/[id]', params: { id } }} />
 
 	if (recipe.data) return <Reader recipe={recipe.data} />
 
-	if (recipe.error)
-		return <Broken error={recipe.error} retry={() => void recipe.refetch()} />
-
-	return <Notice>you can’t open this recipe. it may be private or gone.</Notice>
+	return (
+		<View className="flex-1">
+			{recipe.isPending ? (
+				<Loading />
+			) : recipe.error ? (
+				<Broken error={recipe.error} retry={() => void recipe.refetch()} />
+			) : (
+				<Notice>you can’t open this recipe. it may be private or gone.</Notice>
+			)}
+			<RecipeTop />
+		</View>
+	)
 }
 
 // Lit for as long as it's cooking: hands are busy and the screen is across the
@@ -109,8 +125,17 @@ function Reader({ recipe }: { recipe: Recipe }) {
 	// Where the page's own button ends, and whether that's scrolled away.
 	const nextEnd = useRef(Number.POSITIVE_INFINITY)
 	const [past, setPast] = useState(false)
+	// The photo is as tall as the screen is wide; the bar over it turns to paper
+	// once it's gone.
+	const { width } = useWindowDimensions()
+	const covered = useSafeAreaInsets().top + recipeTopHeight
+	const [pastPhoto, setPastPhoto] = useState(false)
+	const over = !!recipe.imageUrl && !pastPhoto
 	const page = useRef<ComponentRef<typeof ScrollView>>(null)
 	const ingredientsAt = useRef(0)
+	// Opened to cook from, it starts at its steps.
+	const { at } = useLocalSearchParams<{ at?: string }>()
+	const toSteps = useRef(at === 'steps')
 	const refresh = useRecipeRefresh()
 	const letGo = useLetGo()
 	const router = useRouter()
@@ -166,46 +191,18 @@ function Reader({ recipe }: { recipe: Recipe }) {
 			{cooking ? <StayAwake /> : null}
 			<ScrollView
 				ref={page}
-				contentContainerClassName={barred ? 'p-4 pb-40' : 'p-4 pb-16'}
+				contentContainerClassName={barred ? 'px-6 pb-40' : 'px-6 pb-16'}
+				contentContainerStyle={{
+					paddingTop: recipe.imageUrl ? 0 : covered + 24,
+				}}
 				scrollEventThrottle={32}
-				onScroll={({ nativeEvent }) =>
-					setPast(nativeEvent.contentOffset.y > nextEnd.current)
-				}
+				onScroll={({ nativeEvent }) => {
+					const { y } = nativeEvent.contentOffset
+
+					setPast(y + covered > nextEnd.current)
+					setPastPhoto(y >= width - covered)
+				}}
 			>
-				<Stack.Screen
-					options={{
-						title: '',
-						headerRight: () => (
-							<Menu
-								label="recipe options"
-								tint={color.frameInk}
-								items={[
-									{
-										label: recipe.owned ? 'edit' : 'edit a copy',
-										onPress: () =>
-											router.push({
-												pathname: '/edit/[id]',
-												params: { id: recipe.id },
-											}),
-									},
-									...(shareable
-										? [{ label: 'share', onPress: () => setSharing(true) }]
-										: recipe.publicPath
-											? [
-													{
-														label: 'send its link',
-														onPress: () =>
-															void Share.share({
-																url: `${serverUrl}${recipe.publicPath}`,
-															}),
-													},
-												]
-											: []),
-								]}
-							/>
-						),
-					}}
-				/>
 				<View>
 					{recipe.imageUrl ? (
 						<Photo image={recipe.imageUrl} title={recipe.title} />
@@ -217,28 +214,26 @@ function Reader({ recipe }: { recipe: Recipe }) {
 							className="mb-3 size-24"
 						/>
 					)}
+					{/* Most are private, so only a public one is marked. */}
+					{recipe.owned && recipe.visibility === 'public' ? (
+						<View
+							accessible
+							accessibilityLabel="public recipe"
+							className={twMerge(
+								'bg-card border-border absolute size-7 items-center justify-center rounded-md border',
+								recipe.imageUrl ? 'right-4 bottom-8' : '-top-1 left-21',
+							)}
+						>
+							<GlobeHemisphereWestIcon size={16} color={color.ink} />
+						</View>
+					) : null}
 				</View>
-				<View className="flex-row items-start gap-3">
-					<Text
-						accessibilityRole="header"
-						className="flex-1 text-2xl font-bold tracking-tight"
-					>
-						{recipe.title}
-					</Text>
-					{recipe.owned ? null : (
-						<SaveChip
-							title={recipe.title}
-							beside
-							saved={save.saved}
-							busy={save.updating || letGo.isPending}
-							onPress={() => {
-								if (!save.saved) save.toggle()
-								else
-									letGo.mutate({ recipe, shared: true, onConfirm: save.toggle })
-							}}
-						/>
-					)}
-				</View>
+				<Text
+					accessibilityRole="header"
+					className="text-3xl leading-tight font-bold tracking-tight"
+				>
+					{recipe.title.toLowerCase()}
+				</Text>
 				{author ? (
 					<Text className="text-muted-foreground mt-1 text-sm">{author}</Text>
 				) : null}
@@ -265,7 +260,7 @@ function Reader({ recipe }: { recipe: Recipe }) {
 						ingredientsAt.current = layout.y
 					}}
 				>
-					<Text accessibilityRole="header" className="text-lg font-semibold">
+					<Text accessibilityRole="header" className="text-xl font-bold">
 						ingredients
 					</Text>
 					<View className="mt-2">
@@ -336,16 +331,28 @@ function Reader({ recipe }: { recipe: Recipe }) {
 					</View>
 				</View>
 
-				<View className="mt-10">
+				<View
+					className="mt-10"
+					onLayout={({ nativeEvent: { layout } }) => {
+						if (!toSteps.current) return
+						toSteps.current = false
+						page.current?.scrollTo({
+							y: layout.y - covered,
+							animated: false,
+						})
+					}}
+				>
 					<View className="min-h-11 flex-row items-center justify-between">
-						<Text accessibilityRole="header" className="text-lg font-semibold">
+						<Text accessibilityRole="header" className="text-xl font-bold">
 							steps
 						</Text>
 						{cooking ? (
 							<Pressable
 								accessibilityRole="button"
 								onPress={() =>
-									page.current?.scrollTo({ y: ingredientsAt.current })
+									page.current?.scrollTo({
+										y: ingredientsAt.current - covered,
+									})
 								}
 								className="min-h-11 justify-center active:opacity-60"
 							>
@@ -401,6 +408,56 @@ function Reader({ recipe }: { recipe: Recipe }) {
 					</Section>
 				) : null}
 			</ScrollView>
+			<RecipeTop over={over}>
+				{recipe.owned ? null : (
+					<SaveChip
+						title={recipe.title}
+						bare
+						saved={save.saved}
+						busy={save.updating || letGo.isPending}
+						onPress={() => {
+							if (!save.saved) save.toggle()
+							else
+								letGo.mutate({ recipe, shared: true, onConfirm: save.toggle })
+						}}
+					/>
+				)}
+				<Menu
+					label="recipe options"
+					items={[
+						{
+							label: recipe.owned ? 'edit' : 'edit a copy',
+							onPress: () =>
+								router.push({
+									pathname: '/edit/[id]',
+									params: { id: recipe.id },
+								}),
+						},
+						...(shareable
+							? [
+									{ label: 'share', onPress: () => setSharing(true) },
+									{
+										label: 'save as a file',
+										onPress: () =>
+											void exportTo(keepFile, recipe).catch(() =>
+												toast("couldn't export that — try again"),
+											),
+									},
+								]
+							: recipe.publicPath
+								? [
+										{
+											label: 'send its link',
+											onPress: () =>
+												void Share.share({
+													url: `${serverUrl}${recipe.publicPath}`,
+												}),
+										},
+									]
+								: []),
+					]}
+				/>
+			</RecipeTop>
 			{barred ? <NextBar next={next} finishing={finishing} /> : null}
 		</View>
 	)
@@ -409,7 +466,7 @@ function Reader({ recipe }: { recipe: Recipe }) {
 function Section({ title, children }: { title: string; children: ReactNode }) {
 	return (
 		<View className="mt-10">
-			<Text accessibilityRole="header" className="mb-2 text-lg font-semibold">
+			<Text accessibilityRole="header" className="mb-2 text-xl font-bold">
 				{title}
 			</Text>
 			{children}
@@ -428,7 +485,7 @@ function Photo({ image, title }: { image: string; title: string }) {
 				accessibilityRole="imagebutton"
 				accessibilityLabel={`see the photo of ${title} full screen`}
 				onPress={() => setOpen(true)}
-				className="border-border bg-secondary mb-4 aspect-[4/3] w-full overflow-hidden rounded-xl border"
+				className="bg-secondary -mx-6 mb-4 aspect-square"
 			>
 				<Image
 					source={photoUrl(image, 800)}
@@ -436,9 +493,6 @@ function Photo({ image, title }: { image: string; title: string }) {
 					contentFit="cover"
 					transition={150}
 				/>
-				<View className="bg-card/90 border-border absolute right-2 bottom-2 size-8 items-center justify-center rounded-full border">
-					<ArrowsOutSimpleIcon size={16} weight="bold" color={color.ink} />
-				</View>
 			</Pressable>
 			<Modal
 				visible={open}
@@ -496,9 +550,37 @@ function Facts({ recipe }: { recipe: Recipe }) {
 
 	const note = 'text-muted-foreground text-sm font-semibold'
 
+	const rated =
+		typeof recipe.ratingValue === 'number' && recipe.ratingCount
+			? { value: recipe.ratingValue, count: recipe.ratingCount }
+			: undefined
+
+	// Under the rating, a line each; unrated, a line of its own.
+	const from = links.length
+		? links.map((link, index) =>
+				link ? (
+					<View
+						// The same page can be linked twice; its place tells them apart.
+						key={index}
+						className="flex-row items-center gap-1.5"
+					>
+						<SiteIcon url={link} />
+						<Text
+							accessibilityRole="link"
+							numberOfLines={1}
+							onPress={() => void Linking.openURL(link)}
+							className={twMerge(note, 'shrink underline')}
+						>
+							{isYouTube(link) ? 'watch on youtube' : hostOf(link)}
+						</Text>
+					</View>
+				) : null,
+			)
+		: null
+
 	return (
 		<View className="mt-4 gap-3">
-			<View className="flex-row flex-wrap gap-x-6 gap-y-3">
+			<View className="flex-row flex-wrap gap-x-4 gap-y-3">
 				{hands === undefined ? null : (
 					<View>
 						<Text className="font-bold tabular-nums">
@@ -522,42 +604,30 @@ function Facts({ recipe }: { recipe: Recipe }) {
 						) : null}
 					</View>
 				) : null}
-				{typeof recipe.ratingValue === 'number' && recipe.ratingCount ? (
-					<View
-						accessible
-						accessibilityLabel={`rated ${recipe.ratingValue.toFixed(1)} by ${recipe.ratingCount}`}
-					>
-						<View className="flex-row items-center gap-1">
-							<StarIcon size={13} weight="fill" color={color.yolk} />
+				{rated ? (
+					<View className="min-w-24 flex-1 gap-1">
+						<View
+							accessible
+							accessibilityLabel={`rated ${rated.value.toFixed(1)} by ${rated.count}`}
+							className="flex-row items-center gap-1"
+						>
+							<StarIcon size={12} weight="fill" color={color.yolk} />
 							<Text className="font-bold tabular-nums">
-								{recipe.ratingValue.toFixed(1)}
+								{rated.value.toFixed(1)}
+							</Text>
+							<Text className="text-muted-foreground font-bold tabular-nums">
+								{`(${compact.format(rated.count).toLowerCase()})`}
 							</Text>
 						</View>
-						<Text className={note}>
-							{`${compact.format(recipe.ratingCount).toLowerCase()} ratings`}
-						</Text>
+						{from}
 					</View>
 				) : null}
 			</View>
 			{effort.dayBefore ? (
 				<Text className={note}>start the day before</Text>
 			) : null}
-			{links.length ? (
-				<View className="flex-row flex-wrap gap-x-4 gap-y-1">
-					{links.map((link, index) =>
-						link ? (
-							<Text
-								// The same page can be linked twice; its place tells them apart.
-								key={index}
-								accessibilityRole="link"
-								onPress={() => void Linking.openURL(link)}
-								className={twMerge(note, 'underline')}
-							>
-								{isYouTube(link) ? 'watch on youtube' : hostOf(link)}
-							</Text>
-						) : null,
-					)}
-				</View>
+			{rated ? null : from ? (
+				<View className="flex-row flex-wrap gap-x-4 gap-y-1">{from}</View>
 			) : null}
 		</View>
 	)
@@ -594,7 +664,9 @@ function Ingredient({
 				row.faded && 'opacity-45',
 			)}
 		>
-			<Sprite look={ingredientItemLook(row.text)} size={28} />
+			<View className="-my-0.5">
+				<Sprite look={ingredientItemLook(row.text)} size={36} />
+			</View>
 			<View className="flex-1">
 				<Text>{main}</Text>
 				{detail ? (
