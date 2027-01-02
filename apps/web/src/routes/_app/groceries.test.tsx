@@ -137,6 +137,10 @@ vi.mock('@/lib/groceries/server', () => ({
 		data: { id: string; checked: boolean }
 	}) => {
 		list.noSignal()
+
+		if (list.signedOut)
+			throw Object.assign(new Error('signed out'), { status: 401 })
+
 		list.items = list.items.map((item) =>
 			item.id === data.id
 				? { ...item, checkedAt: data.checked ? new Date() : null }
@@ -477,6 +481,24 @@ describe('groceries', () => {
 			.element(screen.getByText(/waiting to send/))
 			.not.toBeInTheDocument()
 		await expect.element(box).toBeChecked()
+	})
+
+	test('a tick once the session has ended leads to sign-in, and lands after it', async () => {
+		list.items = [make('1 onion')]
+
+		const { screen, router } = await renderRoute({
+			path: '/groceries',
+			session,
+		})
+
+		list.signedOut = true
+		await screen.getByRole('checkbox', { name: '1 onion' }).click()
+		await expect.poll(() => router.state.location.pathname).toBe('/auth/login')
+		expect(list.items[0]?.checkedAt).toBeNull()
+
+		list.signedOut = false
+		window.dispatchEvent(new Event('online'))
+		await expect.poll(() => list.items[0]?.checkedAt).toBeInstanceOf(Date)
 	})
 
 	test('editing, changes each item in place', async () => {

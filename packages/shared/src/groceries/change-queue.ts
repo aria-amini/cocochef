@@ -27,8 +27,11 @@ export const unreachable = (error: Error & { status?: number }) =>
 // change is still good, once its own cook is back.
 const signedOut = (error: Error & { status?: number }) => error.status === 401
 
-// 'waiting' is kept here until there's a signal, and its cook is signed in.
-export type Outcome = 'saved' | 'refused' | 'waiting'
+// 'waiting' is kept here until there's a signal, 'signed out' until its cook is
+// signed in.
+type Held = 'waiting' | 'signed out'
+
+export type Outcome = 'saved' | 'refused' | Held
 
 export type Sent<Change> = {
 	change: Change
@@ -174,7 +177,7 @@ export function createChangeQueue<Change, Result>({
 		})
 	}
 
-	function stall() {
+	function stall(why: Held) {
 		behind = true
 
 		const passing = line.filter((item) => 'run' in item)
@@ -182,16 +185,20 @@ export function createChangeQueue<Change, Result>({
 		line = line.filter((item) => !('run' in item))
 		show({ stalled: true })
 
-		for (const item of line) if ('settle' in item) item.settle('waiting')
+		for (const item of line) if ('settle' in item) item.settle(why)
 
 		for (const item of passing) item.fail(new TypeError('no signal'))
+
+		settleIdle()
+
+		// Asking again won't sign them in: that's tried when they're next here.
+		if (why === 'signed out') return
 
 		timer = setTimeout(
 			retry,
 			retryAfter[Math.min(failures, retryAfter.length - 1)],
 		)
 		failures++
-		settleIdle()
 	}
 
 	async function sendOne(item: Kept<Change, Result>) {
@@ -205,9 +212,9 @@ export function createChangeQueue<Change, Result>({
 		}
 	}
 
-	// Whether it was sent, or the server said no; undefined with no signal
-	// or its cook signed out. One forgotten on its way changes nothing.
-	async function deliver(item: Kept<Change, Result>) {
+	// Whether it was sent, or the server said no; or what it's held for. One
+	// forgotten on its way changes nothing.
+	async function deliver(item: Kept<Change, Result>): Promise<boolean | Held> {
 		// Another tab sent it.
 		if (item.key && stored(item.key) === null) {
 			land(item)
@@ -223,8 +230,11 @@ export function createChangeQueue<Change, Result>({
 		} catch (error) {
 			if (line[0] !== item) return false
 
-			if (error instanceof Error && (unreachable(error) || signedOut(error)))
-				return undefined
+			if (error instanceof Error && unreachable(error)) return 'waiting'
+
+			// One nobody is known to have made can't wait for its cook.
+			if (item.by && error instanceof Error && signedOut(error))
+				return 'signed out'
 
 			unkeep(item.key)
 			show({
@@ -260,11 +270,12 @@ export function createChangeQueue<Change, Result>({
 		for (let item = line[0]; item; item = line[0]) {
 			running = item
 
-			if ('run' in item) await item.run()
-			else if ((await deliver(item)) === undefined) {
+			const went = 'run' in item ? await item.run() : await deliver(item)
+
+			if (went === 'waiting' || went === 'signed out') {
 				running = undefined
 				sending = false
-				stall()
+				stall(went)
 
 				return
 			}
@@ -373,7 +384,12 @@ export function createChangeQueue<Change, Result>({
 
 		// Takes up what this cook left unsent here.
 		open: (next: string) => {
-			if (owner === next) return
+			if (owner === next) {
+				// Signed in again, maybe from another tab.
+				retry()
+
+				return
+			}
 
 			if (owner) leave()
 

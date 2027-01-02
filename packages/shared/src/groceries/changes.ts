@@ -68,11 +68,8 @@ export async function sendChange(
 	signal: AbortSignal,
 	by?: string,
 ): Promise<Cleared | undefined> {
-	const how = {
-		signal,
-		fetch: reach,
-		headers: by ? { [cookHeader]: by } : {},
-	}
+	const headers: Record<string, string> = by ? { [cookHeader]: by } : {}
+	const how = { signal, fetch: reach, headers }
 
 	switch (change.kind) {
 		case 'add':

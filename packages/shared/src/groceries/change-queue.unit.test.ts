@@ -32,12 +32,16 @@ const world = {
 	// Who is signed in, by the browser's cookies.
 	cook: 'cook',
 	refused: vi.fn(),
+	// Every send, whatever came of it.
+	tries: 0,
 }
 
 const startApp = () =>
 	createChangeQueue<string, string>({
 		name: 'test',
 		send: async (change, _, by) => {
+			world.tries++
+
 			if (!world.signal) throw new TypeError('Failed to fetch')
 
 			if (by && by !== world.cook)
@@ -72,6 +76,7 @@ describe('change queue', () => {
 		world.signal = true
 		world.sent = []
 		world.cook = 'cook'
+		world.tries = 0
 		world.refused.mockClear()
 	})
 
@@ -181,15 +186,17 @@ describe('change queue', () => {
 		const queue = openApp()
 
 		world.cook = 'someone else'
-		expect(await queue.add('a')).toBe('waiting')
-		expect(await queue.add('b')).toBe('waiting')
-		await vi.advanceTimersByTimeAsync(60_000)
+		expect(await queue.add('a')).toBe('signed out')
+		expect(await queue.add('b')).toBe('signed out')
+		// Not asked again and again meanwhile.
+		await vi.advanceTimersByTimeAsync(600_000)
+		expect(world.tries).toBe(2)
 		expect(world.sent).toEqual([])
 		expect(world.refused).not.toHaveBeenCalled()
 		expect(world.store).toHaveLength(2)
 
 		world.cook = 'cook'
-		queue.retry()
+		queue.open('cook')
 		await vi.advanceTimersByTimeAsync(0)
 		expect(world.sent).toEqual(['a', 'b'])
 	})

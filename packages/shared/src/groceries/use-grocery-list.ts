@@ -214,7 +214,7 @@ export function useGroceryList(saved: Item[], refresh: () => Promise<void>) {
 		const outcome = await groceryChanges.add(next, landed)
 
 		// With no signal there's nothing to read: that's done once it's sent
-		// (use-grocery-queue.ts).
+		// (use-grocery-queue.ts). Signed out, reading leads to the sign-in page.
 		if (outcome === 'waiting') after?.()
 		else
 			// Drops any read already on its way, which started before this change.
